@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#171e3b"/>
+      <stop offset="100%" stop-color="#3c1f2e"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#fde047" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#fde047" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg)"/>
+  <!-- Ground & Track -->
+  <rect x="0" y="340" width="800" height="110" fill="#1e1526"/>
+  <line x1="0" y1="355" x2="800" y2="355" stroke="#d97706" stroke-width="5"/>
+  <line x1="0" y1="366" x2="800" y2="366" stroke="#78350f" stroke-width="6" stroke-dasharray="14 14"/>
+  <!-- Headlight beam -->
+  <polygon points="620,255 800,205 800,320" fill="url(#beam)"/>
+  <!-- Steam puffs -->
+  <circle cx="545" cy="145" r="24" fill="#fef3c7" opacity="0.22"/>
+  <circle cx="495" cy="115" r="32" fill="#fef3c7" opacity="0.16"/>
+  <circle cx="430" cy="90" r="38" fill="#fef3c7" opacity="0.1"/>
+  <!-- Coach 2 -->
+  <rect x="85" y="232" width="155" height="92" rx="12" fill="#b45309" stroke="#fbbf24" stroke-width="2.5"/>
+  <rect x="80" y="220" width="165" height="16" rx="8" fill="#7c2d12"/>
+  <rect x="105" y="252" width="32" height="28" rx="5" fill="#fef08a"/>
+  <rect x="148" y="252" width="32" height="28" rx="5" fill="#fef08a"/>
+  <rect x="191" y="252" width="32" height="28" rx="5" fill="#fef08a"/>
+  <!-- Coach 1 -->
+  <rect x="260" y="232" width="160" height="92" rx="12" fill="#9a3412" stroke="#fbbf24" stroke-width="2.5"/>
+  <rect x="255" y="220" width="170" height="16" rx="8" fill="#7c2d12"/>
+  <rect x="282" y="252" width="32" height="28" rx="5" fill="#fef08a"/>
+  <rect x="325" y="252" width="32" height="28" rx="5" fill="#fef08a"/>
+  <rect x="368" y="252" width="32" height="28" rx="5" fill="#fef08a"/>
+  <!-- Festive garlands on coaches -->
+  <path d="M95 234 Q130 250 165 234 Q200 250 230 234" stroke="#fb923c" stroke-width="4" fill="none"/>
+  <path d="M270 234 Q305 250 340 234 Q375 250 410 234" stroke="#fb923c" stroke-width="4" fill="none"/>
+  <!-- Locomotive -->
+  <rect x="440" y="206" width="66" height="118" rx="8" fill="#7c2d12" stroke="#fbbf24" stroke-width="2.5"/>
+  <rect x="434" y="194" width="78" height="14" rx="6" fill="#f59e0b"/>
+  <rect x="456" y="222" width="34" height="34" rx="5" fill="#fef08a"/>
+  <rect x="506" y="238" width="110" height="74" rx="10" fill="#9a3412" stroke="#fbbf24" stroke-width="2.5"/>
+  <rect x="556" y="178" width="24" height="60" rx="5" fill="#b45309" stroke="#fbbf24" stroke-width="2"/>
+  <circle cx="620" cy="255" r="10" fill="#fef08a"/>
+  <!-- Saffron Flags -->
+  <line x1="450" y1="194" x2="450" y2="162" stroke="#fde68a" stroke-width="2"/>
+  <path d="M450 163 L476 171 L451 179 Z" fill="#f97316"/>
+  <line x1="275" y1="220" x2="275" y2="190" stroke="#fde68a" stroke-width="2"/>
+  <path d="M275 191 L301 199 L276 207 Z" fill="#f97316"/>
+  <!-- Wheels -->
+  <g fill="#451a03" stroke="#fbbf24" stroke-width="3">
+    <circle cx="122" cy="336" r="17"/><circle cx="204" cy="336" r="17"/>
+    <circle cx="298" cy="336" r="17"/><circle cx="382" cy="336" r="17"/>
+    <circle cx="475" cy="332" r="22"/><circle cx="536" cy="336" r="17"/><circle cx="592" cy="336" r="17"/>
+  </g>
+</svg>

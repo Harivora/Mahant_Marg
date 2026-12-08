@@ -1,0 +1,484 @@
+"use client";
+
+import React from "react";
+import type { CampusVenue } from "@/types/utsav";
+
+interface LandmarkProps {
+  venue: CampusVenue;
+  theme: "evening" | "sandstone";
+  language: "en" | "gu";
+  isActive: boolean;
+  hasSessionOnDay: boolean;
+  sessionBadges: number[];
+  onClick: () => void;
+}
+
+/**
+ * Nagara Shikhar modeled on the real BAPS Rajkot Mandir (Photos 1 & 3):
+ * vertical lata ribs, bhumi ledges, vertical LED/lamp strips at evening,
+ * ribbed amalaka, golden kalash & crossbar saffron dhwaja.
+ */
+function RajkotShikhar({
+  cx,
+  baseY,
+  width,
+  height,
+  stoneMain,
+  stoneShade,
+  stoneTrim,
+  isEvening,
+  hasDhwaja = true,
+  flagScale = 1,
+}: {
+  cx: number;
+  baseY: number;
+  width: number;
+  height: number;
+  stoneMain: string;
+  stoneShade: string;
+  stoneTrim: string;
+  isEvening: boolean;
+  hasDhwaja?: boolean;
+  flagScale?: number;
+}) {
+  const hw = width / 2;
+  const topY = baseY - height;
+  const tierCount = 7;
+
+  return (
+    <g>
+      <path
+        d={`M ${cx - hw} ${baseY} Q ${cx - hw * 0.72} ${baseY - height * 0.56}, ${cx - hw * 0.16} ${topY} L ${cx + hw * 0.16} ${topY} Q ${cx + hw * 0.72} ${baseY - height * 0.56}, ${cx + hw} ${baseY} Z`}
+        fill={stoneMain}
+        stroke={stoneTrim}
+        strokeWidth="1.2"
+      />
+      <path
+        d={`M ${cx} ${topY} L ${cx + hw * 0.16} ${topY} Q ${cx + hw * 0.72} ${baseY - height * 0.56}, ${cx + hw} ${baseY} L ${cx} ${baseY} Z`}
+        fill={stoneShade}
+        opacity="0.45"
+      />
+      {/* Tiered Bhumi Cornices */}
+      {Array.from({ length: tierCount }).map((_, idx) => {
+        const frac = (idx + 1) / (tierCount + 1);
+        const y = baseY - height * frac;
+        const wAtY = hw * (1 - Math.pow(frac, 1.35) * 0.78);
+        return (
+          <g key={idx}>
+            <line
+              x1={cx - wAtY}
+              y1={y}
+              x2={cx + wAtY}
+              y2={y}
+              stroke={stoneShade}
+              strokeWidth="1.1"
+              opacity="0.55"
+            />
+            {isEvening && idx % 2 === 0 && (
+              <>
+                <circle cx={cx - wAtY * 0.45} cy={y} r="1.4" fill="#fde047" opacity="0.9" />
+                <circle cx={cx + wAtY * 0.45} cy={y} r="1.4" fill="#fde047" opacity="0.9" />
+              </>
+            )}
+          </g>
+        );
+      })}
+      {/* Side Urushringa Mini-Spires */}
+      <path
+        d={`M ${cx - hw * 0.88} ${baseY} Q ${cx - hw * 0.76} ${baseY - height * 0.35}, ${cx - hw * 0.56} ${baseY - height * 0.45} L ${cx - hw * 0.42} ${baseY} Z`}
+        fill={stoneShade}
+        opacity="0.72"
+      />
+      <path
+        d={`M ${cx + hw * 0.88} ${baseY} Q ${cx + hw * 0.76} ${baseY - height * 0.35}, ${cx + hw * 0.56} ${baseY - height * 0.45} L ${cx + hw * 0.42} ${baseY} Z`}
+        fill={stoneShade}
+        opacity="0.86"
+      />
+      {/* Amalaka & Golden Kalash */}
+      <ellipse cx={cx} cy={topY - 3} rx={Math.max(4.5, hw * 0.22)} ry={3} fill="#eab308" stroke="#78350f" strokeWidth="0.8" />
+      <circle cx={cx} cy={topY - 8.5} r={Math.max(2.6, hw * 0.1)} fill="#fde047" />
+      <polygon
+        points={`${cx - 1.5},${topY - 10} ${cx},${topY - 16} ${cx + 1.5},${topY - 10}`}
+        fill="#fef08a"
+      />
+      {/* Tall Flagpole with Horizontal Crossbar & Flag (Matches Photos 1 & 3) */}
+      {hasDhwaja && (
+        <g>
+          <line
+            x1={cx}
+            y1={topY - 14}
+            x2={cx}
+            y2={topY - 14 - 30 * flagScale}
+            stroke="#fef3c7"
+            strokeWidth="1.6"
+          />
+          <line
+            x1={cx - 6 * flagScale}
+            y1={topY - 14 - 28 * flagScale}
+            x2={cx + 6 * flagScale}
+            y2={topY - 14 - 28 * flagScale}
+            stroke="#fef3c7"
+            strokeWidth="1.3"
+          />
+          <path
+            d={`M ${cx} ${topY - 14 - 27 * flagScale} Q ${cx + 13 * flagScale} ${topY - 14 - 22 * flagScale}, ${cx + 22 * flagScale} ${topY - 14 - 20 * flagScale} L ${cx + 1} ${topY - 14 - 14 * flagScale} Z`}
+            fill="#f97316"
+          >
+            <animateTransform
+              attributeName="transform"
+              type="skewY"
+              values="-3;3;-3"
+              dur="2.8s"
+              repeatCount="indefinite"
+            />
+          </path>
+        </g>
+      )}
+    </g>
+  );
+}
+
+function SamranDome({
+  cx,
+  baseY,
+  rx,
+  ry,
+  fill,
+  shade,
+}: {
+  cx: number;
+  baseY: number;
+  rx: number;
+  ry: number;
+  fill: string;
+  shade: string;
+}) {
+  return (
+    <g>
+      <path
+        d={`M ${cx - rx} ${baseY} Q ${cx - rx * 0.85} ${baseY - ry}, ${cx} ${baseY - ry * 1.15} Q ${cx + rx * 0.85} ${baseY - ry}, ${cx + rx} ${baseY} Z`}
+        fill={fill}
+        stroke={shade}
+        strokeWidth="1.1"
+      />
+      <path
+        d={`M ${cx} ${baseY - ry * 1.15} Q ${cx + rx * 0.85} ${baseY - ry}, ${cx + rx} ${baseY} L ${cx} ${baseY} Z`}
+        fill={shade}
+        opacity="0.3"
+      />
+      <circle cx={cx} cy={baseY - ry * 1.18} r="2.6" fill="#fbbf24" />
+    </g>
+  );
+}
+
+export function CampusLandmarkArt({
+  venue,
+  theme,
+  language,
+  isActive,
+  hasSessionOnDay,
+  sessionBadges,
+  onClick,
+}: LandmarkProps) {
+  const isEvening = theme === "evening";
+  const label = language === "gu" ? venue.shortGu : venue.shortEn;
+
+  // Real BAPS Rajkot Sandstone & Evening Magenta-Pink Floodlighting Palette (Photos 1 & 3)
+  const stoneLight = isEvening ? "#f472b6" : "#eab283";
+  const stoneMain = isEvening ? "#db2777" : "#d6905c";
+  const stoneShade = isEvening ? "#9d174d" : "#b06538";
+  const stoneDark = isEvening ? "#500724" : "#783f22";
+  const haveliLight = isEvening ? "#e9a982" : "#ebc0a0";
+  const haveliMain = isEvening ? "#c97450" : "#d6946b";
+  const haveliShade = isEvening ? "#833726" : "#a85639";
+  const marble = isEvening ? "#fdf2f8" : "#f7efe4";
+  const marbleShade = isEvening ? "#fbcfe8" : "#ded0be";
+
+  const renderArchitecture = () => {
+    switch (venue.iconType) {
+      case "mandir":
+        // Exact BAPS Rajkot Main Mandir from Photos 1 & 3
+        return (
+          <g>
+            {/* Evening Magenta-Pink & Golden Floodlight Halo */}
+            {isEvening && (
+              <g opacity="0.28">
+                <polygon points="-175,28 -115,-125 115,-125 175,28" fill="#f472b6" />
+                <polygon points="-65,28 -32,-145 32,-145 65,28" fill="#fde047" />
+              </g>
+            )}
+
+            {/* Wide Lower Terrace Plinth with 4 Carved Temple Doors (2 left, 2 right of stairs) */}
+            <rect x="-190" y="24" width="380" height="36" rx="2" fill={stoneMain} stroke={stoneShade} strokeWidth="1.4" />
+            <rect x="-195" y="56" width="390" height="8" rx="2" fill={stoneDark} />
+            {/* Balustrade Parapet Railing across upper terrace */}
+            <rect x="-188" y="12" width="376" height="12" fill={stoneLight} stroke={stoneShade} strokeWidth="1" />
+            {[-175, -155, -135, -115, -95, 95, 115, 135, 155, 175].map((bx) => (
+              <rect key={bx} x={bx - 4} y="15" width="8" height="7" rx="1" fill={stoneDark} opacity="0.7" />
+            ))}
+            {/* Carved Wooden/Brass Lower Temple Doors (Photo 1) */}
+            {[-162, -118, 102, 146].map((dx) => (
+              <g key={dx}>
+                <rect x={dx} y="30" width="18" height="26" rx="1.5" fill="#451a03" stroke="#fde047" strokeWidth="1.3" />
+                <line x1={dx + 9} y1="30" x2={dx + 9} y2="56" stroke="#b45309" strokeWidth="1" />
+              </g>
+            ))}
+
+            {/* Grand Full-Width Central Staircase with Twin White Marble Strips & Silver Handrails */}
+            <polygon points="-84,64 -70,12 70,12 84,64" fill={stoneShade} stroke={stoneDark} strokeWidth="1.2" />
+            <polygon points="-42,64 -35,12 -16,12 -18,64" fill={marble} opacity="0.92" />
+            <polygon points="18,64 16,12 35,12 42,64" fill={marble} opacity="0.92" />
+            {[20, 27, 34, 41, 48, 55, 61].map((sy) => (
+              <line key={sy} x1="-74" y1={sy} x2="74" y2={sy} stroke={stoneDark} strokeWidth="1.2" opacity="0.55" />
+            ))}
+            {/* Twin Silver Handrails */}
+            <line x1="-26" y1="63" x2="-22" y2="12" stroke="#e2e8f0" strokeWidth="2.2" />
+            <line x1="26" y1="63" x2="22" y2="12" stroke="#e2e8f0" strokeWidth="2.2" />
+
+            {/* 5 Prominent Rajkot Shikhars (3 clustered center + 2 wide-set outer flanking Shikhars) */}
+            <RajkotShikhar cx={-152} baseY={-18} width={44} height={74} stoneMain={stoneLight} stoneShade={stoneShade} stoneTrim={marble} isEvening={isEvening} flagScale={0.8} />
+            <RajkotShikhar cx={152} baseY={-18} width={44} height={74} stoneMain={stoneLight} stoneShade={stoneShade} stoneTrim={marble} isEvening={isEvening} flagScale={0.8} />
+
+            <RajkotShikhar cx={-52} baseY={-22} width={44} height={88} stoneMain={stoneLight} stoneShade={stoneShade} stoneTrim={marble} isEvening={isEvening} flagScale={0.88} />
+            <RajkotShikhar cx={52} baseY={-22} width={44} height={88} stoneMain={stoneLight} stoneShade={stoneShade} stoneTrim={marble} isEvening={isEvening} flagScale={0.88} />
+
+            {/* Tallest Central Mula Shikhar */}
+            <RajkotShikhar cx={0} baseY={-24} width={60} height={116} stoneMain={stoneLight} stoneShade={stoneShade} stoneTrim={marble} isEvening={isEvening} flagScale={1.08} />
+
+            {/* Pillared Toran Entrance Pavilions & Central Corrugated Dome (Photos 1 & 3) */}
+            <rect x="-175" y="-18" width="350" height="32" fill={stoneMain} stroke={stoneShade} strokeWidth="1.2" />
+            <SamranDome cx={-152} baseY={-16} rx={24} ry={18} fill={stoneLight} shade={stoneShade} />
+            <SamranDome cx={152} baseY={-16} rx={24} ry={18} fill={stoneLight} shade={stoneShade} />
+            <SamranDome cx={-58} baseY={-16} rx={22} ry={18} fill={stoneLight} shade={stoneShade} />
+            <SamranDome cx={58} baseY={-16} rx={22} ry={18} fill={stoneLight} shade={stoneShade} />
+            {/* Large Central Ribbed Sabhamandap Dome */}
+            <SamranDome cx={0} baseY={-16} rx={36} ry={28} fill={stoneLight} shade={stoneShade} />
+
+            {/* Warm Sanctum Golden Glow inside Pillared Arches */}
+            {[-152, -76, -34, 0, 34, 76, 152].map((ax) => (
+              <path
+                key={ax}
+                d={`M ${ax - 11} 12 V -8 Q ${ax} -15 ${ax + 11} -8 V 12 Z`}
+                fill={isEvening ? "#fde047" : "#422016"}
+                opacity={ax === 0 || Math.abs(ax) <= 34 ? 0.92 : 0.78}
+              />
+            ))}
+          </g>
+        );
+
+      case "pramukh-hall":
+      case "yogi-hall":
+        // Exact Multi-Level Pramukh Swami & Yogi Sabhagruh Complex (Photo 4)
+        return (
+          <g>
+            {/* Long Monumental Sandstone Hall */}
+            <rect x="-148" y="34" width="296" height="14" rx="2" fill={haveliShade} />
+            <rect x="-142" y="-38" width="284" height="74" rx="3" fill={haveliMain} stroke={haveliShade} strokeWidth="1.4" />
+            {/* Pointed Merlon Roofline (Photo 4) */}
+            {Array.from({ length: 17 }).map((_, idx) => {
+              const mx = -134 + idx * 16.5;
+              return <polygon key={idx} points={`${mx},-38 ${mx + 5},-45 ${mx + 10},-38`} fill={haveliShade} />;
+            })}
+            {/* Glowing Red Gujarati Signboard on Left Fascia */}
+            <rect x="-134" y="-30" width="70" height="13" rx="2" fill="#991b1b" />
+            <text x="-99" y="-20.5" textAnchor="middle" fontSize="6.8" fontWeight="800" fill="#fca5a5">
+              શ્રી સ્વામિનારાયણ મંદિર
+            </text>
+            {/* Upper Row of Golden Illuminated Jali Windows */}
+            {Array.from({ length: 11 }).map((_, idx) => (
+              <rect
+                key={`u-${idx}`}
+                x={-52 + idx * 17}
+                y="-31"
+                width="12"
+                height="13"
+                rx="1.5"
+                fill={isEvening ? "#fde047" : "#78350f"}
+                stroke={haveliShade}
+                strokeWidth="0.9"
+              />
+            ))}
+            {/* Middle Balcony Jali Row */}
+            {Array.from({ length: 9 }).map((_, idx) => (
+              <rect
+                key={`m-${idx}`}
+                x={-34 + idx * 18}
+                y="-8"
+                width="13"
+                height="11"
+                rx="1"
+                fill={isEvening ? "#fef08a" : "#451a03"}
+                stroke={haveliShade}
+                strokeWidth="0.9"
+              />
+            ))}
+            {/* Projecting Samran-Domed Portico */}
+            <rect x="-82" y="-12" width="40" height="24" fill={haveliLight} stroke={haveliShade} strokeWidth="1" />
+            <SamranDome cx={-62} baseY={-12} rx={15} ry={13} fill={haveliShade} shade={stoneDark} />
+            {/* Ground Pillared Porch */}
+            <rect x="-132" y="10" width="264" height="26" fill={haveliShade} />
+            {[-105, -60, -15, 30, 75, 115].map((px) => (
+              <rect key={px} x={px} y="12" width="18" height="22" rx="2" fill={isEvening ? "#fcd34d" : "#2e1610"} opacity="0.82" />
+            ))}
+          </g>
+        );
+
+      case "kutir":
+      case "sabha":
+        // Exact 3-Story Courtyard Sandstone Haveli Wing (Photo 2)
+        return (
+          <g>
+            {/* Covered Ground Veranda & Red Sandstone Balustrade */}
+            <rect x="-138" y="34" width="276" height="14" rx="2" fill={haveliShade} />
+            <rect x="-126" y="-34" width="252" height="70" rx="3" fill={haveliLight} stroke={haveliShade} strokeWidth="1.4" />
+            {/* Corner Rooftop Chhatris (Photo 2) */}
+            <rect x="-112" y="-50" width="26" height="16" fill={haveliMain} stroke={haveliShade} strokeWidth="1" />
+            <path d="M -116 -50 L -99 -62 L -82 -50 Z" fill={haveliShade} />
+            <rect x="86" y="-50" width="26" height="16" fill={haveliMain} stroke={haveliShade} strokeWidth="1" />
+            <path d="M 82 -50 L 99 -62 L 116 -50 Z" fill={haveliShade} />
+            {/* 3rd Floor Continuous Red-Sandstone Jali Gallery */}
+            <rect x="-128" y="-34" width="256" height="14" fill={haveliShade} stroke={haveliLight} strokeWidth="0.9" />
+            {Array.from({ length: 14 }).map((_, idx) => (
+              <rect
+                key={idx}
+                x={-118 + idx * 17.5}
+                y="-31"
+                width="11"
+                height="8"
+                rx="1"
+                fill={isEvening ? "#fde047" : "#451a03"}
+                opacity="0.85"
+              />
+            ))}
+            {/* 2nd Floor Projecting Jharokha Balconies */}
+            <rect x="-108" y="-10" width="62" height="12" rx="1.5" fill={haveliShade} stroke={haveliLight} strokeWidth="1" />
+            <rect x="46" y="-10" width="62" height="12" rx="1.5" fill={haveliShade} stroke={haveliLight} strokeWidth="1" />
+            <rect x="-26" y="-14" width="52" height="18" rx="1.5" fill={isEvening ? "#fef08a" : "#78350f"} stroke={haveliShade} strokeWidth="1" />
+            {/* Ground Floor Pillared Colonnade Porch */}
+            <rect x="-134" y="10" width="268" height="26" fill={haveliMain} stroke={haveliShade} strokeWidth="1.2" />
+            <rect x="-134" y="23" width="268" height="11" fill={haveliShade} />
+            {[-115, -80, -45, -10, 25, 60, 95].map((px) => (
+              <rect key={px} x={px} y="10" width="5" height="24" fill={haveliLight} />
+            ))}
+          </g>
+        );
+
+      case "gate":
+        return (
+          <g>
+            {/* Kalawad Road Carved Pink-Sandstone Pravesh Dwar */}
+            <rect x="-112" y="34" width="224" height="14" rx="3" fill={haveliShade} />
+            <rect x="-100" y="-24" width="200" height="60" rx="3" fill={haveliMain} stroke={haveliShade} strokeWidth="1.4" />
+            <rect x="-104" y="-52" width="42" height="88" rx="3" fill={haveliLight} stroke={haveliShade} strokeWidth="1.2" />
+            <rect x="62" y="-52" width="42" height="88" rx="3" fill={haveliLight} stroke={haveliShade} strokeWidth="1.2" />
+            <SamranDome cx={-83} baseY={-52} rx={22} ry={22} fill={haveliMain} shade={haveliShade} />
+            <SamranDome cx={83} baseY={-52} rx={22} ry={22} fill={haveliMain} shade={haveliShade} />
+            <SamranDome cx={0} baseY={-24} rx={28} ry={20} fill={marble} shade={marbleShade} />
+            <path d="M -42 36 V -8 Q 0 -36 42 -8 V 36 Z" fill={isEvening ? "#27151b" : "#2b1410"} />
+            <path d="M -44 -8 Q -22 9 0 -6 Q 22 9 44 -8" stroke="#fb923c" strokeWidth="4.5" strokeDasharray="5 3" fill="none" />
+            <line x1="-83" y1="-77" x2="-83" y2="-98" stroke="#fef3c7" strokeWidth="1.8" />
+            <path d="M -83 -98 L -62 -91 L -82 -84 Z" fill="#f97316" />
+            <line x1="83" y1="-77" x2="83" y2="-98" stroke="#fef3c7" strokeWidth="1.8" />
+            <path d="M 83 -98 L 104 -91 L 84 -84 Z" fill="#f97316" />
+          </g>
+        );
+
+      case "mandapam":
+        return (
+          <g>
+            <ellipse cx="0" cy="40" rx="86" ry="16" fill="#0ea5e9" opacity={isEvening ? "0.35" : "0.4"} />
+            <rect x="-76" y="28" width="152" height="12" rx="3" fill={stoneDark} />
+            <rect x="-66" y="-14" width="132" height="44" rx="4" fill={haveliLight} stroke={haveliShade} strokeWidth="1.2" />
+            <SamranDome cx={0} baseY={-14} rx={58} ry={40} fill={haveliMain} shade={haveliShade} />
+            <SamranDome cx={0} baseY={-48} rx={20} ry={18} fill={marble} shade={marbleShade} />
+            {[-48, -18, 18, 48].map((px) => (
+              <rect key={px} x={px - 4} y="-12" width="8" height="40" fill={marble} stroke={haveliShade} strokeWidth="0.9" />
+            ))}
+            <circle cx="0" cy="14" r="10" fill="#38bdf8" opacity="0.82" />
+          </g>
+        );
+
+      case "prasad":
+      default:
+        return (
+          <g>
+            <rect x="-86" y="28" width="172" height="12" rx="3" fill={haveliShade} />
+            <rect x="-76" y="-16" width="152" height="46" rx="5" fill={haveliLight} stroke={haveliShade} strokeWidth="1.2" />
+            <path d="M -86 -16 Q 0 -48 86 -16 Z" fill="#c2410c" stroke="#fed7aa" strokeWidth="1.2" />
+            <path d="M -78 -14 Q -39 -2 0 -14 Q 39 -2 78 -14" stroke="#fef08a" strokeWidth="3.5" strokeDasharray="6 4" fill="none" />
+            {[-44, 0, 44].map((px) => (
+              <path
+                key={px}
+                d={`M ${px - 13} 28 V 2 Q ${px} -8 ${px + 13} 2 V 28 Z`}
+                fill={isEvening ? "#fef08a" : "#422016"}
+                opacity="0.88"
+              />
+            ))}
+          </g>
+        );
+    }
+  };
+
+  return (
+    <g
+      transform={`translate(${venue.x}, ${venue.y})`}
+      onClick={onClick}
+      className="cursor-pointer group"
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+    >
+      {isActive && (
+        <ellipse
+          cx="0"
+          cy="14"
+          rx="168"
+          ry="84"
+          fill={venue.accentColor}
+          opacity={isEvening ? 0.24 : 0.16}
+        >
+          <animate attributeName="opacity" values="0.12;0.3;0.12" dur="2.4s" repeatCount="indefinite" />
+        </ellipse>
+      )}
+
+      <ellipse cx="0" cy="44" rx="142" ry="26" fill={isEvening ? "#2f242c" : "#e5ceb0"} stroke="#b45309" strokeOpacity="0.35" strokeWidth="1.5" />
+      <ellipse cx="14" cy="49" rx="130" ry="22" fill="#000" opacity={isEvening ? 0.5 : 0.2} />
+
+      <g className="transition-transform duration-300 group-hover:scale-[1.03]">
+        {renderArchitecture()}
+      </g>
+
+      <g transform="translate(0, 72)">
+        <rect
+          x="-92"
+          y="-15"
+          width="184"
+          height="30"
+          rx="15"
+          fill={isActive ? "#d97706" : isEvening ? "#231a2e" : "#fffaf0"}
+          stroke={isActive ? "#fef3c7" : hasSessionOnDay ? venue.accentColor : "#b45309"}
+          strokeWidth={isActive ? "2.4" : "1.4"}
+        />
+        <text
+          x="0"
+          y="4.5"
+          textAnchor="middle"
+          fontSize="13"
+          fontWeight="700"
+          fill={isActive ? "#fffbeb" : isEvening ? "#fef3c7" : "#451a03"}
+        >
+          {label}
+        </text>
+      </g>
+
+      {sessionBadges.length > 0 && (
+        <g transform="translate(82, -62)">
+          <circle r="16" fill={isActive ? "#dc2626" : "#d97706"} stroke="#fffbeb" strokeWidth="2" />
+          <text x="0" y="5" textAnchor="middle" fontSize="12" fontWeight="800" fill="#fff">
+            #{sessionBadges.join(",")}
+          </text>
+        </g>
+      )}
+    </g>
+  );
+}
