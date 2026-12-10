@@ -31,6 +31,11 @@ interface HeritageTrainProps {
   smokeParticles: SmokeParticle[];
 }
 
+/** Mirrors a car when it heads leftward so the wheels stay underneath */
+export function carTransform({ x, y, angleDeg }: CarTransform): string {
+  return `translate(${x}, ${y}) rotate(${angleDeg}) scale(1, ${Math.abs(angleDeg) > 90 ? -1 : 1})`;
+}
+
 function SpokedWheel({
   cx,
   cy,
@@ -76,7 +81,7 @@ function PassengerCoach({
 }) {
   const gradId = bodyTone === "maroon" ? "coachMaroon" : "coachCrimson";
   return (
-    <g transform={`translate(${car.x}, ${car.y}) rotate(${car.angleDeg})`}>
+    <g transform={carTransform(car)}>
       {/* Cast shadow */}
       <ellipse cx="0" cy="11" rx="34" ry="8" fill="#000" opacity="0.38" />
       {/* Undercarriage & Couplers */}
@@ -203,7 +208,7 @@ export function HeritageTrainSvg({
       <PassengerCoach car={coach1} wheelAngleDeg={wheelAngleDeg} bodyTone="crimson" hasFlag />
 
       {/* Heritage Tender Car (Water & Coal/Flower Tender) */}
-      <g transform={`translate(${tender.x}, ${tender.y}) rotate(${tender.angleDeg})`}>
+      <g transform={carTransform(tender)}>
         <ellipse cx="0" cy="10" rx="22" ry="7" fill="#000" opacity="0.38" />
         <rect x="-19" y="5" width="38" height="4" fill="#1c1917" />
         <rect
@@ -223,7 +228,7 @@ export function HeritageTrainSvg({
       </g>
 
       {/* Main Steam Locomotive */}
-      <g transform={`translate(${loco.x}, ${loco.y}) rotate(${loco.angleDeg})`}>
+      <g transform={carTransform(loco)}>
         {/* Volumetric Headlight Beam */}
         <polygon points="40,-3 185,-42 185,34" fill="url(#headBeamGrad)" />
 

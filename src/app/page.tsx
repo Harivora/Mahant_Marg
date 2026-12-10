@@ -10,7 +10,8 @@ async function DynamicUtsavLoader() {
     ...dataset,
     days: dataset.days.filter((d) => d.published),
   };
-  return <UtsavExperience initialDataset={publishedOnly} />;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  return <UtsavExperience initialDataset={publishedOnly} today={today} />;
 }
 
 export default function HomePage() {
