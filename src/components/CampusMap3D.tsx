@@ -3,7 +3,20 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { Eye, Focus, Globe2, Landmark, Map as MapIcon, RotateCcw } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  Focus,
+  Globe2,
+  Landmark,
+  Map as MapIcon,
+  RotateCcw,
+} from "lucide-react";
 import type { CampusVenue, FlattenedStop, UtsavDay } from "@/types/utsav";
 import {
   buildMandirCampus3D,
@@ -103,6 +116,12 @@ export function CampusMap3D({
   const trainRef = useRef<BuiltTrain3D | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const pressedKeysRef = useRef<Set<string>>(new Set());
+  const touchRoamRef = useRef<{ forward: number; right: number; up: number }>({
+    forward: 0,
+    right: 0,
+    up: 0,
+  });
 
   const currentURef = useRef<number>(0);
   const wheelSpinRef = useRef<number>(0);
@@ -168,12 +187,44 @@ export function CampusMap3D({
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.07;
-    controls.maxPolarAngle = Math.PI * 0.46;
-    controls.minDistance = 16;
-    controls.maxDistance = 275;
+    controls.dampingFactor = 0.08;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.minDistance = 2.5;
+    controls.maxDistance = 320;
+    controls.screenSpacePanning = false;
+    controls.panSpeed = 1.45;
+    controls.zoomSpeed = 1.25;
+    controls.rotateSpeed = 0.9;
     controls.target.set(0, 4, 0);
     controlsRef.current = controls;
+
+    // Keyboard Free-Roam Listeners (WASD / Arrows = Move, E/Space = Up, Q/C = Down, Shift = Fast)
+    const keys = pressedKeysRef.current;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      const k = e.key.toLowerCase();
+      if (
+        ["w", "a", "s", "d", "q", "e", "c", " ", "arrowup", "arrowdown", "arrowleft", "arrowright", "pageup", "pagedown", "shift"].includes(
+          k
+        )
+      ) {
+        if (cameraModeRef.current === "orbit" && ["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) {
+          e.preventDefault();
+        }
+        keys.add(k);
+      }
+    };
+    const handleKeyUp = (e: KeyboardEvent) => {
+      keys.delete(e.key.toLowerCase());
+    };
+    const handleBlur = () => {
+      keys.clear();
+      touchRoamRef.current = { forward: 0, right: 0, up: 0 };
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+    window.addEventListener("blur", handleBlur);
 
     // Clean Sun / Twilight Illumination
     const hemi = new THREE.HemisphereLight(
@@ -295,6 +346,10 @@ export function CampusMap3D({
     let prevNow = performance.now();
     const desiredCamPos = new THREE.Vector3();
     const desiredLookAt = new THREE.Vector3();
+    const roamFwd = new THREE.Vector3();
+    const roamRight = new THREE.Vector3();
+    const roamDelta = new THREE.Vector3();
+    const worldUp = new THREE.Vector3(0, 1, 0);
 
     const animate = (now: number) => {
       const dt = Math.min(0.05, (now - prevNow) / 1000);
@@ -415,6 +470,43 @@ export function CampusMap3D({
       const mode = cameraModeRef.current;
       if (mode === "orbit") {
         controls.enabled = true;
+        // Apply 6-DOF Free-Roam movement (WASD / Arrows / Q-E Up-Down / Touch D-Pad)
+        let fwd = touchRoamRef.current.forward;
+        let rgt = touchRoamRef.current.right;
+        let upv = touchRoamRef.current.up;
+        if (keys.has("w") || keys.has("arrowup")) fwd += 1;
+        if (keys.has("s") || keys.has("arrowdown")) fwd -= 1;
+        if (keys.has("d") || keys.has("arrowright")) rgt += 1;
+        if (keys.has("a") || keys.has("arrowleft")) rgt -= 1;
+        if (keys.has("e") || keys.has(" ") || keys.has("pageup")) upv += 1;
+        if (keys.has("q") || keys.has("c") || keys.has("pagedown")) upv -= 1;
+
+        if (fwd !== 0 || rgt !== 0 || upv !== 0) {
+          const mult = keys.has("shift") ? 2.2 : 1.0;
+          roamFwd.subVectors(controls.target, camera.position);
+          roamFwd.y = 0;
+          if (roamFwd.lengthSq() < 0.001) roamFwd.set(0, 0, -1);
+          roamFwd.normalize();
+          roamRight.crossVectors(roamFwd, worldUp).normalize();
+
+          roamDelta
+            .set(0, 0, 0)
+            .addScaledVector(roamFwd, fwd * 42 * mult * dt)
+            .addScaledVector(roamRight, rgt * 42 * mult * dt);
+
+          const nextCamY = THREE.MathUtils.clamp(camera.position.y + upv * 26 * mult * dt, 1.4, 240);
+          const dy = nextCamY - camera.position.y;
+          roamDelta.y = dy;
+
+          camera.position.add(roamDelta);
+          controls.target.add(roamDelta);
+
+          camera.position.x = THREE.MathUtils.clamp(camera.position.x, -185, 195);
+          camera.position.z = THREE.MathUtils.clamp(camera.position.z, -165, 165);
+          controls.target.x = THREE.MathUtils.clamp(controls.target.x, -165, 175);
+          controls.target.z = THREE.MathUtils.clamp(controls.target.z, -145, 145);
+          controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.2, 180);
+        }
         controls.update();
       } else {
         controls.enabled = false;
@@ -494,6 +586,9 @@ export function CampusMap3D({
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", handleKeyUp);
+      window.removeEventListener("blur", handleBlur);
       renderer.domElement.removeEventListener("pointerdown", handlePointerDown);
       renderer.domElement.removeEventListener("pointerup", handlePointerUp);
       controls.dispose();
@@ -625,11 +720,98 @@ export function CampusMap3D({
       )}
 
       {!isKioskMode && cameraMode === "orbit" && (
-        <div className="pointer-events-none absolute bottom-14 sm:bottom-3 left-2 sm:left-3 z-20 rounded-full bg-stone-950/75 border border-amber-400/25 px-3 py-1 text-[10px] sm:text-[11px] 2xl:text-xs text-amber-200 backdrop-blur-md">
-          {language === "gu"
-            ? "૩૬૦° ફેરવવા ડ્રેગ કરો • ઝૂમ માટે સ્ક્રોલ કરો • મંદિર પર ક્લિક કરો"
-            : "Drag to rotate 360° • Scroll to zoom • Click any 3D building"}
-        </div>
+        <>
+          {/* Compact On-Screen 360° Free-Roam Controls (Forward / Back / Left / Right / Up / Down) */}
+          <div className="absolute bottom-14 sm:bottom-11 left-2 sm:left-3 z-20 flex items-center gap-1.5 rounded-2xl border border-amber-400/30 bg-stone-950/80 p-1.5 backdrop-blur-md shadow-xl select-none">
+            <div className="grid grid-cols-3 gap-0.5">
+              <div />
+              <button
+                type="button"
+                aria-label="Move Forward"
+                onPointerDown={() => (touchRoamRef.current.forward = 1)}
+                onPointerUp={() => (touchRoamRef.current.forward = 0)}
+                onPointerLeave={() => (touchRoamRef.current.forward = 0)}
+                onPointerCancel={() => (touchRoamRef.current.forward = 0)}
+                className="p-1.5 rounded-lg bg-stone-800/80 hover:bg-amber-500 hover:text-stone-950 text-amber-200 cursor-pointer touch-none"
+                title="Forward (W / ↑)"
+              >
+                <ArrowUp className="w-3.5 h-3.5" />
+              </button>
+              <div />
+              <button
+                type="button"
+                aria-label="Move Left"
+                onPointerDown={() => (touchRoamRef.current.right = -1)}
+                onPointerUp={() => (touchRoamRef.current.right = 0)}
+                onPointerLeave={() => (touchRoamRef.current.right = 0)}
+                onPointerCancel={() => (touchRoamRef.current.right = 0)}
+                className="p-1.5 rounded-lg bg-stone-800/80 hover:bg-amber-500 hover:text-stone-950 text-amber-200 cursor-pointer touch-none"
+                title="Left (A / ←)"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Move Back"
+                onPointerDown={() => (touchRoamRef.current.forward = -1)}
+                onPointerUp={() => (touchRoamRef.current.forward = 0)}
+                onPointerLeave={() => (touchRoamRef.current.forward = 0)}
+                onPointerCancel={() => (touchRoamRef.current.forward = 0)}
+                className="p-1.5 rounded-lg bg-stone-800/80 hover:bg-amber-500 hover:text-stone-950 text-amber-200 cursor-pointer touch-none"
+                title="Back (S / ↓)"
+              >
+                <ArrowDown className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Move Right"
+                onPointerDown={() => (touchRoamRef.current.right = 1)}
+                onPointerUp={() => (touchRoamRef.current.right = 0)}
+                onPointerLeave={() => (touchRoamRef.current.right = 0)}
+                onPointerCancel={() => (touchRoamRef.current.right = 0)}
+                className="p-1.5 rounded-lg bg-stone-800/80 hover:bg-amber-500 hover:text-stone-950 text-amber-200 cursor-pointer touch-none"
+                title="Right (D / →)"
+              >
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-0.5 border-l border-amber-400/20 pl-1.5">
+              <button
+                type="button"
+                aria-label="Move Up"
+                onPointerDown={() => (touchRoamRef.current.up = 1)}
+                onPointerUp={() => (touchRoamRef.current.up = 0)}
+                onPointerLeave={() => (touchRoamRef.current.up = 0)}
+                onPointerCancel={() => (touchRoamRef.current.up = 0)}
+                className="flex items-center gap-0.5 px-2 py-1 rounded-lg bg-stone-800/80 hover:bg-amber-500 hover:text-stone-950 text-amber-200 text-[10px] font-bold cursor-pointer touch-none"
+                title="Move Up (E / Space)"
+              >
+                <ChevronUp className="w-3.5 h-3.5" />
+                <span>{language === "gu" ? "ઉપર" : "Up"}</span>
+              </button>
+              <button
+                type="button"
+                aria-label="Move Down"
+                onPointerDown={() => (touchRoamRef.current.up = -1)}
+                onPointerUp={() => (touchRoamRef.current.up = 0)}
+                onPointerLeave={() => (touchRoamRef.current.up = 0)}
+                onPointerCancel={() => (touchRoamRef.current.up = 0)}
+                className="flex items-center gap-0.5 px-2 py-1 rounded-lg bg-stone-800/80 hover:bg-amber-500 hover:text-stone-950 text-amber-200 text-[10px] font-bold cursor-pointer touch-none"
+                title="Move Down (Q / C)"
+              >
+                <ChevronDown className="w-3.5 h-3.5" />
+                <span>{language === "gu" ? "નીચે" : "Dn"}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="hidden sm:block pointer-events-none absolute bottom-3 left-3 z-20 rounded-full bg-stone-950/75 border border-amber-400/25 px-3 py-1 text-[11px] 2xl:text-xs text-amber-200 backdrop-blur-md">
+            {language === "gu"
+              ? "ડ્રેગ: ૩૬૦° • રાઇટ-ડ્રેગ / WASD: હરો-ફરો • E/Q: ઉપર-નીચે • સ્ક્રોલ: ઝૂમ"
+              : "Drag: 360° Look • Right-Drag / WASD: Roam • E / Q: Up / Down • Scroll: Zoom"}
+          </div>
+        </>
       )}
     </div>
   );

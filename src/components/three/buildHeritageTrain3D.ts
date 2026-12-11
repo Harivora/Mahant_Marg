@@ -241,12 +241,22 @@ function createCoach3D(
     }
   });
 
-  // End Boarding Doors + Brass Grab Rails
+  // End Boarding Doors + Brass Vertical Grab Rails + Roof Gold Finials
   [-2.38, 2.38].forEach((dz) => {
     if (isTailCoach && dz < 0) return;
     const door = new THREE.Mesh(new THREE.BoxGeometry(2.12, 1.55, 0.45), woodTrimMat);
     door.position.set(0, 1.52, dz);
     g.add(door);
+    [-1.08, 1.08].forEach((sx) => {
+      const grab = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1.1, 6), brassMat);
+      grab.position.set(sx, 1.52, dz + (dz > 0 ? -0.25 : 0.25));
+      g.add(grab);
+    });
+  });
+  [-bodyLen * 0.34, 0, bodyLen * 0.34].forEach((fz) => {
+    const fin = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), brassMat);
+    fin.position.set(0, 3.22, fz + bodyZOffset);
+    g.add(fin);
   });
 
   // Continuous Swooping Festive Marigold Garlands on Both Sides
@@ -532,6 +542,26 @@ export function buildHeritageTrain3D(isEvening: boolean): BuiltTrain3D {
       wheels.push(w);
     });
   });
+
+  // Brass Boiler Steam Pipes, Crosshead Slide Bars & Front Smokebox Festive Marigold Garland
+  [-0.95, 0.95].forEach((px) => {
+    const steamPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.9, 8), brassMat);
+    steamPipe.rotation.x = Math.PI / 2;
+    steamPipe.position.set(px, 1.4, 0.95);
+    const slideBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.95), ironMat);
+    slideBar.position.set(px * 1.24, 0.86, 1.55);
+    loco.add(steamPipe, slideBar);
+  });
+  const frontPts: THREE.Vector3[] = [];
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10 - 0.5;
+    frontPts.push(new THREE.Vector3(t * 1.75, 1.12 - Math.cos(t * Math.PI) * 0.32, 3.28));
+  }
+  const frontToran = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(frontPts), 14, 0.085, 6, false),
+    new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.5 })
+  );
+  loco.add(frontToran);
 
   [-1.22, 1.22].forEach((rx) => {
     const rod = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.13, 3.25), brassMat);
