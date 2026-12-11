@@ -5,6 +5,8 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Lightbulb,
   MapPin,
@@ -25,6 +27,8 @@ interface StationCardDrawerProps {
   voiceProvider: "sarvam" | "browser" | null;
   onSpeakStop: () => void;
   onStopSpeaking: () => void;
+  mobileExpanded?: boolean;
+  onToggleMobileExpand?: () => void;
 }
 
 export function StationCardDrawer({
@@ -36,6 +40,8 @@ export function StationCardDrawer({
   voiceProvider,
   onSpeakStop,
   onStopSpeaking,
+  mobileExpanded = false,
+  onToggleMobileExpand,
 }: StationCardDrawerProps) {
   const isGu = language === "gu";
   const isEvening = theme === "evening";
@@ -80,15 +86,15 @@ export function StationCardDrawer({
     >
       {/* Chronicle Header */}
       <div
-        className={`px-4 py-3.5 border-b flex items-start justify-between gap-2.5 ${
+        className={`px-3.5 py-2.5 sm:px-4 sm:py-3.5 2xl:px-5 2xl:py-4 border-b flex items-start justify-between gap-2 ${
           isEvening
             ? "bg-gradient-to-r from-[#2c1926] via-[#221420] to-[#17111e] border-amber-500/20"
             : "bg-gradient-to-r from-[#f8e3c4] via-[#fcecd4] to-[#fffaf0] border-amber-800/15"
         }`}
       >
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500 text-stone-950 font-extrabold">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs 2xl:text-sm font-semibold">
+            <span className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full bg-amber-500 text-stone-950 font-extrabold">
               <Calendar className="w-3 h-3" />
               {isGu ? `દિવસ ${toGujaratiDigits(day.dayNumber)}` : `Day ${day.dayNumber}`}
             </span>
@@ -96,7 +102,7 @@ export function StationCardDrawer({
               {isGu ? day.dateLabelGu : day.dateLabelEn}
             </span>
             <span
-              className={`px-2 py-0.5 rounded-full border text-[11px] ${
+              className={`px-2 py-0.5 rounded-full border text-[10px] sm:text-[11px] ${
                 isEvening ? statusBadge.ev : statusBadge.day
               }`}
             >
@@ -104,30 +110,48 @@ export function StationCardDrawer({
             </span>
           </div>
 
-          <h2 className="mt-1.5 text-base sm:text-lg font-extrabold leading-snug">
+          <h2 className="mt-1 sm:mt-1.5 text-sm sm:text-base 2xl:text-xl font-extrabold leading-snug line-clamp-2 sm:line-clamp-none">
             {isGu ? session.eventNameGu : session.eventNameEn}
           </h2>
         </div>
 
-        <button
-          type="button"
-          onClick={isSpeaking ? onStopSpeaking : onSpeakStop}
-          className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-            isSpeaking
-              ? "bg-rose-600 text-white border-rose-300"
-              : isEvening
-              ? "bg-amber-500/20 text-amber-200 border-amber-400/40 hover:bg-amber-500/30"
-              : "bg-amber-700 text-amber-50 border-amber-800 hover:bg-amber-800"
-          }`}
-          title={isGu ? "Sarvam AI અવાજમાં સાંભળો" : "Listen with Sarvam AI Voice"}
-        >
-          {isSpeaking ? <Square className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-          <span>{isSpeaking ? (isGu ? "બંધ કરો" : "Stop") : isGu ? "સાંભળો" : "Speak"}</span>
-        </button>
+        <div className="shrink-0 flex items-center gap-1.5">
+          {onToggleMobileExpand && (
+            <button
+              type="button"
+              onClick={onToggleMobileExpand}
+              className={`lg:hidden landscape:hidden inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                isEvening
+                  ? "bg-[#251a2e] text-amber-200 border-amber-400/35"
+                  : "bg-white text-stone-800 border-amber-800/25"
+              }`}
+              title={mobileExpanded ? "Compact view" : "Expand details"}
+            >
+              {mobileExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+              <span>{mobileExpanded ? (isGu ? "નકશો" : "Map") : isGu ? "વિગત" : "More"}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={isSpeaking ? onStopSpeaking : onSpeakStop}
+            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 2xl:px-3.5 2xl:py-2 rounded-xl text-xs 2xl:text-sm font-bold border transition cursor-pointer ${
+              isSpeaking
+                ? "bg-rose-600 text-white border-rose-300"
+                : isEvening
+                ? "bg-amber-500/20 text-amber-200 border-amber-400/40 hover:bg-amber-500/30"
+                : "bg-amber-700 text-amber-50 border-amber-800 hover:bg-amber-800"
+            }`}
+            title={isGu ? "Sarvam AI અવાજમાં સાંભળો" : "Listen with Sarvam AI Voice"}
+          >
+            {isSpeaking ? <Square className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+            <span>{isSpeaking ? (isGu ? "બંધ કરો" : "Stop") : isGu ? "સાંભળો" : "Speak"}</span>
+          </button>
+        </div>
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3.5 text-sm">
+      <div className="flex-1 overflow-y-auto p-3 sm:p-4 2xl:p-5 space-y-3 sm:space-y-3.5 text-xs sm:text-sm 2xl:text-base">
         {/* Venue & Time Bar */}
         <div
           className={`rounded-xl p-2.5 border flex flex-wrap items-center justify-between gap-2 text-xs ${

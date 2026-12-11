@@ -784,18 +784,18 @@ export function buildMandirCampus3D(
   buildCompoundWall(-42, 74, -108, 56);  // West pillar of Main Entry Gate near Sankul to SW corner
 
   // Premvati / Chhatralay Compound Walls — ONLY 1 GATE (Premvati Gate opposite Sabhagruh Gate!)
-  buildCompoundWall(64, -40, 68, -32);   // North pillar of Premvati Gate
-  buildCompoundWall(74, -9, 88, 28);     // South pillar of Premvati Gate to SW Premvati corner
-  buildCompoundWall(88, 28, 144, 22);
-  buildCompoundWall(144, 22, 140, -34);
-  buildCompoundWall(140, -34, 64, -40);
+  buildCompoundWall(64, -40, 67, -33);   // North pillar of Premvati Gate
+  buildCompoundWall(76, -3, 88, 28);     // South pillar of Premvati Gate (well South of track!) to SW Premvati corner
+  buildCompoundWall(88, 28, 148, 6);     // Parallel to Kalawad Rd North shoulder (NEVER touches Premvati or Kalawad Rd!)
+  buildCompoundWall(148, 6, 144, -40);
+  buildCompoundWall(144, -40, 64, -40);
 
   // Real Perimeter Shade Trees, Palms & Mandir Flanking Garden Islands (Satellite Photo!)
   const treeCoords: Array<[number, number, boolean]> = [
     [-98, 45, false], [-98, 22, false], [-98, -12, false], [-98, -55, false],
     [-4, -36, false], [10, -39, false], [24, -41, false],
     [60, -2, false], [64, 16, false], [66, 30, false],
-    [102, 24, false], [120, 20, false], [134, 16, false], [132, -26, false],
+    [96, 19, false], [118, 12, false], [136, 4, false], [134, -30, false],
     [42, 42, true], [20, 52, true], [-5, 62, true], [-46, 68, true],
     // Flanking green gardens around Main Mandir perimeter
     [2, -6, false], [8, -10, false], [14, -13, false],
@@ -1348,9 +1348,9 @@ export function buildMandirCampus3D(
   addShadows(gateGroup);
   root.add(gateGroup);
 
-  // 6. EAST CAMPUS ACROSS SAHAKAR NAGAR MAIN RD: BAPS Chhatralay & Premvati!
+  // 6. EAST CAMPUS ACROSS SAHAKAR NAGAR MAIN RD: BAPS Chhatralay & Premvati (comfortably clear inside walls!)
   const chhatralayGroup = new THREE.Group();
-  chhatralayGroup.position.set(112, 0, 0);
+  chhatralayGroup.position.set(116, 0, -6);
   chhatralayGroup.rotation.y = 0.24;
 
   const hostelN = new THREE.Mesh(new THREE.BoxGeometry(22, 8.4, 11.5), haveliStoneMat);
@@ -1376,17 +1376,17 @@ export function buildMandirCampus3D(
   }
 
   const premvatiPavilion = new THREE.Mesh(new THREE.BoxGeometry(16.5, 5.2, 10.5), haveliStoneMat);
-  premvatiPavilion.position.set(-6.5, 2.6, 15.8);
+  premvatiPavilion.position.set(-5.0, 2.6, 10.5);
   const premvatiRoof = new THREE.Mesh(
     new THREE.ConeGeometry(11.5, 3.2, 4),
     new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.6 })
   );
   premvatiRoof.rotation.y = Math.PI / 4;
-  premvatiRoof.position.set(-6.5, 6.8, 15.8);
+  premvatiRoof.position.set(-5.0, 6.8, 10.5);
   const premvatiGlow = new THREE.Mesh(new THREE.BoxGeometry(10.5, 2.5, 0.3), jaliGlowMat);
-  premvatiGlow.position.set(-6.5, 2.5, 10.45);
+  premvatiGlow.position.set(-5.0, 2.5, 5.15);
   chhatralayGroup.add(hostelN, hostelE, premvatiPavilion, premvatiRoof, premvatiGlow);
-  chhatralayGroup.add(createMarigoldToran3D(11.5, 4.5, 10.3));
+  chhatralayGroup.add(createMarigoldToran3D(11.5, 4.5, 5.05));
 
   // BAPS Chhatralay Students & Families at Premvati
   placeWalkingDevotee(
@@ -1402,21 +1402,21 @@ export function buildMandirCampus3D(
     chhatralayGroup,
     animatedWalkers,
     "student",
-    new THREE.Vector3(3, 0.08, 4.5),
-    new THREE.Vector3(-11, 0.08, 7.5),
+    new THREE.Vector3(3, 0.08, 2.8),
+    new THREE.Vector3(-11, 0.08, 3.8),
     0.52,
     81
   );
-  placeDarshanDevotee(chhatralayGroup, animatedDarshans, "student", "darshan-standing", -10, 0.08, 8.8, 0.2, 82);
-  placeDarshanDevotee(chhatralayGroup, animatedDarshans, "man", "darshan-standing", -3.5, 0.08, 8.8, 0, 83);
-  placeDarshanDevotee(chhatralayGroup, animatedDarshans, "woman", "darshan-standing", -2.0, 0.08, 8.8, -0.2, 84);
+  placeDarshanDevotee(chhatralayGroup, animatedDarshans, "student", "darshan-standing", -10, 0.08, 4.2, 0.2, 82);
+  placeDarshanDevotee(chhatralayGroup, animatedDarshans, "man", "darshan-standing", -3.5, 0.08, 4.2, 0, 83);
+  placeDarshanDevotee(chhatralayGroup, animatedDarshans, "woman", "darshan-standing", -2.0, 0.08, 4.2, -0.2, 84);
   addShadows(chhatralayGroup);
   root.add(chhatralayGroup);
 
   // Ornate Gate Pillars ONLY for Gate near Sabhagruh & Premvati Gate (Main Gate near Sankul uses gateGroup)
   [
     { x: 46, z: -35.5, rot: 0.207, halfSpan: 9.7 },
-    { x: 71, z: -20.5, rot: 0.255, halfSpan: 11.9 },
+    { x: 71.5, z: -18, rot: 0.291, halfSpan: 15.66 },
   ].forEach(({ x, z, rot, halfSpan }) => {
     const entryPillars = new THREE.Group();
     entryPillars.position.set(x, 0, z);
@@ -1473,10 +1473,10 @@ export function buildMandirCampus3D(
     new THREE.Vector3(20, 0.35, -26),  // 4: Pramukh Swami Sabhagruh
     new THREE.Vector3(45, 0.35, -39),  // Outbound through North side of Sabhagruh Gate
     new THREE.Vector3(69, 0.35, -26),  // Outbound through North side of Premvati Gate
-    new THREE.Vector3(90, 0.35, -12),  // 5: BAPS Chhatralay & Premvati Station
-    new THREE.Vector3(89, 0.35, 4),    // Wide smooth turnaround South of Premvati Station
-    new THREE.Vector3(82, 0.35, 1),    // Inner courtyard return heading NW to Premvati Gate
-    new THREE.Vector3(72, 0.35, -14),  // Inbound through South side of Premvati Gate
+    new THREE.Vector3(93, 0.35, -13),  // 5: BAPS Chhatralay & Premvati Station (clear West of Hostel)
+    new THREE.Vector3(91, 0.35, 3),    // Smooth turnaround inside Premvati Plaza
+    new THREE.Vector3(84, 0.35, -2),   // Diagonal return inside courtyard (well clear of wall & road!)
+    new THREE.Vector3(73, 0.35, -13),  // Inbound cleanly through South-Center of Premvati Gate
     new THREE.Vector3(47, 0.35, -28),  // Inbound through South side of Sabhagruh Gate
     new THREE.Vector3(49, 0.35, -8),   // Sweeps South inside Main Campus East courtyard
     new THREE.Vector3(54, 0.35, 14),   // Clear between Main Mandir East corner & Solid East Wall

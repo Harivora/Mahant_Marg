@@ -592,22 +592,22 @@ export function CampusMap3D({
     <div className="relative w-full h-full overflow-hidden">
       <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
 
-      {/* All 5 Camera Views Bar */}
+      {/* All 5 Camera Views Bar — Bottom Compact Strip on Mobile, Vertical Dock on Desktop & Big LED */}
       {!isKioskMode && (
-        <div className="absolute right-3 top-3 z-20 flex flex-col gap-1 rounded-xl border border-amber-400/30 bg-stone-950/80 p-1.5 backdrop-blur-md shadow-xl">
+        <div className="absolute bottom-2 left-2 right-2 sm:left-auto sm:bottom-auto sm:right-3 sm:top-3 z-20 flex flex-row sm:flex-col items-center sm:items-stretch justify-start sm:justify-start overflow-x-auto sm:overflow-visible gap-1 2xl:gap-1.5 rounded-xl border border-amber-400/30 bg-stone-950/82 p-1 sm:p-1.5 2xl:p-2 backdrop-blur-md shadow-xl">
           {cameraButtons.map((btn) => (
             <button
               key={btn.id}
               type="button"
               onClick={() => setCameraMode(btn.id)}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+              className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 2xl:px-3 2xl:py-2 rounded-lg text-[11px] 2xl:text-xs font-bold transition cursor-pointer ${
                 cameraMode === btn.id
                   ? "bg-amber-500 text-stone-950 shadow"
                   : "text-amber-100 hover:bg-amber-500/20"
               }`}
             >
               {btn.icon}
-              <span>{language === "gu" ? btn.labelGu : btn.labelEn}</span>
+              <span className="whitespace-nowrap">{language === "gu" ? btn.labelGu : btn.labelEn}</span>
             </button>
           ))}
 
@@ -615,7 +615,7 @@ export function CampusMap3D({
             <button
               type="button"
               onClick={resetOrbitView}
-              className="flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold text-amber-200 hover:bg-amber-500/20 border-t border-amber-400/20 pt-1.5 cursor-pointer"
+              className="shrink-0 flex items-center justify-center gap-1 px-2.5 py-1.5 sm:py-1 rounded-lg text-[10px] 2xl:text-xs font-semibold text-amber-200 hover:bg-amber-500/20 sm:border-t sm:border-amber-400/20 sm:pt-1.5 cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               <span>{language === "gu" ? "રીસેટ" : "Reset"}</span>
@@ -625,7 +625,7 @@ export function CampusMap3D({
       )}
 
       {!isKioskMode && cameraMode === "orbit" && (
-        <div className="pointer-events-none absolute bottom-3 left-3 z-20 rounded-full bg-stone-950/70 border border-amber-400/25 px-3 py-1 text-[11px] text-amber-200 backdrop-blur-md">
+        <div className="pointer-events-none absolute bottom-14 sm:bottom-3 left-2 sm:left-3 z-20 rounded-full bg-stone-950/75 border border-amber-400/25 px-3 py-1 text-[10px] sm:text-[11px] 2xl:text-xs text-amber-200 backdrop-blur-md">
           {language === "gu"
             ? "૩૬૦° ફેરવવા ડ્રેગ કરો • ઝૂમ માટે સ્ક્રોલ કરો • મંદિર પર ક્લિક કરો"
             : "Drag to rotate 360° • Scroll to zoom • Click any 3D building"}

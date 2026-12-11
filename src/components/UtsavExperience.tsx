@@ -60,6 +60,7 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
   );
   const [isKioskMode, setIsKioskMode] = useState<boolean>(false);
   const [viewDimension, setViewDimension] = useState<"3d" | "2d">("3d");
+  const [mobilePanelExpanded, setMobilePanelExpanded] = useState<boolean>(false);
   const [showSplash, setShowSplash] = useState<boolean>(true);
   const [showQr, setShowQr] = useState<boolean>(false);
   const [isTrainMoving, setIsTrainMoving] = useState<boolean>(false);
@@ -249,31 +250,31 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
       {/* Top Heritage Header */}
       {!isKioskMode ? (
         <header
-          className={`z-30 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2.5 [@media(max-height:500px)]:py-1 border-b ${
+          className={`z-30 flex flex-nowrap items-center justify-between gap-2 px-2.5 sm:px-5 2xl:px-7 py-2 sm:py-2.5 2xl:py-3.5 [@media(max-height:500px)]:py-1 border-b ${
             isEvening
               ? "bg-[#1a1222]/95 border-amber-500/20"
               : "bg-[#f6e4c8]/95 border-amber-800/20"
           }`}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-700 flex items-center justify-center text-white shadow-md shrink-0">
-              <TrainFront className="w-5 h-5" />
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 2xl:w-11 2xl:h-11 rounded-xl bg-gradient-to-br from-amber-500 to-orange-700 flex items-center justify-center text-white shadow-md shrink-0">
+              <TrainFront className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-extrabold tracking-tight truncate">
+              <h1 className="text-xs sm:text-base 2xl:text-xl font-extrabold tracking-tight truncate">
                 {isGu ? dataset.config.siteTitleGu : dataset.config.siteTitleEn}
               </h1>
-              <p className="text-[11px] opacity-80 line-clamp-2 sm:line-clamp-1 [@media(max-height:500px)]:hidden">
+              <p className="hidden sm:block text-[11px] 2xl:text-xs opacity-80 truncate [@media(max-height:500px)]:hidden">
                 {isGu ? dataset.config.subtitleGu : dataset.config.subtitleEn}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <div className="shrink-0 flex flex-nowrap items-center gap-1 sm:gap-1.5 2xl:gap-2">
             <button
               type="button"
               onClick={() => setViewDimension((v) => (v === "3d" ? "2d" : "3d"))}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 2xl:px-3 2xl:py-2 rounded-xl text-[11px] sm:text-xs 2xl:text-sm font-extrabold border transition cursor-pointer ${
                 viewDimension === "3d"
                   ? "bg-amber-500 text-stone-950 border-amber-300"
                   : isEvening
@@ -292,36 +293,37 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
                 handleStopSpeaking();
                 setLanguage((l) => (l === "en" ? "gu" : "en"));
               }}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+              className={`px-2 sm:px-2.5 py-1.5 2xl:px-3 2xl:py-2 rounded-xl text-[11px] sm:text-xs 2xl:text-sm font-bold border transition cursor-pointer ${
                 isEvening
                   ? "border-amber-500/35 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
                   : "border-amber-800/30 bg-white text-amber-950 hover:bg-amber-100"
               }`}
             >
-              {language === "en" ? "ગુજરાતી" : "English"}
+              {language === "en" ? "ગુજ" : "EN"}
             </button>
 
             <button
               type="button"
               onClick={() => setTheme((t) => (t === "evening" ? "sandstone" : "evening"))}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 2xl:px-3 2xl:py-2 rounded-xl text-[11px] sm:text-xs 2xl:text-sm font-semibold border transition cursor-pointer ${
                 isEvening
                   ? "border-amber-500/30 bg-[#251a2e] text-amber-200 hover:bg-[#31223d]"
                   : "border-amber-800/25 bg-white text-stone-800 hover:bg-amber-100"
               }`}
+              title={isEvening ? "Switch to Sandstone Day" : "Switch to Evening Illumination"}
             >
               {isEvening ? (
                 <Sun className="w-3.5 h-3.5 text-amber-400" />
               ) : (
                 <Moon className="w-3.5 h-3.5 text-indigo-800" />
               )}
-              <span className="hidden sm:inline">
+              <span className="hidden md:inline">
                 {isEvening
                   ? isGu
-                    ? "દિવસનું રૂપ"
-                    : "Sandstone"
+                    ? "દિવસ"
+                    : "Day"
                   : isGu
-                  ? "રાત્રિ રોશની"
+                  ? "રાત્રિ"
                   : "Evening"}
               </span>
             </button>
@@ -334,7 +336,7 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
                 setVoiceEnabled(next);
                 if (!next) handleStopSpeaking();
               }}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 2xl:px-3 2xl:py-2 rounded-xl text-[11px] sm:text-xs 2xl:text-sm font-semibold border transition cursor-pointer ${
                 isEvening
                   ? "border-amber-500/30 bg-[#251a2e] text-amber-100"
                   : "border-amber-800/25 bg-white text-stone-800"
@@ -346,7 +348,7 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
               ) : (
                 <VolumeX className="w-3.5 h-3.5 text-rose-400" />
               )}
-              <span className="hidden md:inline">
+              <span className="hidden lg:inline">
                 {soundEnabled || voiceEnabled
                   ? isGu
                     ? "અવાજ ચાલુ"
@@ -360,7 +362,8 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
             <button
               type="button"
               onClick={() => setShowQr(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-amber-500 text-stone-950 hover:bg-amber-400 transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 2xl:px-3 2xl:py-2 rounded-xl text-[11px] sm:text-xs 2xl:text-sm font-bold bg-amber-500 text-stone-950 hover:bg-amber-400 transition cursor-pointer"
+              title="Share QR & WhatsApp Link"
             >
               <QrCode className="w-3.5 h-3.5" />
               <span className="hidden md:inline">{isGu ? "શેર / QR" : "Share QR"}</span>
@@ -369,11 +372,12 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
             <button
               type="button"
               onClick={toggleKioskMode}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 2xl:px-3 2xl:py-2 rounded-xl text-[11px] sm:text-xs 2xl:text-sm font-semibold border transition cursor-pointer ${
                 isEvening
                   ? "border-amber-500/30 bg-[#251a2e] text-amber-100"
                   : "border-amber-800/25 bg-white text-stone-800"
               }`}
+              title="Full Big LED Screen Mode"
             >
               <Maximize2 className="w-3.5 h-3.5" />
               <span className="hidden lg:inline">{isGu ? "LED મોડ" : "LED Kiosk"}</span>
@@ -381,19 +385,50 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
           </div>
         </header>
       ) : (
-        <div className="absolute top-3 left-3 z-40 flex items-center gap-2">
-          <div className="px-3.5 py-2 rounded-full bg-stone-950/80 border border-amber-400/35 backdrop-blur-md text-xs font-bold text-amber-200 flex items-center gap-2 shadow-lg">
-            <Sparkles className="w-4 h-4 text-amber-400" />
+        <div className="absolute top-3 left-3 right-3 z-40 flex items-center justify-between gap-3 pointer-events-none">
+          <div className="pointer-events-auto px-4 py-2 2xl:px-5 2xl:py-2.5 rounded-full bg-stone-950/85 border border-amber-400/40 backdrop-blur-md text-xs sm:text-sm 2xl:text-base font-bold text-amber-200 flex items-center gap-2 shadow-xl">
+            <Sparkles className="w-4 h-4 2xl:w-5 2xl:h-5 text-amber-400" />
             <span>{isGu ? dataset.config.siteTitleGu : dataset.config.siteTitleEn}</span>
+            {activeDay && (
+              <span className="ml-1 px-2 py-0.5 rounded-full bg-amber-500 text-stone-950 text-[11px] 2xl:text-xs font-extrabold">
+                {isGu
+                  ? `દિવસ ${toGujaratiDigits(activeDay.dayNumber)}/૧૯`
+                  : `Day ${activeDay.dayNumber}/19`}
+              </span>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={toggleKioskMode}
-            className="p-2 rounded-full bg-stone-950/80 border border-amber-400/35 text-amber-100 hover:bg-stone-900 backdrop-blur-md"
-            title="Exit LED Kiosk Mode"
-          >
-            <Minimize2 className="w-4 h-4" />
-          </button>
+          <div className="pointer-events-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                handleStopSpeaking();
+                setLanguage((l) => (l === "en" ? "gu" : "en"));
+              }}
+              className="px-3 py-2 rounded-full bg-stone-950/85 border border-amber-400/35 text-xs 2xl:text-sm font-bold text-amber-200 hover:bg-stone-900 backdrop-blur-md cursor-pointer"
+            >
+              {language === "en" ? "ગુજરાતી" : "English"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAutoTour((a) => !a)}
+              className={`px-3 py-2 rounded-full text-xs 2xl:text-sm font-bold flex items-center gap-1.5 backdrop-blur-md cursor-pointer ${
+                autoTour
+                  ? "bg-emerald-500 text-stone-950"
+                  : "bg-amber-500 text-stone-950"
+              }`}
+            >
+              {autoTour ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              <span>{autoTour ? (isGu ? "થોભાવો" : "Pause") : isGu ? "ઓટો-ટૂર" : "Auto"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleKioskMode}
+              className="p-2 rounded-full bg-stone-950/85 border border-amber-400/35 text-amber-100 hover:bg-stone-900 backdrop-blur-md cursor-pointer"
+              title="Exit LED Kiosk Mode"
+            >
+              <Minimize2 className="w-4 h-4 2xl:w-5 2xl:h-5" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -440,32 +475,62 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
 
           </div>
 
-          {/* Broadcast Lower-Third Banner in LED Kiosk Mode */}
+          {/* Broadcast Lower-Third Banner in Big LED Kiosk Mode */}
           {isKioskMode && activeStop && (
-            <div className="m-3 shrink-0 z-30 rounded-2xl border border-amber-400/35 bg-[#17111e]/90 px-6 py-4 backdrop-blur-xl text-[#fdf6ea] shadow-2xl flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <div className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
-                  {isGu
-                    ? `દિવસ ${toGujaratiDigits(activeStop.day.dayNumber)} • ${activeStop.day.dateLabelGu} • ${activeStop.venue.nameGu}`
-                    : `Day ${activeStop.day.dayNumber} • ${activeStop.day.dateLabelEn} • ${activeStop.venue.nameEn}`}
+            <div className="m-3 sm:m-4 2xl:m-6 shrink-0 z-30 rounded-2xl 2xl:rounded-3xl border border-amber-400/40 bg-[#17111e]/92 px-4 py-3 sm:px-7 sm:py-5 2xl:px-10 2xl:py-6 backdrop-blur-xl text-[#fdf6ea] shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm 2xl:text-base font-extrabold uppercase tracking-wider text-amber-400">
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-stone-950">
+                    {isGu
+                      ? `દિવસ ${toGujaratiDigits(activeStop.day.dayNumber)}`
+                      : `Day ${activeStop.day.dayNumber}`}
+                  </span>
+                  <span>{isGu ? activeStop.day.dateLabelGu : activeStop.day.dateLabelEn}</span>
+                  <span>•</span>
+                  <span className="text-amber-200">
+                    {isGu ? activeStop.venue.nameGu : activeStop.venue.nameEn}
+                  </span>
                 </div>
-                <div className="text-xl font-extrabold mt-0.5">
+                <div className="text-lg sm:text-2xl xl:text-3xl 2xl:text-4xl font-extrabold leading-tight">
                   {isGu ? activeStop.session.eventNameGu : activeStop.session.eventNameEn}
                 </div>
-                <div className="text-sm opacity-85 mt-0.5">
+                <div className="text-xs sm:text-sm xl:text-base 2xl:text-lg opacity-90 line-clamp-2">
                   {isGu ? activeStop.session.descriptionGu : activeStop.session.descriptionEn}
                 </div>
+                {(isGu ? activeStop.session.mainLessonsGu[0] : activeStop.session.mainLessonsEn[0]) && (
+                  <div className="text-xs sm:text-sm 2xl:text-base font-semibold text-emerald-300 pt-0.5">
+                    ✦ {isGu ? activeStop.session.mainLessonsGu[0] : activeStop.session.mainLessonsEn[0]}
+                  </div>
+                )}
               </div>
-              <div className="text-right text-sm font-bold text-amber-300">
-                {isGu ? activeStop.session.timeSlotGu : activeStop.session.timeSlotEn}
+              <div className="shrink-0 flex sm:flex-col items-center sm:items-end justify-between gap-2 text-right">
+                <div className="text-xs sm:text-base 2xl:text-xl font-extrabold text-amber-300">
+                  {isGu ? activeStop.session.timeSlotGu : activeStop.session.timeSlotEn}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {stopsInCurrentDay.map((st) => (
+                    <span
+                      key={st.session.id}
+                      className={`h-2.5 rounded-full transition-all ${
+                        st.globalIndex === safeIdx
+                          ? "w-7 bg-amber-400"
+                          : "w-2.5 bg-amber-400/30"
+                      }`}
+                    />
+                  ))}
+                </div>
               </div>
             </div>
           )}
         </main>
 
-        {/* Dedicated Right Chronicle Panel (Never covers the Entry Gate!) */}
+        {/* Dedicated Right Chronicle Panel (Compact Peeking Sheet on Mobile Portrait, Big Panel on Desktop & LED) */}
         {!isKioskMode && activeStop && (
-          <div className="w-full max-lg:portrait:h-[52%] landscape:h-full max-lg:landscape:w-[45%] lg:h-full lg:w-[390px] xl:w-[420px] shrink-0 overflow-hidden">
+          <div
+            className={`w-full transition-[height] duration-300 ${
+              mobilePanelExpanded ? "max-lg:portrait:h-[60dvh]" : "max-lg:portrait:h-[36dvh]"
+            } landscape:h-full max-lg:landscape:w-[44%] lg:h-full lg:w-[400px] xl:w-[440px] 2xl:w-[500px] min-[1900px]:w-[560px] shrink-0 overflow-hidden`}
+          >
             <StationCardDrawer
               stop={activeStop}
               totalStopsInDay={stopsInCurrentDay.length}
@@ -475,6 +540,8 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
               voiceProvider={voiceProvider}
               onSpeakStop={() => void speakStopNow(activeStop)}
               onStopSpeaking={handleStopSpeaking}
+              mobileExpanded={mobilePanelExpanded}
+              onToggleMobileExpand={() => setMobilePanelExpanded((e) => !e)}
             />
           </div>
         )}
@@ -483,18 +550,18 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
       {/* Bottom Multi-Venue & 19-Day Timeline Footer */}
       {!isKioskMode && (
         <footer
-          className={`z-30 border-t px-3 sm:px-5 py-2 space-y-2 [@media(max-height:500px)]:py-1 [@media(max-height:500px)]:space-y-1 ${
+          className={`z-30 border-t px-2.5 sm:px-5 2xl:px-8 py-1.5 sm:py-2 2xl:py-3 space-y-1.5 sm:space-y-2 [@media(max-height:500px)]:py-1 [@media(max-height:500px)]:space-y-1 ${
             isEvening
               ? "bg-[#1a1222]/95 border-amber-500/20"
               : "bg-[#f6e4c8]/95 border-amber-800/20"
           }`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto max-w-full">
               <button
                 type="button"
                 onClick={() => goToStop(safeIdx - 1)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 2xl:px-3.5 2xl:py-2 rounded-xl text-xs 2xl:text-sm font-semibold border transition cursor-pointer ${
                   isEvening
                     ? "border-amber-500/30 bg-[#251a2e] hover:bg-[#31223d]"
                     : "border-amber-800/25 bg-white hover:bg-amber-100"
@@ -507,7 +574,7 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
               <button
                 type="button"
                 onClick={() => setAutoTour((a) => !a)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition shadow cursor-pointer ${
+                className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 2xl:px-4 2xl:py-2 rounded-xl text-xs 2xl:text-sm font-bold transition shadow cursor-pointer ${
                   autoTour
                     ? "bg-emerald-500 text-stone-950 hover:bg-emerald-400"
                     : "bg-amber-500 text-stone-950 hover:bg-amber-400"
@@ -517,8 +584,8 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
                 <span>
                   {autoTour
                     ? isGu
-                      ? "ઓટો-ટૂર થોભાવો"
-                      : "Pause Tour"
+                      ? "થોભાવો"
+                      : "Pause"
                     : isGu
                     ? "ઓટો-ટૂર ચલાવો"
                     : "Auto-Tour"}
@@ -528,7 +595,7 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
               <button
                 type="button"
                 onClick={() => goToStop(safeIdx + 1)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 2xl:px-3.5 2xl:py-2 rounded-xl text-xs 2xl:text-sm font-semibold border transition cursor-pointer ${
                   isEvening
                     ? "border-amber-500/30 bg-[#251a2e] hover:bg-[#31223d]"
                     : "border-amber-800/25 bg-white hover:bg-amber-100"
@@ -541,7 +608,7 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
               <select
                 value={autoSeconds}
                 onChange={(e) => setAutoSeconds(Number(e.target.value))}
-                className={`ml-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold border ${
+                className={`shrink-0 ml-0.5 rounded-xl px-2 py-1.5 2xl:px-2.5 2xl:py-2 text-[11px] 2xl:text-xs font-semibold border ${
                   isEvening
                     ? "bg-[#251a2e] border-amber-500/30 text-amber-100"
                     : "bg-white border-amber-800/25 text-stone-800"
@@ -555,7 +622,7 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
 
             {activeDay && (
               <div className="flex items-center gap-1.5 overflow-x-auto max-w-full py-0.5 [@media(max-height:500px)]:hidden">
-                <span className="text-[11px] font-bold opacity-75 shrink-0 flex items-center gap-1">
+                <span className="hidden sm:flex text-[11px] 2xl:text-xs font-bold opacity-75 shrink-0 items-center gap-1">
                   <Compass className="w-3.5 h-3.5 text-amber-500" />
                   {isGu
                     ? `દિવસ ${toGujaratiDigits(activeDay.dayNumber)} ના સ્થળો:`
@@ -653,8 +720,8 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
               </h2>
               <p className="text-sm text-amber-100/85">
                 {isGu
-                  ? "૩૧ ડિસેમ્બર થી ૧૮ જાન્યુઆરી • ૯-શિખરબદ્ધ રાજકોટ મંદિર ૨D ઉત્સવ ટ્રેન યાત્રા"
-                  : "31 December – 18 January • 9-Shikhar Rajkot Mandir 2D Utsav Express Journey"}
+                  ? "૩૧ ડિસેમ્બર થી ૧૮ જાન્યુઆરી • ૫-શિખરબદ્ધ રાજકોટ મંદિર ૩D ઉત્સવ ટ્રેન યાત્રા"
+                  : "31 December – 18 January • 5-Shikhar Rajkot Mandir 3D Utsav Express Journey"}
               </p>
             </div>
 
