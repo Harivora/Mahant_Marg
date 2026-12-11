@@ -46,6 +46,30 @@ function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
+function createSkyDomeTexture(isEvening: boolean): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d")!;
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  if (isEvening) {
+    grad.addColorStop(0, "#192038");
+    grad.addColorStop(0.45, "#2d2c42");
+    grad.addColorStop(0.75, "#784950");
+    grad.addColorStop(1, "#c47d59");
+  } else {
+    grad.addColorStop(0, "#6ba5d9");
+    grad.addColorStop(0.55, "#bdd8eb");
+    grad.addColorStop(0.85, "#f2e1c9");
+    grad.addColorStop(1, "#edd0ab");
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 256);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function CampusMap3D({
   venues,
   currentDay,
@@ -120,8 +144,13 @@ export function CampusMap3D({
     const height = container.clientHeight || 600;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(isEvening ? 0x130d1d : 0xf4dec1);
-    scene.fog = new THREE.FogExp2(isEvening ? 0x181026 : 0xf4dec1, isEvening ? 0.0034 : 0.0022);
+    const skyTex = createSkyDomeTexture(isEvening);
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(235, 24, 16),
+      new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide })
+    );
+    scene.add(skyDome);
+    scene.fog = new THREE.FogExp2(isEvening ? 0x261d2e : 0xf1dbc0, isEvening ? 0.0026 : 0.0018);
 
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 450);
     camera.position.set(-22, 26, 60);
