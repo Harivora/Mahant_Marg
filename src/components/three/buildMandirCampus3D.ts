@@ -750,9 +750,9 @@ export function buildMandirCampus3D(
   }
   root.add(kalawadRd);
 
-  // Sahakar Nagar Main Rd running NNW-to-SSE (`rotation.y = +0.34`) strictly EAST of Sabhagruh & Main Mandir!
+  // Sahakar Nagar Main Rd running NNW-to-SSE (`rotation.y = +0.34`) strictly between Main Campus & Premvati!
   const sahakarRd = new THREE.Group();
-  sahakarRd.position.set(63, 0.06, -12);
+  sahakarRd.position.set(66, 0.06, -12);
   sahakarRd.rotation.y = 0.34;
   const sSurface = new THREE.Mesh(new THREE.BoxGeometry(11, 0.16, 155), roadMat);
   sSurface.position.set(0, 0, -18);
@@ -764,7 +764,7 @@ export function buildMandirCampus3D(
   }
   root.add(sahakarRd);
 
-  // Perimeter Compound Walls (Exact boundary with clear openings for all 4 real entry gates)
+  // Perimeter Compound Walls — MAIN CAMPUS HAS ONLY 2 GATES (Gate near Sankul + Gate near Sabhagruh!)
   const buildCompoundWall = (x1: number, z1: number, x2: number, z2: number) => {
     const dx = x2 - x1;
     const dz = z2 - z1;
@@ -777,25 +777,25 @@ export function buildMandirCampus3D(
   };
   buildCompoundWall(-108, 56, -108, -88);
   buildCompoundWall(-108, -88, 34, -88);
-  buildCompoundWall(34, -88, 44, -46);
-  buildCompoundWall(48, -28, 52, -14);  // clear crossing north of track
-  buildCompoundWall(63, 25, 66, 36);    // resumes south of track crossing
-  buildCompoundWall(-108, 56, -42, 74); // stops before Main Entry Gate
-  buildCompoundWall(-14, 65, 38, 46);   // resumes past Main Entry Gate to Mandir SE Gate
-  buildCompoundWall(50, 42, 66, 36);    // closes corner at Sahakar Rd T-junction
+  buildCompoundWall(34, -88, 44, -45);   // meets North pillar of Gate near Sabhagruh
+  buildCompoundWall(48, -26, 73, 36);    // resumes from South pillar of Gate near Sabhagruh (100% solid!)
+  buildCompoundWall(73, 36, 38, 46);     // solid SE Mandir corner perimeter wall
+  buildCompoundWall(38, 46, -14, 65);    // solid Kalawad wall to East pillar of Main Entry Gate near Sankul
+  buildCompoundWall(-42, 74, -108, 56);  // West pillar of Main Entry Gate near Sankul to SW corner
 
-  buildCompoundWall(70, -28, 74, -8);
-  buildCompoundWall(70, -28, 134, -34);
-  buildCompoundWall(134, -34, 138, 22);
-  buildCompoundWall(138, 22, 84, 28);
-  buildCompoundWall(84, 28, 78, 8);
+  // Premvati / Chhatralay Compound Walls — ONLY 1 GATE (Premvati Gate opposite Sabhagruh Gate!)
+  buildCompoundWall(64, -40, 68, -32);   // North pillar of Premvati Gate
+  buildCompoundWall(74, -9, 88, 28);     // South pillar of Premvati Gate to SW Premvati corner
+  buildCompoundWall(88, 28, 144, 22);
+  buildCompoundWall(144, 22, 140, -34);
+  buildCompoundWall(140, -34, 64, -40);
 
   // Real Perimeter Shade Trees, Palms & Mandir Flanking Garden Islands (Satellite Photo!)
   const treeCoords: Array<[number, number, boolean]> = [
     [-98, 45, false], [-98, 22, false], [-98, -12, false], [-98, -55, false],
     [-4, -36, false], [10, -39, false], [24, -41, false],
-    [49, -10, false], [54, 8, false], [57, 26, false],
-    [94, 28, false], [112, 24, false], [128, 18, false], [126, -24, false],
+    [60, -2, false], [64, 16, false], [66, 30, false],
+    [102, 24, false], [120, 20, false], [134, 16, false], [132, -26, false],
     [42, 42, true], [20, 52, true], [-5, 62, true], [-46, 68, true],
     // Flanking green gardens around Main Mandir perimeter
     [2, -6, false], [8, -10, false], [14, -13, false],
@@ -1350,7 +1350,7 @@ export function buildMandirCampus3D(
 
   // 6. EAST CAMPUS ACROSS SAHAKAR NAGAR MAIN RD: BAPS Chhatralay & Premvati!
   const chhatralayGroup = new THREE.Group();
-  chhatralayGroup.position.set(106, 0, 0);
+  chhatralayGroup.position.set(112, 0, 0);
   chhatralayGroup.rotation.y = 0.24;
 
   const hostelN = new THREE.Mesh(new THREE.BoxGeometry(22, 8.4, 11.5), haveliStoneMat);
@@ -1413,20 +1413,19 @@ export function buildMandirCampus3D(
   addShadows(chhatralayGroup);
   root.add(chhatralayGroup);
 
-  // Entry Pillars for Sabhagruh NE Gate, Mandir SE Gate & Chhatralay Gate (4 Green Arrows!)
+  // Ornate Gate Pillars ONLY for Gate near Sabhagruh & Premvati Gate (Main Gate near Sankul uses gateGroup)
   [
-    [47, -35, -0.34],
-    [72, 0, -0.34],
-    [44, 44, 0.343],
-  ].forEach(([gx, gz, rot]) => {
+    { x: 46, z: -35.5, rot: 0.207, halfSpan: 9.7 },
+    { x: 71, z: -20.5, rot: 0.255, halfSpan: 11.9 },
+  ].forEach(({ x, z, rot, halfSpan }) => {
     const entryPillars = new THREE.Group();
-    entryPillars.position.set(gx, 0, gz);
+    entryPillars.position.set(x, 0, z);
     entryPillars.rotation.y = rot;
-    [-4.5, 4.5].forEach((oz) => {
-      const pil = new THREE.Mesh(new THREE.BoxGeometry(1.4, 4.2, 1.4), haveliDarkMat);
-      pil.position.set(0, 2.1, oz);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 8), goldMat);
-      cap.position.set(0, 4.5, oz);
+    [-halfSpan, halfSpan].forEach((oz) => {
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(1.6, 4.6, 1.6), haveliDarkMat);
+      pil.position.set(0, 2.3, oz);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 8), goldMat);
+      cap.position.set(0, 4.9, oz);
       entryPillars.add(pil, cap);
     });
     addShadows(entryPillars);
@@ -1465,18 +1464,26 @@ export function buildMandirCampus3D(
   landmarkGroups.set("main-mandir", mandirGroup);
   landmarkGroups.set("abhishek-mandapam", mandirGroup);
 
-  // 7. WIDE SMOOTH 3D RAILWAY LOOP THROUGH OPEN COURTYARDS (ZERO wall, road-edge, or building clipping!)
-  const stationWorldPoints = [
-    new THREE.Vector3(-24, 0.35, 56),  // 0: Open Courtyard in front of Main Entry Gate
-    new THREE.Vector3(-33, 0.35, 22),  // 1: Open Courtyard in front of Akshar Brahm Sankul
-    new THREE.Vector3(-48, 0.35, -8),  // 2: Open Courtyard in front of Sant Ashram
-    new THREE.Vector3(-16, 0.35, -14), // 3: Open Courtyard well clear SOUTH of Yogi Sabhagruh stairs
-    new THREE.Vector3(20, 0.35, -24),  // 4: Open Courtyard well clear SOUTH of Pramukh Swami Sabhagruh
-    new THREE.Vector3(82, 0.35, 0),    // 5: East Courtyard for BAPS Chhatralay & Premvati
-    new THREE.Vector3(46, 0.35, 34),   // 6: Grand Open Plaza in front of Main Mandir SE Steps
-    new THREE.Vector3(6, 0.35, 48),    // 7: South Plaza near Underground Abhishek Mandapam
+  // 7. WIDE SMOOTH 3D RAILWAY LOOP: Exits Main Campus ONLY via Sabhagruh Gate -> Premvati Gate -> loops Premvati -> returns via Premvati & Sabhagruh Gates!
+  const trackControlPoints = [
+    new THREE.Vector3(-24, 0.35, 56),  // 0: Main Entry Gate (near Sankul)
+    new THREE.Vector3(-33, 0.35, 22),  // 1: Akshar Brahm Sankul
+    new THREE.Vector3(-48, 0.35, -8),  // 2: Sant Ashram / Sant Kutir
+    new THREE.Vector3(-16, 0.35, -14), // 3: Yogi Sabhagruh
+    new THREE.Vector3(20, 0.35, -26),  // 4: Pramukh Swami Sabhagruh
+    new THREE.Vector3(45, 0.35, -39),  // Outbound through North side of Sabhagruh Gate
+    new THREE.Vector3(69, 0.35, -26),  // Outbound through North side of Premvati Gate
+    new THREE.Vector3(90, 0.35, -12),  // 5: BAPS Chhatralay & Premvati Station
+    new THREE.Vector3(89, 0.35, 4),    // Wide smooth turnaround South of Premvati Station
+    new THREE.Vector3(82, 0.35, 1),    // Inner courtyard return heading NW to Premvati Gate
+    new THREE.Vector3(72, 0.35, -14),  // Inbound through South side of Premvati Gate
+    new THREE.Vector3(47, 0.35, -28),  // Inbound through South side of Sabhagruh Gate
+    new THREE.Vector3(49, 0.35, -8),   // Sweeps South inside Main Campus East courtyard
+    new THREE.Vector3(54, 0.35, 14),   // Clear between Main Mandir East corner & Solid East Wall
+    new THREE.Vector3(44, 0.35, 34),   // 6: Main Mandir SE Grand Steps
+    new THREE.Vector3(6, 0.35, 48),    // 7: Underground Abhishek Mandapam
   ];
-  const trackCurve = new THREE.CatmullRomCurve3(stationWorldPoints, true, "catmullrom", 0.45);
+  const trackCurve = new THREE.CatmullRomCurve3(trackControlPoints, true, "catmullrom", 0.45);
 
   const stationUByVenueId = new Map<string, number>();
   const sampleCount = 1400;
@@ -1500,7 +1507,7 @@ export function buildMandirCampus3D(
   const ballastCurvePts: THREE.Vector3[] = [];
   const leftRailPts: THREE.Vector3[] = [];
   const rightRailPts: THREE.Vector3[] = [];
-  const trackSamples = 260;
+  const trackSamples = 300;
   for (let i = 0; i <= trackSamples; i++) {
     const u = i / trackSamples;
     const pt = trackCurve.getPointAt(u);
@@ -1538,7 +1545,7 @@ export function buildMandirCampus3D(
 
   const sleeperGeo = new THREE.BoxGeometry(2.25, 0.13, 0.38);
   const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x5c3419, roughness: 0.9 });
-  const sleeperCount = 290;
+  const sleeperCount = 320;
   const sleepers = new THREE.InstancedMesh(sleeperGeo, sleeperMat, sleeperCount);
   const dummy = new THREE.Object3D();
   for (let i = 0; i < sleeperCount; i++) {
