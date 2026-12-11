@@ -267,7 +267,6 @@ export function CampusLandmarkArt({
         );
 
       case "pramukh-hall":
-      case "yogi-hall":
         // Exact Multi-Level Pramukh Swami & Yogi Sabhagruh Complex (Photo 4)
         return (
           <g>
@@ -323,9 +322,20 @@ export function CampusLandmarkArt({
           </g>
         );
 
+      case "yogi-hall":
+        // Ground-floor Yogi Sabhagruh Entrance Portico beneath Pramukh Swami Sabhagruh
+        return (
+          <g>
+            <rect x="-56" y="4" width="112" height="32" rx="3" fill={haveliShade} stroke={haveliLight} strokeWidth="1.2" />
+            <SamranDome cx={0} baseY={4} rx={22} ry={14} fill={haveliMain} shade={haveliShade} />
+            <path d="M -22 36 V 12 Q 0 2 22 12 V 36 Z" fill={isEvening ? "#fde047" : "#422016"} opacity="0.9" />
+          </g>
+        );
+
       case "kutir":
       case "sabha":
-        // Exact 3-Story Courtyard Sandstone Haveli Wing (Photo 2)
+      case "prasad":
+        // Exact 3-Story Courtyard Sandstone Haveli Wing (Akshar Brahm Sankul & Sant Ashram, Photo 2)
         return (
           <g>
             {/* Covered Ground Veranda & Red Sandstone Balustrade */}
@@ -384,36 +394,14 @@ export function CampusLandmarkArt({
         );
 
       case "mandapam":
-        return (
-          <g>
-            <ellipse cx="0" cy="40" rx="86" ry="16" fill="#0ea5e9" opacity={isEvening ? "0.35" : "0.4"} />
-            <rect x="-76" y="28" width="152" height="12" rx="3" fill={stoneDark} />
-            <rect x="-66" y="-14" width="132" height="44" rx="4" fill={haveliLight} stroke={haveliShade} strokeWidth="1.2" />
-            <SamranDome cx={0} baseY={-14} rx={58} ry={40} fill={haveliMain} shade={haveliShade} />
-            <SamranDome cx={0} baseY={-48} rx={20} ry={18} fill={marble} shade={marbleShade} />
-            {[-48, -18, 18, 48].map((px) => (
-              <rect key={px} x={px - 4} y="-12" width="8" height="40" fill={marble} stroke={haveliShade} strokeWidth="0.9" />
-            ))}
-            <circle cx="0" cy="14" r="10" fill="#38bdf8" opacity="0.82" />
-          </g>
-        );
-
-      case "prasad":
       default:
+        // Underground Abhishek Mandapam Descent Portal beneath Main Mandir Plinth
         return (
           <g>
-            <rect x="-86" y="28" width="172" height="12" rx="3" fill={haveliShade} />
-            <rect x="-76" y="-16" width="152" height="46" rx="5" fill={haveliLight} stroke={haveliShade} strokeWidth="1.2" />
-            <path d="M -86 -16 Q 0 -48 86 -16 Z" fill="#c2410c" stroke="#fed7aa" strokeWidth="1.2" />
-            <path d="M -78 -14 Q -39 -2 0 -14 Q 39 -2 78 -14" stroke="#fef08a" strokeWidth="3.5" strokeDasharray="6 4" fill="none" />
-            {[-44, 0, 44].map((px) => (
-              <path
-                key={px}
-                d={`M ${px - 13} 28 V 2 Q ${px} -8 ${px + 13} 2 V 28 Z`}
-                fill={isEvening ? "#fef08a" : "#422016"}
-                opacity="0.88"
-              />
-            ))}
+            <ellipse cx="0" cy="24" rx="52" ry="12" fill="#0ea5e9" opacity={isEvening ? "0.4" : "0.35"} />
+            <rect x="-42" y="-6" width="84" height="30" rx="3" fill={stoneDark} stroke={stoneLight} strokeWidth="1.2" />
+            <path d="M -20 24 V 2 Q 0 -10 20 2 V 24 Z" fill="#38bdf8" opacity="0.9" />
+            <circle cx="0" cy="11" r="6.5" fill="#bae6fd" />
           </g>
         );
     }

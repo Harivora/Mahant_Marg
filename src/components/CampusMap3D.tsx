@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { Focus, Globe2, RotateCcw } from "lucide-react";
+import { Eye, Focus, Globe2, Landmark, Map as MapIcon, RotateCcw } from "lucide-react";
 import type { CampusVenue, FlattenedStop, UtsavDay } from "@/types/utsav";
 import {
   buildMandirCampus3D,
@@ -16,6 +16,8 @@ import {
   createSmokeSpriteTexture,
   type BuiltTrain3D,
 } from "@/components/three/buildHeritageTrain3D";
+
+export type CameraViewMode = "follow" | "cab" | "orbit" | "top" | "mandir";
 
 interface CampusMap3DProps {
   venues: CampusVenue[];
@@ -57,8 +59,9 @@ export function CampusMap3D({
 }: CampusMap3DProps) {
   const isEvening = theme === "evening";
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const [cameraMode, setCameraMode] = useState<"follow" | "orbit">("follow");
-  const cameraModeRef = useRef<"follow" | "orbit">("follow");
+  const [cameraMode, setCameraMode] = useState<CameraViewMode>("follow");
+
+  const cameraModeRef = useRef<CameraViewMode>("follow");
   const activeStopRef = useRef<FlattenedStop | null>(activeStop);
   const onSelectVenueRef = useRef(onSelectVenue);
   const onMoveStateRef = useRef(onTrainMoveStateChange);
@@ -109,7 +112,6 @@ export function CampusMap3D({
     return map;
   }, [currentDay]);
 
-  // Build & run the Three.js scene
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -118,11 +120,11 @@ export function CampusMap3D({
     const height = container.clientHeight || 600;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(isEvening ? 0x130d1d : 0xf6dfc0);
-    scene.fog = new THREE.FogExp2(isEvening ? 0x181026 : 0xf6dfc0, isEvening ? 0.0038 : 0.0026);
+    scene.background = new THREE.Color(isEvening ? 0x130d1d : 0xf4dec1);
+    scene.fog = new THREE.FogExp2(isEvening ? 0x181026 : 0xf4dec1, isEvening ? 0.0034 : 0.0022);
 
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 450);
-    camera.position.set(-55, 36, 56);
+    camera.position.set(-22, 26, 60);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -131,7 +133,7 @@ export function CampusMap3D({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = isEvening ? 1.12 : 1.05;
+    renderer.toneMappingExposure = isEvening ? 1.12 : 1.04;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
 
@@ -139,21 +141,21 @@ export function CampusMap3D({
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
     controls.maxPolarAngle = Math.PI * 0.46;
-    controls.minDistance = 18;
-    controls.maxDistance = 165;
+    controls.minDistance = 16;
+    controls.maxDistance = 175;
     controls.target.set(0, 3, 0);
     controlsRef.current = controls;
 
-    // Tactile Diorama Sun / Moon Lighting
+    // Clean Sun / Twilight Illumination
     const hemi = new THREE.HemisphereLight(
       isEvening ? 0x818cf8 : 0xfff7ed,
       isEvening ? 0x2e1a29 : 0xc27849,
-      isEvening ? 0.65 : 0.95
+      isEvening ? 0.68 : 0.95
     );
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(isEvening ? 0xc7d2fe : 0xfff1d6, isEvening ? 0.95 : 2.15);
-    sun.position.set(58, 74, 48);
+    const sun = new THREE.DirectionalLight(isEvening ? 0xc7d2fe : 0xfff1d6, isEvening ? 0.95 : 2.1);
+    sun.position.set(58, 76, 50);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 10;
@@ -166,20 +168,18 @@ export function CampusMap3D({
     sun.shadow.bias = -0.0005;
     scene.add(sun);
 
-    // Evening stars & crescent moon OR warm rim light
     if (isEvening) {
       const starGeo = new THREE.BufferGeometry();
       const starPts: number[] = [];
-      for (let i = 0; i < 220; i++) {
+      for (let i = 0; i < 200; i++) {
         const theta = Math.random() * Math.PI * 2;
         const r = 130 + Math.random() * 60;
         starPts.push(Math.cos(theta) * r, 35 + Math.random() * 80, Math.sin(theta) * r);
       }
       starGeo.setAttribute("position", new THREE.Float32BufferAttribute(starPts, 3));
-      scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xfef3c7, size: 1.1 })));
+      scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xfef3c7, size: 1.05 })));
     }
 
-    // Build Campus & Heritage Train
     const campus = buildMandirCampus3D(venues, isEvening);
     scene.add(campus.root);
     campusRef.current = campus;
@@ -188,49 +188,43 @@ export function CampusMap3D({
     scene.add(train.root);
     trainRef.current = train;
 
-    // Initial placement at activeStop or first station
     const initVenueId = activeStopRef.current?.venue.id || venues[0]?.id || "entry-gate";
     const initU = campus.stationUByVenueId.get(initVenueId) ?? 0;
     currentURef.current = initU;
 
-    const placeCar = (car: THREE.Object3D, uOffsetMeters: number, totalCurveLen: number) => {
-      const u = (((currentURef.current - uOffsetMeters / totalCurveLen) % 1) + 1) % 1;
+    const totalLen = campus.trackCurve.getLength();
+    const placeCar = (car: THREE.Object3D, uOffsetMeters: number) => {
+      const u = (((currentURef.current - uOffsetMeters / totalLen) % 1) + 1) % 1;
       const pos = campus.trackCurve.getPointAt(u);
       const ahead = campus.trackCurve.getPointAt((u + 0.004) % 1);
       car.position.copy(pos);
       car.lookAt(ahead);
     };
 
-    const totalLen = campus.trackCurve.getLength();
     const syncTrainCars = () => {
-      placeCar(train.loco, 0, totalLen);
-      placeCar(train.tender, 5.2, totalLen);
-      placeCar(train.coach1, 10.2, totalLen);
-      placeCar(train.coach2, 16.0, totalLen);
+      placeCar(train.loco, 0);
+      placeCar(train.tender, 5.2);
+      placeCar(train.coach1, 10.2);
+      placeCar(train.coach2, 16.0);
     };
     syncTrainCars();
 
-    // Smoke particle pool
+    // Smoke sprites
     const smokeTex = createSmokeSpriteTexture();
     const smokes: SmokeSprite[] = [];
     let lastSmokeMs = 0;
     const stackWorld = new THREE.Vector3();
     const locoForward = new THREE.Vector3();
 
-    // Pointer click picking for 3D buildings & signposts
+    // Click picking on 3D buildings & signposts
     const raycaster = new THREE.Raycaster();
     const pointerDownPos = { x: 0, y: 0 };
-
     const handlePointerDown = (ev: PointerEvent) => {
       pointerDownPos.x = ev.clientX;
       pointerDownPos.y = ev.clientY;
     };
-
     const handlePointerUp = (ev: PointerEvent) => {
-      const dx = ev.clientX - pointerDownPos.x;
-      const dy = ev.clientY - pointerDownPos.y;
-      if (Math.hypot(dx, dy) > 6) return;
-
+      if (Math.hypot(ev.clientX - pointerDownPos.x, ev.clientY - pointerDownPos.y) > 6) return;
       const rect = renderer.domElement.getBoundingClientRect();
       const ndc = new THREE.Vector2(
         ((ev.clientX - rect.left) / rect.width) * 2 - 1,
@@ -256,7 +250,6 @@ export function CampusMap3D({
     renderer.domElement.addEventListener("pointerdown", handlePointerDown);
     renderer.domElement.addEventListener("pointerup", handlePointerUp);
 
-    // ResizeObserver for crisp responsiveness
     const ro = new ResizeObserver(() => {
       if (!container) return;
       const w = container.clientWidth || 800;
@@ -267,7 +260,6 @@ export function CampusMap3D({
     });
     ro.observe(container);
 
-    // Main 60fps Animation Loop
     let rafId = 0;
     let prevNow = performance.now();
     const desiredCamPos = new THREE.Vector3();
@@ -278,15 +270,11 @@ export function CampusMap3D({
       prevNow = now;
       const tSec = now * 0.001;
 
-      // 1. Forward-only train interpolation along CatmullRomCurve3
       const anim = animStateRef.current;
       if (anim.active) {
         const progress = Math.min(1, (now - anim.startTime) / anim.durationMs);
         const eased = easeInOutCubic(progress);
-        const prevU = currentURef.current;
         const nextUnwrapped = anim.startU + anim.forwardDelta * eased;
-        const stepDelta = Math.max(0, nextUnwrapped - anim.startU - ((prevU - anim.startU + 1) % 1) * 0);
-        void stepDelta;
         currentURef.current = ((nextUnwrapped % 1) + 1) % 1;
         wheelSpinRef.current = nextUnwrapped * totalLen * 1.4;
         syncTrainCars();
@@ -300,7 +288,6 @@ export function CampusMap3D({
         }
       }
 
-      // 2. Wheels, Piston Rods, Bell & Flags
       train.wheels.forEach((w) => {
         w.rotation.x = wheelSpinRef.current;
       });
@@ -322,12 +309,8 @@ export function CampusMap3D({
       train.flags.forEach((flag, idx) => {
         flag.rotation.z = Math.sin(tSec * 4.5 + idx) * 0.14;
       });
-      campus.fountainRipples.forEach((rip, idx) => {
-        const s = 1 + ((tSec * 0.35 + idx * 0.5) % 1) * 0.65;
-        rip.scale.set(s, s, 1);
-      });
 
-      // 3. 3D Volumetric Steam Smoke Sprites
+      // 3D Volumetric Steam Smoke
       const spawnInterval = isMovingRef.current ? 55 : 420;
       if (now - lastSmokeMs >= spawnInterval) {
         lastSmokeMs = now;
@@ -343,18 +326,18 @@ export function CampusMap3D({
         );
         sprite.position.copy(stackWorld);
         const moving = isMovingRef.current;
-        const startScale = moving ? 0.95 : 0.65;
+        const startScale = moving ? 0.92 : 0.62;
         sprite.scale.set(startScale, startScale, 1);
         scene.add(sprite);
         smokes.push({
           sprite,
-          vx: -locoForward.x * (moving ? 3.2 : 0.5) + (Math.random() - 0.5) * 0.8,
+          vx: -locoForward.x * (moving ? 3.2 : 0.4) + (Math.random() - 0.5) * 0.8,
           vy: moving ? 3.6 : 2.1,
-          vz: -locoForward.z * (moving ? 3.2 : 0.5) + (Math.random() - 0.5) * 0.8,
+          vz: -locoForward.z * (moving ? 3.2 : 0.4) + (Math.random() - 0.5) * 0.8,
           age: 0,
-          maxAge: moving ? 1.85 : 1.9,
+          maxAge: moving ? 1.8 : 1.85,
           startScale,
-          endScale: moving ? 5.2 : 2.8,
+          endScale: moving ? 5.0 : 2.6,
         });
       }
 
@@ -376,44 +359,78 @@ export function CampusMap3D({
         sp.sprite.material.opacity = (1 - life) * (life < 0.15 ? life / 0.15 : 0.72);
       }
 
-      // 4. Cinematic 3D Follow / Orbit Camera Choreography
-      if (cameraModeRef.current === "follow") {
-        controls.enabled = false;
-        const stop = activeStopRef.current;
-        train.loco.getWorldDirection(locoForward);
-        const outward = new THREE.Vector3(train.loco.position.x, 0, train.loco.position.z);
-        if (outward.lengthSq() < 1) outward.set(0, 0, 1);
-        outward.normalize();
-
-        if (isMovingRef.current || !stop) {
-          // Swooping 3/4 Chase Drone behind & outward of the locomotive
-          desiredCamPos
-            .copy(train.loco.position)
-            .addScaledVector(locoForward, -22)
-            .addScaledVector(outward, 16)
-            .add(new THREE.Vector3(0, 13.5, 0));
-          desiredLookAt.copy(train.loco.position).addScaledVector(locoForward, 8).add(new THREE.Vector3(0, 2.2, 0));
-        } else {
-          // Gentle Architectural 3D Orbit around the destination Mandir & Train
-          const { wx, wz } = toWorldXZ(stop.venue.x, stop.venue.y);
-          const midX = train.loco.position.x * 0.4 + wx * 0.6;
-          const midZ = train.loco.position.z * 0.4 + wz * 0.6;
-          const orbitAng = tSec * 0.22;
-          const dist = stop.venue.iconType === "mandir" ? 39 : 31;
-          desiredCamPos.set(
-            midX + Math.sin(orbitAng) * 14 + outward.x * dist * 0.7,
-            stop.venue.iconType === "mandir" ? 19 : 15,
-            midZ + Math.cos(orbitAng) * 10 + outward.z * dist * 0.7
-          );
-          desiredLookAt.set(midX, stop.venue.iconType === "mandir" ? 5.5 : 3.5, midZ);
-        }
-
-        camera.position.lerp(desiredCamPos, 1 - Math.exp(-3.2 * dt));
-        controls.target.lerp(desiredLookAt, 1 - Math.exp(-4.0 * dt));
-        camera.lookAt(controls.target);
-      } else {
+      // ALL 5 CAMERA VIEWS
+      const mode = cameraModeRef.current;
+      if (mode === "orbit") {
         controls.enabled = true;
         controls.update();
+      } else {
+        controls.enabled = false;
+        train.loco.getWorldDirection(locoForward);
+
+        if (mode === "cab") {
+          // 1st-Person Driver Cab View looking straight ahead down the track
+          desiredCamPos
+            .copy(train.loco.position)
+            .addScaledVector(locoForward, 1.4)
+            .add(new THREE.Vector3(0, 4.1, 0));
+          desiredLookAt
+            .copy(train.loco.position)
+            .addScaledVector(locoForward, 26)
+            .add(new THREE.Vector3(0, 2.4, 0));
+          camera.position.lerp(desiredCamPos, 1 - Math.exp(-8 * dt));
+          controls.target.lerp(desiredLookAt, 1 - Math.exp(-8 * dt));
+          camera.lookAt(controls.target);
+        } else if (mode === "top") {
+          // Exact Overhead Satellite View matching User's Google Maps Image
+          desiredCamPos.set(0, 128, 12);
+          desiredLookAt.set(0, 0, 0);
+          camera.position.lerp(desiredCamPos, 1 - Math.exp(-4.5 * dt));
+          controls.target.lerp(desiredLookAt, 1 - Math.exp(-4.5 * dt));
+          camera.lookAt(controls.target);
+        } else if (mode === "mandir") {
+          // Low-Angle Devotional Showcase of Main Mandir SE Grand Steps & 5 Shikhars
+          const sw = Math.sin(tSec * 0.18) * 6;
+          desiredCamPos.set(54 + sw, 13.5, 31);
+          desiredLookAt.set(34, 6.5, 4);
+          camera.position.lerp(desiredCamPos, 1 - Math.exp(-3.5 * dt));
+          controls.target.lerp(desiredLookAt, 1 - Math.exp(-3.5 * dt));
+          camera.lookAt(controls.target);
+        } else {
+          // Cinematic 3/4 Follow Train + Station Orbit
+          const stop = activeStopRef.current;
+          const outward = new THREE.Vector3(train.loco.position.x, 0, train.loco.position.z);
+          if (outward.lengthSq() < 1) outward.set(0, 0, 1);
+          outward.normalize();
+
+          if (isMovingRef.current || !stop) {
+            desiredCamPos
+              .copy(train.loco.position)
+              .addScaledVector(locoForward, -22)
+              .addScaledVector(outward, 15)
+              .add(new THREE.Vector3(0, 13.5, 0));
+            desiredLookAt
+              .copy(train.loco.position)
+              .addScaledVector(locoForward, 9)
+              .add(new THREE.Vector3(0, 2.5, 0));
+          } else {
+            const { wx, wz } = toWorldXZ(stop.venue.x, stop.venue.y);
+            const midX = train.loco.position.x * 0.35 + wx * 0.65;
+            const midZ = train.loco.position.z * 0.35 + wz * 0.65;
+            const orbitAng = tSec * 0.2;
+            const dist = stop.venue.iconType === "mandir" ? 36 : 30;
+            desiredCamPos.set(
+              midX + Math.sin(orbitAng) * 14 + outward.x * dist * 0.65,
+              stop.venue.iconType === "mandir" ? 18 : 14.5,
+              midZ + Math.cos(orbitAng) * 12 + outward.z * dist * 0.65
+            );
+            desiredLookAt.set(midX, stop.venue.iconType === "mandir" ? 5.5 : 3.5, midZ);
+          }
+
+          camera.position.lerp(desiredCamPos, 1 - Math.exp(-3.2 * dt));
+          controls.target.lerp(desiredLookAt, 1 - Math.exp(-4.0 * dt));
+          camera.lookAt(controls.target);
+        }
       }
 
       renderer.render(scene, camera);
@@ -441,10 +458,8 @@ export function CampusMap3D({
         container.removeChild(renderer.domElement);
       }
     };
-    // Rebuild cleanly when theme or venues layout changes
   }, [venues, isEvening]);
 
-  // Update 3D floating label sprites cleanly when language or active stop changes
   useEffect(() => {
     const campus = campusRef.current;
     if (!campus) return;
@@ -462,7 +477,6 @@ export function CampusMap3D({
     });
   }, [venues, activeStop, badgesByVenue, language, isEvening]);
 
-  // Trigger forward-only 3D train journey when activeStop changes
   useEffect(() => {
     const campus = campusRef.current;
     if (!campus || !activeStop) return;
@@ -500,6 +514,19 @@ export function CampusMap3D({
     onMoveStateRef.current?.(true);
   }, [activeStop]);
 
+  const cameraButtons: Array<{
+    id: CameraViewMode;
+    labelEn: string;
+    labelGu: string;
+    icon: React.ReactNode;
+  }> = [
+    { id: "follow", labelEn: "Follow", labelGu: "ફોલો", icon: <Focus className="w-3.5 h-3.5" /> },
+    { id: "cab", labelEn: "1st Person", labelGu: "ટ્રેન કેબ", icon: <Eye className="w-3.5 h-3.5" /> },
+    { id: "orbit", labelEn: "360° Orbit", labelGu: "૩૬૦° ડ્રોન", icon: <Globe2 className="w-3.5 h-3.5" /> },
+    { id: "top", labelEn: "Satellite", labelGu: "સેટેલાઇટ", icon: <MapIcon className="w-3.5 h-3.5" /> },
+    { id: "mandir", labelEn: "Mandir", labelGu: "મંદિર", icon: <Landmark className="w-3.5 h-3.5" /> },
+  ];
+
   const resetOrbitView = () => {
     const cam = cameraRef.current;
     const ctrl = controlsRef.current;
@@ -513,31 +540,24 @@ export function CampusMap3D({
     <div className="relative w-full h-full overflow-hidden">
       <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
 
-      {/* 3D Camera Mode Switcher */}
+      {/* All 5 Camera Views Bar */}
       {!isKioskMode && (
-        <div className="absolute right-3 top-3 z-20 flex flex-col gap-1.5 rounded-xl border border-amber-400/30 bg-stone-950/75 p-1.5 backdrop-blur-md shadow-lg">
-          <button
-            type="button"
-            onClick={() => setCameraMode((m) => (m === "follow" ? "orbit" : "follow"))}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
-              cameraMode === "follow"
-                ? "bg-amber-500 text-stone-950"
-                : "text-amber-100 hover:bg-amber-500/20"
-            }`}
-            title="Switch between Cinematic 3D Follow & Free 360° Drone Orbit"
-          >
-            {cameraMode === "follow" ? (
-              <>
-                <Globe2 className="w-3.5 h-3.5" />
-                <span>{language === "gu" ? "360° ડ્રોન વ્યૂ" : "360° Campus"}</span>
-              </>
-            ) : (
-              <>
-                <Focus className="w-3.5 h-3.5" />
-                <span>{language === "gu" ? "3D ટ્રેન કેમેરા" : "Follow Train"}</span>
-              </>
-            )}
-          </button>
+        <div className="absolute right-3 top-3 z-20 flex flex-col gap-1 rounded-xl border border-amber-400/30 bg-stone-950/80 p-1.5 backdrop-blur-md shadow-xl">
+          {cameraButtons.map((btn) => (
+            <button
+              key={btn.id}
+              type="button"
+              onClick={() => setCameraMode(btn.id)}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                cameraMode === btn.id
+                  ? "bg-amber-500 text-stone-950 shadow"
+                  : "text-amber-100 hover:bg-amber-500/20"
+              }`}
+            >
+              {btn.icon}
+              <span>{language === "gu" ? btn.labelGu : btn.labelEn}</span>
+            </button>
+          ))}
 
           {cameraMode === "orbit" && (
             <button
@@ -546,7 +566,7 @@ export function CampusMap3D({
               className="flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold text-amber-200 hover:bg-amber-500/20 border-t border-amber-400/20 pt-1.5 cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
-              <span>{language === "gu" ? "રીસેટ વ્યૂ" : "Reset 3D"}</span>
+              <span>{language === "gu" ? "રીસેટ" : "Reset"}</span>
             </button>
           )}
         </div>
@@ -555,8 +575,8 @@ export function CampusMap3D({
       {!isKioskMode && cameraMode === "orbit" && (
         <div className="pointer-events-none absolute bottom-3 left-3 z-20 rounded-full bg-stone-950/70 border border-amber-400/25 px-3 py-1 text-[11px] text-amber-200 backdrop-blur-md">
           {language === "gu"
-            ? "૩૬૦° ફેરવવા માટે ડ્રેગ કરો • ઝૂમ માટે સ્ક્રોલ કરો • મંદિર પર ક્લિક કરો"
-            : "Drag to rotate 360° • Scroll/pinch to zoom • Click any 3D Mandir"}
+            ? "૩૬૦° ફેરવવા ડ્રેગ કરો • ઝૂમ માટે સ્ક્રોલ કરો • મંદિર પર ક્લિક કરો"
+            : "Drag to rotate 360° • Scroll to zoom • Click any 3D building"}
         </div>
       )}
     </div>

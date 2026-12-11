@@ -1,5 +1,11 @@
 import type { CampusVenue, UtsavDataset, UtsavDay, VenueSession } from "@/types/utsav";
 
+/**
+ * Exact BAPS Shri Swaminarayan Mandir, Rajkot Campus Venues
+ * Coordinates mapped in 1800x1050 space aligned directly to the Google Maps
+ * satellite layout (North/Sabhagruh at top, Kalawad Rd SH-23 along SE bottom,
+ * Akshar Brahm Sankul & Sant Ashram on West, Main Mandir facing SE toward road).
+ */
 export const DEFAULT_VENUES: CampusVenue[] = [
   {
     id: "entry-gate",
@@ -8,142 +14,124 @@ export const DEFAULT_VENUES: CampusVenue[] = [
     shortEn: "Entry Gate",
     shortGu: "પ્રવેશદ્વાર",
     descriptionEn:
-      "The grand carved pink-sandstone entrance welcoming Param Pujya Mahant Swami Maharaj and thousands of devotees from Kalawad Road.",
+      "Primary Kalawad Road entrance located right below Akshar Brahm Sankul, welcoming Param Pujya Mahant Swami Maharaj and devotees into the main marble plaza.",
     descriptionGu:
-      "કાલાવડ રોડથી પધારતા પરમ પૂજ્ય મહંત સ્વામી મહારાજ અને હજારો હરિભક્તોનું સ્વાગત કરતો ભવ્ય ગુલાબી પથ્થરનો મુખ્ય પ્રવેશદ્વાર.",
-    x: 295,
-    y: 865,
-    stationX: 330,
-    stationY: 755,
+      "અક્ષર બ્રહ્મ સંકુલની નીચે કાલાવડ રોડ પર આવેલ મુખ્ય પ્રવેશદ્વાર, જ્યાંથી પરમ પૂજ્ય મહંત સ્વામી મહારાજ અને હરિભક્તોનું સ્વાગત થાય છે.",
+    x: 840,
+    y: 935,
+    stationX: 840,
+    stationY: 915,
     trackFraction: 0,
     iconType: "gate",
     accentColor: "#f59e0b",
   },
   {
-    id: "premvati-prasad",
-    nameEn: "Premvati & Prasad Mandap",
-    nameGu: "પ્રેમવતી અને પ્રસાદ મંડપ",
-    shortEn: "Premvati",
-    shortGu: "પ્રેમવતી",
+    id: "akshar-brahm-sankul",
+    nameEn: "Akshar Brahm Sankul",
+    nameGu: "અક્ષર બ્રહ્મ સંકુલ",
+    shortEn: "Akshar Brahm Sankul",
+    shortGu: "અક્ષર બ્રહ્મ સંકુલ",
     descriptionEn:
-      "Sacred hospitality pavilion serving sanctified Mahaprasad and sattvik refreshments with seva spirit to visiting haribhakto.",
+      "Three-story pink-sandstone courtyard complex beside the Kalawad Road entrance featuring covered verandas, carved jharokhas, prasad hospitality, and satsang facilities.",
     descriptionGu:
-      "પધારેલા હરિભક્તોને સેવાભાવથી પવિત્ર મહાપ્રસાદ અને સાત્વિક અલ્પાહાર પીરસતો આતિથ્ય મંડપ.",
-    x: 165,
-    y: 535,
-    stationX: 280,
-    stationY: 535,
-    trackFraction: 0.125,
+      "મુખ્ય પ્રવેશદ્વાર પાસે આવેલું ત્રણ માળનું ગુલાબી પથ્થરનું અક્ષર બ્રહ્મ સંકુલ ભવન, જ્યાં પ્રસાદ, આતિથ્ય અને સત્સંગ સેવાઓ ચાલે છે.",
+    x: 640,
+    y: 745,
+    stationX: 770,
+    stationY: 695,
+    trackFraction: 0.14,
     iconType: "prasad",
     accentColor: "#fb923c",
   },
   {
+    id: "sant-ashram",
+    nameEn: "Sant Ashram (Mahant Swami Niwas)",
+    nameGu: "સંત આશ્રમ (મહંત સ્વામી નિવાસ)",
+    shortEn: "Sant Ashram",
+    shortGu: "સંત આશ્રમ",
+    descriptionEn:
+      "Sacred courtyard residence where Param Pujya Mahant Swami Maharaj and senior sadhus stay during the Rajkot Vicharan.",
+    descriptionGu:
+      "રાજકોટ વિચરણ દરમિયાન પરમ પૂજ્ય મહંત સ્વામી મહારાજ અને પૂજ્ય સંતોનું નિવાસ સ્થાન — સંત આશ્રમ.",
+    x: 500,
+    y: 485,
+    stationX: 680,
+    stationY: 505,
+    trackFraction: 0.28,
+    iconType: "kutir",
+    accentColor: "#34d399",
+  },
+  {
     id: "yogi-sabhagruh",
-    nameEn: "Yogi Sabhagruh",
-    nameGu: "યોગી સભાગૃહ",
+    nameEn: "Yogi Sabhagruh (Ground Floor)",
+    nameGu: "યોગી સભાગૃહ (ભોંયતળિયું)",
     shortEn: "Yogi Sabhagruh",
     shortGu: "યોગી સભાગૃહ",
     descriptionEn:
-      "Dedicated assembly auditorium hosting youth conventions, kirtan aradhana, and regional satsang sessions.",
+      "Ground-floor assembly auditorium beneath Pramukh Swami Sabhagruh hosting youth conventions, kirtan aradhana, and satsang assemblies.",
     descriptionGu:
-      "યુવા અધિવેશન, કીર્તન આરાધના અને પ્રાદેશિક સત્સંગ સત્રોનું આયોજન કરતું ભવ્ય સભાગૃહ.",
-    x: 365,
-    y: 215,
-    stationX: 440,
-    stationY: 315,
-    trackFraction: 0.25,
+      "પ્રમુખ સ્વામી સભાગૃહની નીચે ભોંયતળિયે આવેલું યોગી સભાગૃહ — યુવા અધિવેશન અને સત્સંગ સભાનું કેન્દ્ર.",
+    x: 860,
+    y: 195,
+    stationX: 855,
+    stationY: 365,
+    trackFraction: 0.43,
     iconType: "yogi-hall",
     accentColor: "#fbbf24",
   },
   {
+    id: "pramukh-swami-sabhagruh",
+    nameEn: "Pramukh Swami Sabhagruh (Upstairs)",
+    nameGu: "પ્રમુખ સ્વામી સભાગૃહ (ઉપરનો માળ)",
+    shortEn: "PSM Sabhagruh",
+    shortGu: "પ્રમુખ સ્વામી સભાગૃહ",
+    descriptionEn:
+      "Grand upstairs auditorium where Param Pujya Mahant Swami Maharaj performs daily Morning Puja, delivers blessings, and graces evening parayans.",
+    descriptionGu:
+      "ઉપરના માળે આવેલું વિશાળ પ્રમુખ સ્વામી સભાગૃહ, જ્યાં પરમ પૂજ્ય મહંત સ્વામી મહારાજની નિત્ય પ્રાતઃ પૂજા અને મુખ્ય સભાઓ યોજાય છે.",
+    x: 1030,
+    y: 175,
+    stationX: 1065,
+    stationY: 335,
+    trackFraction: 0.57,
+    iconType: "pramukh-hall",
+    accentColor: "#f472b6",
+  },
+  {
     id: "main-mandir",
-    nameEn: "Main Mandir & 9 Shikhars",
-    nameGu: "મુખ્ય મંદિર અને ૯ શિખર",
+    nameEn: "Main Mandir & Shikhars",
+    nameGu: "મુખ્ય મંદિર અને શિખર",
     shortEn: "Main Mandir",
     shortGu: "મુખ્ય મંદિર",
     descriptionEn:
-      "The sacred Bansipahadpur pink-sandstone and Makrana marble Shikharbaddha Mandir with 9 soaring shikhars enshrining Bhagwan Swaminarayan and Guru Parampara.",
+      "Iconic pink-sandstone Shikharbaddha Mandir facing Kalawad Road with its grand staircase, 5 soaring shikhars, central ribbed dome, and carved inner terrace railings.",
     descriptionGu:
-      "બંસીપહાડપુરના ગુલાબી પથ્થર અને મકરાણા આરસથી નિર્મિત ૯ શિખરબદ્ધ ભવ્ય મુખ્ય મંદિર.",
-    x: 900,
-    y: 190,
-    stationX: 900,
-    stationY: 345,
-    trackFraction: 0.375,
+      "કાલાવડ રોડ તરફ મુખ ધરાવતું ભવ્ય ગુલાબી પથ્થરનું શિખરબદ્ધ મુખ્ય મંદિર, વિશાળ પગથિયાં અને ૫ દિવ્ય શિખરો.",
+    x: 1240,
+    y: 585,
+    stationX: 1265,
+    stationY: 755,
+    trackFraction: 0.76,
     iconType: "mandir",
     accentColor: "#f97316",
   },
   {
     id: "abhishek-mandapam",
-    nameEn: "Abhishek Mandapam",
-    nameGu: "અભિષેક મંડપમ",
-    shortEn: "Abhishek",
+    nameEn: "Abhishek Mandapam (Underground Mandir)",
+    nameGu: "અભિષેક મંડપમ (મંદિર નીચે)",
+    shortEn: "Abhishek Mandapam",
     shortGu: "અભિષેક મંડપમ",
     descriptionEn:
-      "Carved stone mandapam where devotees offer holy water abhishek to Shri Nilkanth Varni Maharaj with Vedic prayers.",
+      "Sacred underground sanctum beneath the Main Mandir plinth where devotees offer Vedic water abhishek to Shri Nilkanth Varni Maharaj.",
     descriptionGu:
-      "વૈદિક મંત્રોચ્ચાર સાથે ભક્તો શ્રી નીલકંઠ વર્ણી મહારાજનો પવિત્ર જળાભિષેક કરે છે તે કલાત્મક મંડપમ.",
-    x: 1365,
-    y: 230,
-    stationX: 1295,
-    stationY: 335,
-    trackFraction: 0.5,
+      "મુખ્ય મંદિરના પ્લિન્થની નીચે આવેલ પવિત્ર અભિષેક મંડપમ, જ્યાં ભક્તો શ્રી નીલકંઠ વર્ણી મહારાજનો અભિષેક કરે છે.",
+    x: 1185,
+    y: 665,
+    stationX: 1085,
+    stationY: 825,
+    trackFraction: 0.88,
     iconType: "mandapam",
     accentColor: "#38bdf8",
-  },
-  {
-    id: "sant-niwas",
-    nameEn: "Sant Niwas / Kutir",
-    nameGu: "સંત નિવાસ / કુટિર",
-    shortEn: "Sant Kutir",
-    shortGu: "સંત કુટિર",
-    descriptionEn:
-      "Serene residence courtyard where Param Pujya Mahant Swami Maharaj performs morning puja and blesses devotees and sadhus.",
-    descriptionGu:
-      "જ્યાં પરમ પૂજ્ય મહંત સ્વામી મહારાજ પ્રાતઃ પૂજા કરે છે અને સંતો-ભક્તોને આશીર્વાદ આપે છે તે શાંત નિવાસ સ્થાન.",
-    x: 1620,
-    y: 530,
-    stationX: 1490,
-    stationY: 535,
-    trackFraction: 0.625,
-    iconType: "kutir",
-    accentColor: "#34d399",
-  },
-  {
-    id: "pramukh-swami-sabhagruh",
-    nameEn: "Pramukh Swami Sabhagruh",
-    nameGu: "પ્રમુખ સ્વામી સભાગૃહ",
-    shortEn: "PSM Sabhagruh",
-    shortGu: "પ્રમુખ સ્વામી સભાગૃહ",
-    descriptionEn:
-      "Expansive convention hall hosting grand parayans, cultural presentations, and Mahant Swami Maharaj's evening ashirvad.",
-    descriptionGu:
-      "ભવ્ય પારાયણો, સાંસ્કૃતિક કાર્યક્રમો અને મહંત સ્વામી મહારાજના સાંજના આશીર્વાદ માટેનું વિશાળ સભાગૃહ.",
-    x: 1430,
-    y: 855,
-    stationX: 1345,
-    stationY: 740,
-    trackFraction: 0.75,
-    iconType: "pramukh-hall",
-    accentColor: "#f472b6",
-  },
-  {
-    id: "sabha-khand",
-    nameEn: "Sabha Khand",
-    nameGu: "સભા ખંડ",
-    shortEn: "Sabha Khand",
-    shortGu: "સભા ખંડ",
-    descriptionEn:
-      "Central satsang assembly hall inside the Mandir campus for daily morning katha, evening sabha, and samuh arti.",
-    descriptionGu:
-      "દૈનિક પ્રાતઃ કથા, સાંજની સભા અને સમૂહ આરતી માટે મંદિર પરિસરમાં આવેલો મુખ્ય સભા ખંડ.",
-    x: 900,
-    y: 855,
-    stationX: 900,
-    stationY: 725,
-    trackFraction: 0.875,
-    iconType: "sabha",
-    accentColor: "#fbbf24",
   },
 ];
 
@@ -185,20 +173,20 @@ const RAW_DAYS: DayTemplate[] = [
         eventNameEn: "Param Pujya Mahant Swami Maharaj Swagat",
         eventNameGu: "પરમ પૂજ્ય મહંત સ્વામી મહારાજનું ભવ્ય સ્વાગત",
         descriptionEn:
-          "Ceremonial welcome at the Kalawad Road Main Entry Gate with Vedic chanting, nagar-kirtan, and floral welcome arches.",
+          "Ceremonial welcome at the Kalawad Road Main Entry Gate below Akshar Brahm Sankul with Vedic chanting and floral welcome arches.",
         descriptionGu:
-          "કાલાવડ રોડ મુખ્ય પ્રવેશદ્વારે વૈદિક મંત્રોચ્ચાર, કીર્તન અને પુષ્પવર્ષા સાથે ભવ્ય સ્વાગત.",
+          "અક્ષર બ્રહ્મ સંકુલની નીચે કાલાવડ રોડ મુખ્ય પ્રવેશદ્વારે વૈદિક મંત્રોચ્ચાર અને પુષ્પવર્ષા સાથે ભવ્ય સ્વાગત.",
         darshanNotesEn:
-          "Devotees lined along the decorated welcome promenade for first padharamani darshan.",
+          "Devotees lined along the entrance promenade for first padharamani darshan.",
         darshanNotesGu:
-          "ભક્તોએ શણગારેલા સ્વાગત માર્ગ પર પ્રથમ પધરામણીના ભાવભીના દર્શન કર્યા.",
+          "ભક્તોએ પ્રવેશ માર્ગ પર પ્રથમ પધરામણીના ભાવભીના દર્શન કર્યા.",
         quoteEn: "“Where the Guru steps with love, every stone becomes a pilgrimage.”",
         quoteGu: "“જ્યાં સદ્ગુરુ પ્રેમથી પધારે, ત્યાં સમગ્ર પરિસર તીર્થધામ બની જાય છે.”",
         photos: [
           {
             url: "/images/real/courtyard-haveli.jpg",
-            captionEn: "BAPS Rajkot Mandir Courtyard & Entrance",
-            captionGu: "બી.એ.પી.એસ. રાજકોટ મંદિર પ્રાંગણ",
+            captionEn: "Akshar Brahm Sankul & Entrance Courtyard",
+            captionGu: "અક્ષર બ્રહ્મ સંકુલ અને પ્રવેશ પ્રાંગણ",
           },
         ],
         status: "completed",
@@ -221,25 +209,67 @@ const RAW_DAYS: DayTemplate[] = [
         volunteerName: "Rajkot Media Seva Team",
       },
       {
+        venueId: "pramukh-swami-sabhagruh",
+        timeSlotEn: "6:15 PM – 8:00 PM",
+        timeSlotGu: "સાંજે ૬:૧૫ – ૮:૦૦",
+        eventNameEn: "Day 1 Inaugural Welcome Sabha",
+        eventNameGu: "પ્રથમ દિવસની ઉદ્ઘાટન સ્વાગત સભા",
+        descriptionEn:
+          "Kirtan Bhakti, Rajkot Satsang welcome presentation, and inspiring inaugural blessings by Param Pujya Mahant Swami Maharaj upstairs in Pramukh Swami Sabhagruh.",
+        descriptionGu:
+          "ઉપરના પ્રમુખ સ્વામી સભાગૃહમાં કીર્તન ભક્તિ, સ્વાગત રજૂઆત અને પરમ પૂજ્ય મહંત સ્વામી મહારાજના પ્રેરણાદાયી આશીર્વાદ.",
+        darshanNotesEn:
+          "Full Sabhagruh assembly filled with festive lamps and unified prayers for global harmony.",
+        darshanNotesGu:
+          "દીપમાળા અને સમૂહ પ્રાર્થનાથી છલકાતું ભવ્ય પ્રમુખ સ્વામી સભાગૃહ.",
+        quoteEn: "“Unity in Satsang (Samp) is the greatest offering at the feet of Pramukh Swami Maharaj.”",
+        quoteGu: "“સંપ, સુહૃદભાવ અને એકતા એ જ પ્રમુખ સ્વામી મહારાજને સાચી અંજલિ છે.”",
+        photos: [
+          {
+            url: "/images/real/sabhagruh-evening.jpg",
+            captionEn: "Pramukh Swami & Yogi Sabhagruh Illuminated Complex",
+            captionGu: "રોશનીથી સજ્જ પ્રમુખ સ્વામી અને યોગી સભાગૃહ",
+          },
+        ],
+        status: "completed",
+        mainLessonsEn: [
+          "Samp (unity), Suhradbhav (harmony), and Ekta (oneness) begin within our own family.",
+          "Speak gently and avoid fault-finding during the 18-day Rajkot Utsav.",
+        ],
+        mainSourcesEn: [
+          "Brahmaswarup Pramukh Swami Maharaj Centenary Message",
+          "Vachanamrut Loya 12",
+        ],
+        mainLessonsGu: [
+          "સંપ, સુહૃદભાવ અને એકતાની શરૂઆત આપણા પોતાના પરિવારથી જ થાય છે.",
+          "૧૮ દિવસના રાજકોટ ઉત્સવ દરમિયાન મીઠી વાણી અને નિર્દોષબુદ્ધિ રાખવી.",
+        ],
+        mainSourcesGu: [
+          "બ્રહ્મસ્વરૂપ પ્રમુખ સ્વામી મહારાજ શતાબ્દી સંદેશ",
+          "વચનામૃત લોયા ૧૨",
+        ],
+        volunteerName: "Sabha Karyakar Team",
+      },
+      {
         venueId: "main-mandir",
-        timeSlotEn: "5:20 PM – 6:00 PM",
-        timeSlotGu: "સાંજે ૫:૨૦ – ૬:૦૦",
+        timeSlotEn: "8:05 PM – 8:30 PM",
+        timeSlotGu: "રાત્રે ૮:૦૫ – ૮:૩૦",
         eventNameEn: "Thakorji Darshan & Sandhya Aarti",
         eventNameGu: "ઠાકોરજી દર્શન અને સંધ્યા આરતી",
         descriptionEn:
-          "Mahant Swami Maharaj performs darshan of Shri Akshar-Purushottam Maharaj and leads the auspicious Sandhya Aarti.",
+          "Mahant Swami Maharaj performs darshan of Shri Akshar-Purushottam Maharaj and graces the illuminated Main Mandir.",
         descriptionGu:
-          "મહંત સ્વામી મહારાજ શ્રી અક્ષર-પુરુષોત્તમ મહારાજના દર્શન અને મંગળ સંધ્યા આરતી કરે છે.",
+          "મહંત સ્વામી મહારાજ શ્રી અક્ષર-પુરુષોત્તમ મહારાજના દર્શન અને રોશનીથી સજ્જ મુખ્ય મંદિરમાં આરતી કરે છે.",
         darshanNotesEn:
-          "Quiet contemplation inside the central marble mandap during evening aarti bells.",
-        darshanNotesGu: "સંધ્યા આરતીના નાદ સાથે મુખ્ય મંડપમાં શાંત ભક્તિમય દર્શન.",
+          "Pink and golden floodlighting illuminating the 5 shikhars facing Kalawad Road.",
+        darshanNotesGu: "કાલાવડ રોડ તરફ ઝળહળતા મુખ્ય મંદિરના ભવ્ય દર્શન.",
         quoteEn: "“Daily darshan anchors the mind in peace amidst a busy world.”",
         quoteGu: "“નિત્ય દર્શન વ્યસ્ત જીવનમાં પણ મનને અખંડ શાંતિ આપે છે.”",
         photos: [
           {
             url: "/images/real/mandir-evening.jpg",
-            captionEn: "BAPS Rajkot Main Mandir Illuminated for Sandhya Aarti",
-            captionGu: "સંધ્યા આરતી સમયે રોશનીથી ઝળહળતું રાજકોટ મુખ્ય મંદિર",
+            captionEn: "BAPS Rajkot Main Mandir Illuminated for Evening Darshan",
+            captionGu: "સંધ્યા દર્શન સમયે રોશનીથી ઝળહળતું રાજકોટ મુખ્ય મંદિર",
           },
           {
             url: "/images/real/mandir-day.jpg",
@@ -258,48 +288,6 @@ const RAW_DAYS: DayTemplate[] = [
         mainSourcesGu: ["શિક્ષાપત્રી શ્લોક ૫૧–૫૩ (નિત્ય પૂજા અને મંદિર દર્શન)"],
         volunteerName: "Mandir Seva Desk",
       },
-      {
-        venueId: "sabha-khand",
-        timeSlotEn: "6:15 PM – 8:00 PM",
-        timeSlotGu: "સાંજે ૬:૧૫ – ૮:૦૦",
-        eventNameEn: "Day 1 Inaugural Welcome Sabha",
-        eventNameGu: "પ્રથમ દિવસની ઉદ્ઘાટન સ્વાગત સભા",
-        descriptionEn:
-          "Kirtan Bhakti, Rajkot Satsang welcome presentation, and inspiring inaugural blessings by Param Pujya Mahant Swami Maharaj.",
-        descriptionGu:
-          "કીર્તન ભક્તિ, રાજકોટ સત્સંગ સ્વાગત રજૂઆત અને પરમ પૂજ્ય મહંત સ્વામી મહારાજના પ્રેરણાદાયી આશીર્વાદ.",
-        darshanNotesEn:
-          "Full Sabha Khand assembly filled with festive lamps and unified prayers for global harmony.",
-        darshanNotesGu:
-          "દીપમાળા અને સમૂહ પ્રાર્થનાથી છલકાતો ભવ્ય સભા ખંડ.",
-        quoteEn: "“Unity in Satsang (Samp) is the greatest offering at the feet of Pramukh Swami Maharaj.”",
-        quoteGu: "“સંપ, સુહૃદભાવ અને એકતા એ જ પ્રમુખ સ્વામી મહારાજને સાચી અંજલિ છે.”",
-        photos: [
-          {
-            url: "/images/real/sabhagruh-evening.jpg",
-            captionEn: "Pramukh Swami & Yogi Sabhagruh Illuminated Complex",
-            captionGu: "રોશનીથી સજ્જ પ્રમુખ સ્વામી અને યોગી સભાગૃહ",
-          },
-        ],
-        status: "completed",
-        mainLessonsEn: [
-          "Samp (unity), Suhradbhav (harmony), and Ekta (oneness) begin within our own family.",
-          "Speak gently and avoid fault-finding during the 18-day Rajkot Utsav.",
-        ],
-        mainLessonsGu: [
-          "સંપ, સુહૃદભાવ અને એકતાની શરૂઆત આપણા પોતાના પરિવારથી જ થાય છે.",
-          "૧૮ દિવસના રાજકોટ ઉત્સવ દરમિયાન મીઠી વાણી અને નિર્દોષબુદ્ધિ રાખવી.",
-        ],
-        mainSourcesEn: [
-          "Brahmaswarup Pramukh Swami Maharaj Centenary Message",
-          "Vachanamrut Loya 12",
-        ],
-        mainSourcesGu: [
-          "બ્રહ્મસ્વરૂપ પ્રમુખ સ્વામી મહારાજ શતાબ્દી સંદેશ",
-          "વચનામૃત લોયા ૧૨",
-        ],
-        volunteerName: "Sabha Karyakar Team",
-      },
     ],
   },
   {
@@ -307,30 +295,30 @@ const RAW_DAYS: DayTemplate[] = [
     dateISO: "2027-01-01",
     dateLabelEn: "1 Jan 2027",
     dateLabelGu: "૧ જાન્યુઆરી ૨૦૨૭",
-    titleEn: "Nutan Varsh Sankalp & Morning Puja",
-    titleGu: "નૂતન વર્ષ સંકલ્પ અને પ્રાતઃ પૂજા",
-    subtitleEn: "Morning Puja Darshan, Abhishek & Youth Convention",
-    subtitleGu: "પ્રાતઃ પૂજા દર્શન, અભિષેક અને યુવા અધિવેશન",
+    titleEn: "Nutan Varsh Morning Puja & Sankalp",
+    titleGu: "નૂતન વર્ષ પ્રાતઃ પૂજા અને સંકલ્પ",
+    subtitleEn: "Sant Ashram Departure, Morning Puja @ PSM Sabhagruh, Underground Abhishek & Yogi Sabhagruh",
+    subtitleGu: "સંત આશ્રમથી પધરામણી, પ્રાતઃ પૂજા, અભિષેક મંડપમ અને યોગી સભાગૃહ",
     sessions: [
       {
-        venueId: "sant-niwas",
-        timeSlotEn: "6:30 AM – 7:45 AM",
-        timeSlotGu: "સવારે ૬:૩૦ – ૭:૪૫",
-        eventNameEn: "Pratah Puja & Nitya Niyam Darshan",
-        eventNameGu: "પ્રાતઃ પૂજા અને નિત્ય નિયમ દર્શન",
+        venueId: "sant-ashram",
+        timeSlotEn: "6:15 AM – 6:30 AM",
+        timeSlotGu: "સવારે ૬:૧૫ – ૬:૩૦",
+        eventNameEn: "Sant Ashram Pratah Padharamani",
+        eventNameGu: "સંત આશ્રમથી પ્રાતઃ પધરામણી",
         descriptionEn:
-          "Start the first morning of 2027 in the serene presence of Mahant Swami Maharaj performing morning puja and reading Vachanamrut.",
+          "Param Pujya Mahant Swami Maharaj departs Sant Ashram courtyard toward Pramukh Swami Sabhagruh for New Year Morning Puja.",
         descriptionGu:
-          "૨૦૨૭ની પ્રથમ સવારનો શુભારંભ મહંત સ્વામી મહારાજની પાવન પ્રાતઃ પૂજા અને વચનામૃત વાંચનના દર્શન સાથે.",
-        darshanNotesEn: "Peaceful morning courtyard atmosphere with soft dhoon chanting.",
-        darshanNotesGu: "મધુર ધૂનના નાદ સાથે શાંત પ્રાતઃ પૂજા દર્શન.",
+          "પરમ પૂજ્ય મહંત સ્વામી મહારાજ સંત આશ્રમથી નૂતન વર્ષની પ્રાતઃ પૂજા માટે પ્રમુખ સ્વામી સભાગૃહ તરફ પધારે છે.",
+        darshanNotesEn: "Serene early-morning darshan along the inner Sant Ashram courtyard.",
+        darshanNotesGu: "સંત આશ્રમ પ્રાંગણમાં પ્રાતઃકાળના પાવન દર્શન.",
         quoteEn: "“Begin each morning by remembering God before checking the world.”",
         quoteGu: "“સવારની પ્રથમ ક્ષણ સંસારને નહીં, પણ પરમાત્માને અર્પણ કરો.”",
         photos: [
           {
             url: "/images/real/courtyard-haveli.jpg",
-            captionEn: "Sant Niwas & Courtyard Veranda at Rajkot Mandir",
-            captionGu: "રાજકોટ મંદિર ખાતે સંત નિવાસ પ્રાંગણ",
+            captionEn: "Sant Ashram & Courtyard Path",
+            captionGu: "સંત આશ્રમ અને મંદિર પ્રાંગણ",
           },
         ],
         status: "completed",
@@ -345,17 +333,43 @@ const RAW_DAYS: DayTemplate[] = [
         volunteerName: "Puja Seva Team",
       },
       {
+        venueId: "pramukh-swami-sabhagruh",
+        timeSlotEn: "6:30 AM – 8:00 AM",
+        timeSlotGu: "સવારે ૬:૩૦ – ૮:૦૦",
+        eventNameEn: "Morning Puja & Vachanamrut Darshan (Upstairs)",
+        eventNameGu: "પ્રાતઃ પૂજા અને વચનામૃત દર્શન (પ્રમુખ સ્વામી સભાગૃહ)",
+        descriptionEn:
+          "Grand Morning Puja and New Year blessings by Param Pujya Mahant Swami Maharaj in the upstairs Pramukh Swami Sabhagruh.",
+        descriptionGu:
+          "ઉપરના પ્રમુખ સ્વામી સભાગૃહમાં પરમ પૂજ્ય મહંત સ્વામી મહારાજની પાવન પ્રાતઃ પૂજા અને નૂતન વર્ષના આશીર્વાદ.",
+        darshanNotesEn: "Thousands gather in the upper assembly hall with live kirtans and Vachanamrut reading.",
+        darshanNotesGu: "હજારો ભક્તોની ઉપસ્થિતિમાં કીર્તન અને વચનામૃત પઠન.",
+        quoteEn: "“A disciplined morning fills the entire day with spiritual strength.”",
+        quoteGu: "“શિસ્તબદ્ધ સવાર સમગ્ર દિવસને આધ્યાત્મિક બળ આપે છે.”",
+        photos: [],
+        status: "completed",
+        mainLessonsEn: [
+          "Anchor your daily routine in Nitya Puja and Vachanamrut study.",
+        ],
+        mainLessonsGu: [
+          "દૈનિક જીવનમાં નિત્ય પૂજા અને વચનામૃત વાંચનને પ્રથમ સ્થાન આપવું.",
+        ],
+        mainSourcesEn: ["Satsang Diksha Shlok 62–72"],
+        mainSourcesGu: ["સત્સંગ દીક્ષા શ્લોક ૬૨–૭૨"],
+        volunteerName: "Puja Seva Team",
+      },
+      {
         venueId: "abhishek-mandapam",
         timeSlotEn: "9:30 AM – 11:00 AM",
         timeSlotGu: "સવારે ૯:૩૦ – ૧૧:૦૦",
-        eventNameEn: "Nilkanth Varni Maha-Abhishek & Sankalp",
-        eventNameGu: "નીલકંઠ વર્ણી મહા-અભિષેક અને સંકલ્પ",
+        eventNameEn: "Nilkanth Varni Maha-Abhishek (Underground Mandir)",
+        eventNameGu: "નીલકંઠ વર્ણી મહા-અભિષેક (મંદિર નીચે)",
         descriptionEn:
-          "Sacred Abhishek prayers for peace, de-addiction, and family harmony across Saurashtra.",
+          "Sacred water abhishek beneath the Main Mandir plinth praying for peace, de-addiction, and family harmony across Saurashtra.",
         descriptionGu:
-          "સૌરાષ્ટ્રમાં શાંતિ, વ્યસનમુક્તિ અને પારિવારિક સુમેળ માટે પવિત્ર નીલકંઠ વર્ણી અભિષેક.",
-        darshanNotesEn: "Special Sankalp Kalash and Vedic shanti-path at the Mandapam.",
-        darshanNotesGu: "અભિષેક મંડપમમાં વિશેષ સંકલ્પ કળશ અને વૈદિક શાંતિપાઠ.",
+          "મુખ્ય મંદિરની નીચે આવેલા અભિષેક મંડપમમાં શાંતિ અને પારિવારિક સુમેળ માટે પવિત્ર જળાભિષેક.",
+        darshanNotesEn: "Special Sankalp Kalash and Vedic shanti-path in the underground mandapam.",
+        darshanNotesGu: "મંદિર નીચેના અભિષેક મંડપમમાં વૈદિક શાંતિપાઠ.",
         quoteEn: "“Abhishek washes away inner restlessness and fills the heart with courage.”",
         quoteGu: "“અભિષેક મનની અશાંતિ દૂર કરી હૃદયમાં નિર્ભયતા અને ભક્તિ ભરે છે.”",
         photos: [],
@@ -373,14 +387,14 @@ const RAW_DAYS: DayTemplate[] = [
         venueId: "yogi-sabhagruh",
         timeSlotEn: "5:30 PM – 8:00 PM",
         timeSlotGu: "સાંજે ૫:૩૦ – ૮:૦૦",
-        eventNameEn: "Yuva Sankalp & Kirtan Aradhana",
-        eventNameGu: "યુવા સંકલ્પ અને કીર્તન આરાધના",
+        eventNameEn: "Yuva Sankalp & Kirtan Aradhana (Ground Hall)",
+        eventNameGu: "યુવા સંકલ્પ અને કીર્તન આરાધના (યોગી સભાગૃહ)",
         descriptionEn:
-          "Vibrant evening gathering for Rajkot youth featuring soulful kirtans, drama, and guidance on purposeful living.",
+          "Vibrant evening youth gathering on the ground floor Yogi Sabhagruh featuring soulful kirtans, drama, and guidance.",
         descriptionGu:
-          "રાજકોટના યુવાનો માટે ભાવવાહી કીર્તન, નાટિકા અને મૂલ્યનિષ્ઠ જીવન પર પ્રેરણાદાયી માર્ગદર્શન.",
-        darshanNotesEn: "Live kirtan choir and glowing stage backdrop.",
-        darshanNotesGu: "ભવ્ય સ્ટેજ અને યુવા કીર્તન મંડળ દ્વારા જીવંત રજૂઆત.",
+          "ભોંયતળિયે આવેલા યોગી સભાગૃહમાં રાજકોટના યુવાનો માટે ભાવવાહી કીર્તન અને માર્ગદર્શન.",
+        darshanNotesEn: "Ground floor auditorium illuminated with warm jali lights.",
+        darshanNotesGu: "યોગી સભાગૃહમાં યુવા કીર્તન મંડળની જીવંત રજૂઆત.",
         quoteEn: "“Character is the true wealth of youth.”",
         quoteGu: "“શુદ્ધ ચારિત્ર્ય એ જ યુવાધનની સાચી સંપત્તિ છે.”",
         photos: [],
@@ -409,120 +423,129 @@ const DAILY_THEMES: Array<{
     descGu: string;
   }>;
 }> = [
-    {
-      titleEn: "Vachanamrut Katha & Ghar Sabha",
-      titleGu: "વચનામૃત કથા અને ઘરસભા દિન",
-      subtitleEn: "Morning Puja, Vachanamrut Parayan & Family Satsang",
-      subtitleGu: "પ્રાતઃ પૂજા, વચનામૃત પારાયણ અને ઘરસભા મહોત્સવ",
-      stops: [
-        {
-          venueId: "sant-niwas",
-          timeSlotEn: "6:30 AM – 7:45 AM",
-          timeSlotGu: "સવારે ૬:૩૦ – ૭:૪૫",
-          eventNameEn: "Morning Puja & Ashirvad",
-          eventNameGu: "પ્રાતઃ પૂજા અને આશીર્વાદ",
-          descEn: "Daily morning puja darshan and spiritual discourse at Sant Niwas courtyard.",
-          descGu: "સંત નિવાસ પ્રાંગણમાં નિત્ય પ્રાતઃ પૂજા દર્શન અને સત્સંગ વાણી.",
-        },
-        {
-          venueId: "pramukh-swami-sabhagruh",
-          timeSlotEn: "5:30 PM – 8:00 PM",
-          timeSlotGu: "સાંજે ૫:૩૦ – ૮:૦૦",
-          eventNameEn: "Ghar Sabha Mahima Sabha",
-          eventNameGu: "ઘરસભા મહિમા સભા",
-          descEn: "Skits and discourses celebrating daily 20-minute family Ghar Sabha.",
-          descGu: "દૈનિક ૨૦ મિનિટની ઘરસભાના મહિમાને ઉજાગર કરતી પ્રેરણાદાયી સભા.",
-        },
-      ],
-    },
-    {
-      titleEn: "Bhakti & Annakut Seva",
-      titleGu: "ભક્તિ અને અન્નકૂટ સેવા દિન",
-      subtitleEn: "Mandir Darshan, Premvati Seva & Evening Satsang",
-      subtitleGu: "મંદિર દર્શન, પ્રેમવતી સેવા અને સાંજની સભા",
-      stops: [
-        {
-          venueId: "main-mandir",
-          timeSlotEn: "7:00 AM – 8:30 AM",
-          timeSlotGu: "સવારે ૭:૦૦ – ૮:૩૦",
-          eventNameEn: "Shangar Aarti & Thakorji Darshan",
-          eventNameGu: "શણગાર આરતી અને ઠાકોરજી દર્શન",
-          descEn: "Festive floral shangar darshan of the central shrines at the Main Mandir.",
-          descGu: "મુખ્ય મંદિરના ગર્ભગૃહમાં પુષ્પ શણગાર દર્શન અને આરતી.",
-        },
-        {
-          venueId: "premvati-prasad",
-          timeSlotEn: "11:30 AM – 1:30 PM",
-          timeSlotGu: "બપોરે ૧૧:૩૦ – ૧:૩૦",
-          eventNameEn: "Mahaprasad & Annakshetra Seva",
-          eventNameGu: "મહાપ્રસાદ અને અન્નક્ષેત્ર સેવા",
-          descEn: "Devotees partake in sanctified prasad prepared with devotion and cleanliness.",
-          descGu: "પવિત્રતા અને ભક્તિભાવથી તૈયાર કરેલ મહાપ્રસાદની સેવા.",
-        },
-        {
-          venueId: "sabha-khand",
-          timeSlotEn: "6:00 PM – 8:00 PM",
-          timeSlotGu: "સાંજે ૬:૦૦ – ૮:૦૦",
-          eventNameEn: "Bhakti Sangeet & Ashirvad",
-          eventNameGu: "ભક્તિ સંગીત અને આશીર્વાદ",
-          descEn: "Evening kirtan bhakti and spiritual insights on selfless service.",
-          descGu: "સાંજની કીર્તન ભક્તિ અને નિઃસ્વાર્થ સેવા પર સદ્ગુરુ વાણી.",
-        },
-      ],
-    },
-    {
-      titleEn: "Bal-Balika Sanskar Utsav",
-      titleGu: "બાળ-બાલિકા સંસ્કાર ઉત્સવ",
-      subtitleEn: "Morning Darshan, Children's Cultural Fest & Sabha",
-      subtitleGu: "પ્રાતઃ દર્શન, બાળ સંસ્કાર મહોત્સવ અને સભા",
-      stops: [
-        {
-          venueId: "sant-niwas",
-          timeSlotEn: "6:30 AM – 7:45 AM",
-          timeSlotGu: "સવારે ૬:૩૦ – ૭:૪૫",
-          eventNameEn: "Pratah Puja & Bal Mandal Darshan",
-          eventNameGu: "પ્રાતઃ પૂજા અને બાળ મંડળ દર્શન",
-          descEn: "Children recite shlokas and kirtans during morning puja darshan.",
-          descGu: "બાળકો દ્વારા શ્લોકગાન અને કીર્તન સાથે પ્રાતઃ પૂજા દર્શન.",
-        },
-        {
-          venueId: "yogi-sabhagruh",
-          timeSlotEn: "4:30 PM – 7:30 PM",
-          timeSlotGu: "સાંજે ૪:૩૦ – ૭:૩૦",
-          eventNameEn: "Bal Sanskar Cultural Presentation",
-          eventNameGu: "બાળ સંસ્કાર સાંસ્કૃતિક રજૂઆત",
-          descEn: "Joyful value-based performances by Balaks and Balikas of Rajkot.",
-          descGu: "રાજકોટના બાળકો દ્વારા સંસ્કાર અને મૂલ્યોની આનંદદાયી રજૂઆત.",
-        },
-      ],
-    },
-    {
-      titleEn: "Satsang Diksha Parayan",
-      titleGu: "સત્સંગ દીક્ષા પારાયણ દિન",
-      subtitleEn: "Abhishek, Parayan Discourse & Evening Sabha",
-      subtitleGu: "અભિષેક, પારાયણ પ્રવચન અને સાંજની સભા",
-      stops: [
-        {
-          venueId: "abhishek-mandapam",
-          timeSlotEn: "8:00 AM – 9:30 AM",
-          timeSlotGu: "સવારે ૮:૦૦ – ૯:૩૦",
-          eventNameEn: "Morning Abhishek Prayers",
-          eventNameGu: "પ્રાતઃ અભિષેક પ્રાર્થના",
-          descEn: "Devotees offer water abhishek with prayers for inner purity.",
-          descGu: "અંતઃકરણની શુદ્ધિ માટે પવિત્ર જળાભિષેક અને પ્રાર્થના.",
-        },
-        {
-          venueId: "pramukh-swami-sabhagruh",
-          timeSlotEn: "5:30 PM – 8:00 PM",
-          timeSlotGu: "સાંજે ૫:૩૦ – ૮:૦૦",
-          eventNameEn: "Satsang Diksha Vivaran",
-          eventNameGu: "સત્સંગ દીક્ષા વિવરણ",
-          descEn: "Learned sadhus explain practical verses of Satsang Diksha.",
-          descGu: "વિદ્વાન સંતો દ્વારા સત્સંગ દીક્ષાના શ્લોકોનું સરળ અને જીવનઉપયોગી વિવરણ.",
-        },
-      ],
-    },
-  ];
+  {
+    titleEn: "Morning Puja & Ghar Sabha Parayan",
+    titleGu: "પ્રાતઃ પૂજા અને ઘરસભા પારાયણ",
+    subtitleEn: "Morning Puja @ Pramukh Swami Sabhagruh & Evening Satsang",
+    subtitleGu: "પ્રમુખ સ્વામી સભાગૃહમાં પ્રાતઃ પૂજા અને સાંજની સભા",
+    stops: [
+      {
+        venueId: "pramukh-swami-sabhagruh",
+        timeSlotEn: "6:30 AM – 8:00 AM",
+        timeSlotGu: "સવારે ૬:૩૦ – ૮:૦૦",
+        eventNameEn: "Morning Puja & Ashirvad (Upstairs)",
+        eventNameGu: "પ્રાતઃ પૂજા અને આશીર્વાદ",
+        descEn: "Daily morning puja darshan and spiritual discourse upstairs in Pramukh Swami Sabhagruh.",
+        descGu: "પ્રમુખ સ્વામી સભાગૃહમાં નિત્ય પ્રાતઃ પૂજા દર્શન અને સત્સંગ વાણી.",
+      },
+      {
+        venueId: "yogi-sabhagruh",
+        timeSlotEn: "5:30 PM – 8:00 PM",
+        timeSlotGu: "સાંજે ૫:૩૦ – ૮:૦૦",
+        eventNameEn: "Ghar Sabha Mahima Sabha (Ground Hall)",
+        eventNameGu: "ઘરસભા મહિમા સભા",
+        descEn: "Skits and discourses celebrating daily 20-minute family Ghar Sabha.",
+        descGu: "યોગી સભાગૃહમાં દૈનિક ઘરસભાના મહિમાની પ્રેરણાદાયી રજૂઆત.",
+      },
+    ],
+  },
+  {
+    titleEn: "Bhakti, Prasad & Mandir Darshan",
+    titleGu: "ભક્તિ, પ્રસાદ અને મંદિર દર્શન દિન",
+    subtitleEn: "Morning Puja, Akshar Brahm Sankul Prasad & Main Mandir Aarti",
+    subtitleGu: "પ્રાતઃ પૂજા, અક્ષર બ્રહ્મ સંકુલ પ્રસાદ અને મુખ્ય મંદિર આરતી",
+    stops: [
+      {
+        venueId: "pramukh-swami-sabhagruh",
+        timeSlotEn: "6:30 AM – 8:00 AM",
+        timeSlotGu: "સવારે ૬:૩૦ – ૮:૦૦",
+        eventNameEn: "Morning Puja Darshan",
+        eventNameGu: "પ્રાતઃ પૂજા દર્શન",
+        descEn: "Morning puja and kirtan bhakti upstairs in Pramukh Swami Sabhagruh.",
+        descGu: "પ્રમુખ સ્વામી સભાગૃહમાં પ્રાતઃ પૂજા અને કીર્તન ભક્તિ.",
+      },
+      {
+        venueId: "akshar-brahm-sankul",
+        timeSlotEn: "11:30 AM – 1:30 PM",
+        timeSlotGu: "બપોરે ૧૧:૩૦ – ૧:૩૦",
+        eventNameEn: "Mahaprasad & Sankul Seva",
+        eventNameGu: "મહાપ્રસાદ અને સંકુલ સેવા",
+        descEn: "Devotees partake in sanctified prasad and hospitality at Akshar Brahm Sankul.",
+        descGu: "અક્ષર બ્રહ્મ સંકુલ ખાતે પવિત્ર મહાપ્રસાદ અને આતિથ્ય સેવા.",
+      },
+      {
+        venueId: "main-mandir",
+        timeSlotEn: "6:30 PM – 7:45 PM",
+        timeSlotGu: "સાંજે ૬:૩૦ – ૭:૪૫",
+        eventNameEn: "Sandhya Aarti & Shangar Darshan",
+        eventNameGu: "સંધ્યા આરતી અને શણગાર દર્શન",
+        descEn: "Festive evening darshan of the central shrines at the Main Mandir.",
+        descGu: "મુખ્ય મંદિરમાં પુષ્પ શણગાર દર્શન અને સંધ્યા આરતી.",
+      },
+    ],
+  },
+  {
+    titleEn: "Bal-Balika Sanskar & Sant Ashram",
+    titleGu: "બાળ-બાલિકા સંસ્કાર અને સંત આશ્રમ",
+    subtitleEn: "Sant Ashram Padharamani, Morning Puja & Children's Cultural Fest",
+    subtitleGu: "સંત આશ્રમ પધરામણી, પ્રાતઃ પૂજા અને બાળ સંસ્કાર મહોત્સવ",
+    stops: [
+      {
+        venueId: "sant-ashram",
+        timeSlotEn: "6:15 AM – 6:30 AM",
+        timeSlotGu: "સવારે ૬:૧૫ – ૬:૩૦",
+        eventNameEn: "Sant Ashram Morning Padharamani",
+        eventNameGu: "સંત આશ્રમ પ્રાતઃ પધરામણી",
+        descEn: "Children recite shlokas as Mahant Swami Maharaj walks from Sant Ashram.",
+        descGu: "બાળકો દ્વારા શ્લોકગાન સાથે સંત આશ્રમથી પધરામણી દર્શન.",
+      },
+      {
+        venueId: "pramukh-swami-sabhagruh",
+        timeSlotEn: "6:30 AM – 8:00 AM",
+        timeSlotGu: "સવારે ૬:૩૦ – ૮:૦૦",
+        eventNameEn: "Morning Puja & Bal Mandal Ashirvad",
+        eventNameGu: "પ્રાતઃ પૂજા અને બાળ મંડળ આશીર્વાદ",
+        descEn: "Morning puja and value stories for Balaks and Balikas.",
+        descGu: "પ્રમુખ સ્વામી સભાગૃહમાં બાળકો માટે પ્રાતઃ પૂજા અને સંસ્કાર કથા.",
+      },
+      {
+        venueId: "yogi-sabhagruh",
+        timeSlotEn: "4:30 PM – 7:30 PM",
+        timeSlotGu: "સાંજે ૪:૩૦ – ૭:૩૦",
+        eventNameEn: "Bal Sanskar Cultural Presentation",
+        eventNameGu: "બાળ સંસ્કાર સાંસ્કૃતિક રજૂઆત",
+        descEn: "Joyful performances by Balaks and Balikas on the ground floor Yogi Sabhagruh.",
+        descGu: "યોગી સભાગૃહમાં રાજકોટના બાળકોની સાંસ્કૃતિક રજૂઆત.",
+      },
+    ],
+  },
+  {
+    titleEn: "Satsang Diksha & Abhishek Day",
+    titleGu: "સત્સંગ દીક્ષા અને અભિષેક દિન",
+    subtitleEn: "Morning Puja, Underground Abhishek & Evening Parayan",
+    subtitleGu: "પ્રાતઃ પૂજા, અભિષેક મંડપમ અને સાંજનું પારાયણ",
+    stops: [
+      {
+        venueId: "pramukh-swami-sabhagruh",
+        timeSlotEn: "6:30 AM – 8:00 AM",
+        timeSlotGu: "સવારે ૬:૩૦ – ૮:૦૦",
+        eventNameEn: "Morning Puja & Satsang Diksha",
+        eventNameGu: "પ્રાતઃ પૂજા અને સત્સંગ દીક્ષા",
+        descEn: "Morning puja darshan and verse reflections upstairs in Pramukh Swami Sabhagruh.",
+        descGu: "પ્રમુખ સ્વામી સભાગૃહમાં પ્રાતઃ પૂજા અને સત્સંગ દીક્ષા શ્લોક.",
+      },
+      {
+        venueId: "abhishek-mandapam",
+        timeSlotEn: "8:30 AM – 10:00 AM",
+        timeSlotGu: "સવારે ૮:૩૦ – ૧૦:૦૦",
+        eventNameEn: "Morning Abhishek Prayers (Underground)",
+        eventNameGu: "પ્રાતઃ અભિષેક પ્રાર્થના (મંદિર નીચે)",
+        descEn: "Devotees offer water abhishek beneath the Main Mandir with prayers for inner purity.",
+        descGu: "મુખ્ય મંદિર નીચેના અભિષેક મંડપમમાં પવિત્ર જળાભિષેક.",
+      },
+    ],
+  },
+];
 
 function buildAllDays(): UtsavDay[] {
   const days: UtsavDay[] = [];
@@ -548,11 +571,10 @@ function buildAllDays(): UtsavDay[] {
     });
   }
 
-  // Generate Days 3 through 19 (2 Jan 2027 – 18 Jan 2027) cleanly so full 31 Dec – 18 Jan span is ready!
   const start = new Date("2027-01-02T00:00:00Z");
   const guMonths = ["જાન્યુઆરી"];
   for (let i = 0; i < 17; i++) {
-    const dayNum = i + 3; // 3..19
+    const dayNum = i + 3;
     const dt = new Date(start.getTime() + i * 86400000);
     const dayOfMonth = dt.getUTCDate();
     const dateISO = dt.toISOString().slice(0, 10);
@@ -567,22 +589,22 @@ function buildAllDays(): UtsavDay[] {
         dateLabelGu: `${toGujaratiDigits(dayOfMonth)} ${guMonths[0]} ૨૦૨૭`,
         titleEn: "Vidai Ashirvad & Gratitude Finale",
         titleGu: "વિદાય આશીર્વાદ અને કૃતજ્ઞતા સમાપન",
-        subtitleEn: "Morning Puja, Concluding Sabha & Return to Main Entry Gate",
-        subtitleGu: "પ્રાતઃ પૂજા, સમાપન સભા અને મુખ્ય પ્રવેશદ્વારથી મંગળ પ્રસ્થાન",
+        subtitleEn: "Sant Ashram, Concluding Morning Puja @ PSM Sabhagruh & Kalawad Rd Gate",
+        subtitleGu: "સંત આશ્રમ, અંતિમ પ્રાતઃ પૂજા અને મુખ્ય પ્રવેશદ્વારથી મંગળ પ્રસ્થાન",
         published: true,
         sessions: [
           {
             id: `day-${dayNum}-s1`,
-            venueId: "sant-niwas",
+            venueId: "sant-ashram",
             order: 1,
-            timeSlotEn: "6:30 AM – 7:45 AM",
-            timeSlotGu: "સવારે ૬:૩૦ – ૭:૪૫",
-            eventNameEn: "Final Morning Puja & Sant Milap",
-            eventNameGu: "અંતિમ પ્રાતઃ પૂજા અને સંત મિલાપ",
+            timeSlotEn: "6:15 AM – 6:30 AM",
+            timeSlotGu: "સવારે ૬:૧૫ – ૬:૩૦",
+            eventNameEn: "Final Sant Ashram Padharamani",
+            eventNameGu: "અંતિમ સંત આશ્રમ પધરામણી",
             descriptionEn:
-              "Concluding morning puja darshan and heartfelt blessings for all Rajkot volunteers.",
+              "Heartfelt morning blessings for all Rajkot volunteers and sadhus before concluding puja.",
             descriptionGu:
-              "સમાપન પ્રાતઃ પૂજા દર્શન અને રાજકોટના સર્વ સ્વયંસેવકોને હૃદયપૂર્વકના આશીર્વાદ.",
+              "સમાપન પૂર્વે રાજકોટના સર્વ સ્વયંસેવકોને હૃદયપૂર્વકના આશીર્વાદ.",
             darshanNotesEn: "Special thanks to seva mandals across all departments.",
             darshanNotesGu: "તમામ વિભાગોના સેવક ભાઈઓ-બહેનો પ્રત્યે આભાર વંદના.",
             quoteEn: "“Carry the warmth of this mandir into every home and heart.”",
@@ -602,17 +624,17 @@ function buildAllDays(): UtsavDay[] {
           },
           {
             id: `day-${dayNum}-s2`,
-            venueId: "sabha-khand",
+            venueId: "pramukh-swami-sabhagruh",
             order: 2,
-            timeSlotEn: "9:00 AM – 10:30 AM",
-            timeSlotGu: "સવારે ૯:૦૦ – ૧૦:૩૦",
-            eventNameEn: "Concluding Ashirvad Sabha",
-            eventNameGu: "સમાપન આશીર્વાદ સભા",
+            timeSlotEn: "6:30 AM – 9:30 AM",
+            timeSlotGu: "સવારે ૬:૩૦ – ૯:૩૦",
+            eventNameEn: "Concluding Morning Puja & Vidai Sabha",
+            eventNameGu: "સમાપન પ્રાતઃ પૂજા અને વિદાય સભા",
             descriptionEn:
-              "Final collective blessings before Param Pujya Mahant Swami Maharaj departs for onward vicharan.",
+              "Final collective blessings upstairs in Pramukh Swami Sabhagruh before onward vicharan.",
             descriptionGu:
-              "આગળના વિચરણ પૂર્વે પરમ પૂજ્ય મહંત સ્વામી મહારાજના સમાપન આશીર્વાદ.",
-            darshanNotesEn: "Smruti summary & collective prayer across the Sabha Khand.",
+              "આગળના વિચરણ પૂર્વે પ્રમુખ સ્વામી સભાગૃહમાં સમાપન આશીર્વાદ.",
+            darshanNotesEn: "Smruti summary & collective prayer across the Sabhagruh.",
             darshanNotesGu: "૧૮ દિવસના સ્મૃતિ સારાંશ સાથે સમૂહ પ્રાર્થના.",
             quoteEn: "“Pragati happens when Satsang becomes our daily breath.”",
             quoteGu: "“સત્સંગ આપણા દૈનિક જીવનનો શ્વાસ બને ત્યારે જ સાચી પ્રગતિ થાય છે.”",
@@ -627,16 +649,16 @@ function buildAllDays(): UtsavDay[] {
             id: `day-${dayNum}-s3`,
             venueId: "entry-gate",
             order: 3,
-            timeSlotEn: "10:45 AM – 11:15 AM",
-            timeSlotGu: "સવારે ૧૦:૪૫ – ૧૧:૧૫",
-            eventNameEn: "Mangal Prasthan from Main Gate",
-            eventNameGu: "મુખ્ય પ્રવેશદ્વારથી મંગળ પ્રસ્થાન",
+            timeSlotEn: "10:15 AM – 11:00 AM",
+            timeSlotGu: "સવારે ૧૦:૧૫ – ૧૧:૦૦",
+            eventNameEn: "Mangal Prasthan from Kalawad Rd Gate",
+            eventNameGu: "કાલાવડ રોડ પ્રવેશદ્વારથી મંગળ પ્રસ્થાન",
             descriptionEn:
-              "Devotees bid an emotional, joyous farewell with kirtan and waving flags as the journey completes full circle.",
+              "Devotees bid a joyous farewell below Akshar Brahm Sankul as the journey completes full circle.",
             descriptionGu:
-              "કીર્તન અને ધજાપતાકાઓ સાથે ભક્તોની ભાવભીની વિદાય, ઉત્સવ યાત્રાનું પૂર્ણ ચક્ર.",
+              "અક્ષર બ્રહ્મ સંકુલ નીચે મુખ્ય પ્રવેશદ્વાર પર યાત્રાની મંગળ પૂર્ણાહુતિ.",
             darshanNotesEn: "Full circle back to Kalawad Road Main Entry Gate.",
-            darshanNotesGu: "કાલાવડ રોડ મુખ્ય પ્રવેશદ્વાર પર યાત્રાની મંગળ પૂર્ણાહુતિ.",
+            darshanNotesGu: "કાલાવડ રોડ મુખ્ય પ્રવેશદ્વાર પર સમાપન.",
             quoteEn: "“Jay Swaminarayan! Until the next divine padharamani.”",
             quoteGu: "“જય સ્વામિનારાયણ! આગામી પાવન પધરામણીની પ્રતીક્ષામાં.”",
             photos: [],
@@ -694,14 +716,14 @@ function buildAllDays(): UtsavDay[] {
 
 export function createInitialDataset(): UtsavDataset {
   return {
-    version: 1,
+    version: 2,
     updatedAt: new Date().toISOString(),
     config: {
       siteTitleEn: "BAPS Rajkot • Utsav Express",
       siteTitleGu: "બી.એ.પી.એસ. રાજકોટ • ઉત્સવ એક્સપ્રેસ",
       subtitleEn: "Param Pujya Mahant Swami Maharaj Rajkot Vicharan (31 Dec – 18 Jan)",
       subtitleGu: "પરમ પૂજ્ય મહંત સ્વામી મહારાજ રાજકોટ વિચરણ (૩૧ ડિસે. – ૧૮ જાન્યુ.)",
-      domain: "bapsrajkot.org",
+      domain: "baphrajkot.org",
       defaultTheme: "evening",
       defaultLanguage: "en",
       autoTourSeconds: 12,

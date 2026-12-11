@@ -110,11 +110,33 @@ export function CampusMap2D({
 }: CampusMap2DProps) {
   const isEvening = theme === "evening";
 
-  const fullPathD = useMemo(() => buildFullClosedPathD(venues), [venues]);
+  // Include East courtyard curve waypoint so closed loop never clips Main Mandir
+  const trackWaypoints = useMemo(() => {
+    const pts: Array<{ x: number; y: number; venueId?: string }> = [];
+    venues.forEach((v) => {
+      pts.push({ x: v.stationX, y: v.stationY, venueId: v.id });
+      if (v.id === "pramukh-swami-sabhagruh") {
+        pts.push({ x: 1395, y: 425 });
+      }
+    });
+    return pts;
+  }, [venues]);
+
   const segments = useMemo(
-    () => buildClosedTrackSegments(venues.map((v) => ({ x: v.stationX, y: v.stationY }))),
-    [venues]
+    () => buildClosedTrackSegments(trackWaypoints.map((p) => ({ x: p.x, y: p.y }))),
+    [trackWaypoints]
   );
+
+  const fullPathD = useMemo(() => {
+    if (segments.length === 0) return "";
+    const first = segments[0].from;
+    const cmds = segments.map(
+      (s) =>
+        `C ${s.cp1.x.toFixed(2)} ${s.cp1.y.toFixed(2)}, ${s.cp2.x.toFixed(2)} ${s.cp2.y.toFixed(2)}, ${s.to.x.toFixed(2)} ${s.to.y.toFixed(2)}`
+    );
+    return `M ${first.x.toFixed(2)} ${first.y.toFixed(2)} ${cmds.join(" ")} Z`;
+  }, [segments]);
+  void buildFullClosedPathD;
 
   const fullPathRef = useRef<SVGPathElement | null>(null);
   const segRefs = useRef<(SVGPathElement | null)[]>([]);
@@ -181,8 +203,10 @@ export function CampusMap2D({
 
     const map = new Map<string, number>();
     let cumulative = 0;
-    venues.forEach((v, idx) => {
-      map.set(v.id, cumulative);
+    trackWaypoints.forEach((wp, idx) => {
+      if (wp.venueId) {
+        map.set(wp.venueId, cumulative);
+      }
       const segEl = segRefs.current[idx];
       if (segEl) {
         cumulative += segEl.getTotalLength();
@@ -496,25 +520,6 @@ export function CampusMap2D({
               <stop offset="100%" stopColor={isEvening ? "#3b1d28" : "#f3cfa2"} />
             </linearGradient>
 
-            {/* Checkered Rajkot Mandir Marble Courtyard Pattern (Photos 2 & 3) */}
-            <pattern id="stonePaving" width="44" height="44" patternUnits="userSpaceOnUse">
-              <rect width="44" height="44" fill={isEvening ? "#32262e" : "#efe5d8"} />
-              <rect x="0" y="0" width="22" height="22" fill={isEvening ? "#3d2e38" : "#e0d2c0"} />
-              <rect x="22" y="22" width="22" height="22" fill={isEvening ? "#3d2e38" : "#e0d2c0"} />
-              <path
-                d="M 44 0 L 0 0 0 44"
-                fill="none"
-                stroke={isEvening ? "#4b3844" : "#cbbba6"}
-                strokeWidth="0.9"
-              />
-            </pattern>
-
-            {/* Manicured Lawn Texture */}
-            <pattern id="gardenGrass" width="44" height="44" patternUnits="userSpaceOnUse">
-              <rect width="44" height="44" fill={isEvening ? "#172d22" : "#6ea864"} />
-              <rect x="0" y="0" width="22" height="44" fill={isEvening ? "#1a3326" : "#77b36d"} opacity="0.5" />
-            </pattern>
-
             <radialGradient id="mandirHalo" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor="#fbbf24" stopOpacity={isEvening ? "0.38" : "0.22"} />
               <stop offset="100%" stopColor="#fbbf24" stopOpacity="0" />
@@ -549,181 +554,77 @@ export function CampusMap2D({
             </g>
           )}
 
-          {/* Outer Campus Land & Sandstone Boundary Compound */}
-          <rect
-            x="40"
-            y="102"
-            width="1720"
-            height="848"
-            rx="24"
-            fill={isEvening ? "#1a1722" : "#f4e6cf"}
+          {/* Real Satellite Campus Footprint Polygon (Smooth Clean Marble Courtyard — Low Texture) */}
+          <polygon
+            points="280,860 280,75 1460,75 1460,725 910,930 755,955"
+            fill={isEvening ? "#221b26" : "#efe6d6"}
             stroke={isEvening ? "#8c4a2b" : "#b86b43"}
             strokeWidth="6"
-          />
-          <rect
-            x="50"
-            y="112"
-            width="1700"
-            height="828"
-            rx="18"
-            fill="none"
-            stroke="#fbbf24"
-            strokeOpacity="0.22"
-            strokeWidth="1.5"
-          />
-
-          {/* Paved Sandstone Forecourts under Major Mandir Complexes */}
-          <rect x="640" y="130" width="520" height="195" rx="18" fill="url(#stonePaving)" stroke="#b45309" strokeOpacity="0.35" strokeWidth="2" />
-          <rect x="700" y="755" width="400" height="165" rx="18" fill="url(#stonePaving)" stroke="#b45309" strokeOpacity="0.35" strokeWidth="2" />
-          <rect x="155" y="780" width="280" height="175" rx="14" fill="url(#stonePaving)" stroke="#b45309" strokeOpacity="0.35" strokeWidth="2" />
-
-          {/* Kalawad Road Boulevard & Palms */}
-          <rect x="0" y="955" width={CANVAS_W} height="95" fill={isEvening ? "#1e1e28" : "#5c5752"} />
-          <rect x="0" y="955" width={CANVAS_W} height="6" fill={isEvening ? "#78350f" : "#d6b892"} />
-          <line
-            x1="0"
-            y1="1003"
-            x2={CANVAS_W}
-            y2="1003"
-            stroke="#fbbf24"
-            strokeWidth="3.5"
-            strokeDasharray="34 26"
-            opacity="0.65"
-          />
-          <text
-            x={CANVAS_W / 2}
-            y="1034"
-            textAnchor="middle"
-            fontSize="15"
-            fontWeight="700"
-            letterSpacing="3"
-            fill="#fef3c7"
-            opacity="0.9"
-          >
-            {language === "gu"
-              ? "કાલાવડ રોડ • બી.એ.પી.એસ. શ્રી સ્વામિનારાયણ મંદિર, રાજકોટ"
-              : "KALAWAD ROAD • BAPS SHRI SWAMINARAYAN MANDIR, RAJKOT"}
-          </text>
-
-          {/* Grand Central Paved Promenade & Cruciform Axial Walkways */}
-          <path
-            d="M 295 955 L 295 865 L 900 845 L 900 265"
-            fill="none"
-            stroke="url(#stonePaving)"
-            strokeWidth="54"
-            strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <path
-            d="M 320 535 L 1480 535"
-            fill="none"
-            stroke="url(#stonePaving)"
-            strokeWidth="44"
-            strokeLinecap="round"
+
+          {/* Clean Central Courtyard Plaza Highlight */}
+          <polygon
+            points="640,350 1170,350 1190,820 790,870 675,655"
+            fill={isEvening ? "#2b222f" : "#f6efe2"}
+            stroke={isEvening ? "#4b3844" : "#d9c6ab"}
+            strokeWidth="2"
           />
 
-          {/* 4 Formal Vedic Garden Parterres (Pushpa Vatika) */}
-          {[
-            { x: 475, y: 385, w: 370, h: 118 },
-            { x: 955, y: 385, w: 370, h: 118 },
-            { x: 475, y: 568, w: 370, h: 118 },
-            { x: 955, y: 568, w: 370, h: 118 },
-          ].map((g, idx) => (
-            <g key={idx}>
-              <rect
-                x={g.x}
-                y={g.y}
-                width={g.w}
-                height={g.h}
-                rx="14"
-                fill="url(#gardenGrass)"
-                stroke={isEvening ? "#2a573f" : "#4b8343"}
-                strokeWidth="4"
-              />
-              {/* Marigold & Rose Flower Border Strips */}
-              <rect
-                x={g.x + 12}
-                y={g.y + 12}
-                width={g.w - 24}
-                height={g.h - 24}
-                rx="10"
-                fill="none"
-                stroke="#f97316"
-                strokeWidth="3"
-                strokeDasharray="6 10"
-                opacity="0.7"
-              />
-            </g>
-          ))}
-
-          {/* Central Carved Marble Lotus Fountain Plaza */}
-          <g transform="translate(900, 535)">
-            <circle r="92" fill="url(#stonePaving)" stroke="#b45309" strokeWidth="3.5" />
-            <circle r="72" fill="#0284c7" opacity={isEvening ? "0.42" : "0.32"} stroke="#f59e0b" strokeWidth="2.5" />
-            <circle r="54" fill="none" stroke="#bae6fd" strokeWidth="1.2" opacity="0.6">
-              <animate attributeName="r" values="34;58;34" dur="3.6s" repeatCount="indefinite" />
-              <animate attributeName="opacity" values="0.7;0.1;0.7" dur="3.6s" repeatCount="indefinite" />
-            </circle>
-            {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
-              <ellipse
-                key={deg}
-                cx="0"
-                cy="-32"
-                rx="10"
-                ry="22"
-                fill="#fb923c"
-                opacity="0.48"
-                transform={`rotate(${deg})`}
-              />
-            ))}
-            <circle r="18" fill="#f59e0b" stroke="#fef3c7" strokeWidth="2" />
-            <text x="0" y="4" textAnchor="middle" fontSize="10.5" fontWeight="800" fill="#451a03">
-              {language === "gu" ? "રાજકોટ" : "BAPS"}
-            </text>
+          {/* Diagonal Kalawad Road (SH-23) matching Satellite Photo */}
+          <g transform="translate(1080, 955) rotate(-19)">
+            <rect x="-650" y="-42" width="1450" height="90" fill={isEvening ? "#1d1e29" : "#56524d"} />
+            <line
+              x1="-620"
+              y1="3"
+              x2="780"
+              y2="3"
+              stroke="#fbbf24"
+              strokeWidth="3.5"
+              strokeDasharray="34 26"
+              opacity="0.7"
+            />
             <text
               x="0"
-              y="112"
+              y="34"
               textAnchor="middle"
-              fontSize="13.5"
+              fontSize="15"
               fontWeight="700"
-              fill={isEvening ? "#fde68a" : "#451a03"}
+              letterSpacing="3"
+              fill="#fef3c7"
+              opacity="0.9"
             >
               {language === "gu"
-                ? "મધ્ય પ્રાંગણ • પુષ્પ વાટિકા"
-                : "Central Courtyard • Pushpa Vatika"}
+                ? "કાલાવડ રોડ (SH-23) • બી.એ.પી.એસ. રાજકોટ"
+                : "KALAWAD ROAD (SH-23) • BAPS RAJKOT MANDIR"}
             </text>
           </g>
 
-          {/* Botanical Trees & Royal Palms */}
-          <PalmTree x={165} y={910} scale={1.1} isEvening={isEvening} />
-          <PalmTree x={425} y={910} scale={1.1} isEvening={isEvening} />
-          <PalmTree x={600} y={910} scale={1.0} isEvening={isEvening} />
-          <PalmTree x={1200} y={910} scale={1.0} isEvening={isEvening} />
-          <PalmTree x={1590} y={910} scale={1.05} isEvening={isEvening} />
-          <PalmTree x={1530} y={425} scale={0.95} isEvening={isEvening} />
-          <PalmTree x={1675} y={625} scale={0.95} isEvening={isEvening} />
+          {/* Real Campus Perimeter Trees & Palms along Road & Courtyards */}
+          <PalmTree x={720} y={950} scale={1.05} isEvening={isEvening} />
+          <PalmTree x={990} y={900} scale={1.05} isEvening={isEvening} />
+          <PalmTree x={1125} y={850} scale={1.05} isEvening={isEvening} />
+          <PalmTree x={1275} y={795} scale={1.05} isEvening={isEvening} />
 
-          <BotanicalTree x={535} y={445} scale={1.05} isEvening={isEvening} />
-          <BotanicalTree x={785} y={445} scale={0.95} isEvening={isEvening} />
-          <BotanicalTree x={1015} y={445} scale={0.95} isEvening={isEvening} />
-          <BotanicalTree x={1265} y={445} scale={1.05} isEvening={isEvening} />
-          <BotanicalTree x={535} y={628} scale={1.05} isEvening={isEvening} />
-          <BotanicalTree x={785} y={628} scale={0.95} isEvening={isEvening} />
-          <BotanicalTree x={1015} y={628} scale={0.95} isEvening={isEvening} />
-          <BotanicalTree x={1265} y={628} scale={1.05} isEvening={isEvening} />
-          <BotanicalTree x={115} y={295} scale={1.15} isEvening={isEvening} />
-          <BotanicalTree x={1685} y={295} scale={1.15} isEvening={isEvening} />
+          <BotanicalTree x={320} y={795} scale={1.05} isEvening={isEvening} />
+          <BotanicalTree x={320} y={640} scale={1.05} isEvening={isEvening} />
+          <BotanicalTree x={320} y={370} scale={1.05} isEvening={isEvening} />
+          <BotanicalTree x={320} y={180} scale={1.05} isEvening={isEvening} />
+          <BotanicalTree x={1085} y={310} scale={0.95} isEvening={isEvening} />
+          <BotanicalTree x={1155} y={300} scale={0.95} isEvening={isEvening} />
+          <BotanicalTree x={1225} y={295} scale={0.95} isEvening={isEvening} />
+          <BotanicalTree x={1415} y={365} scale={1.05} isEvening={isEvening} />
+          <BotanicalTree x={1415} y={585} scale={1.05} isEvening={isEvening} />
 
           {/* Sandstone Deepstambh Lamp Posts */}
           {[
-            [390, 815], [610, 745], [1190, 745], [650, 325], [1150, 325],
-            [400, 515], [1400, 515], [855, 425], [945, 425],
+            [805, 845], [790, 625], [745, 420], [955, 365], [1165, 460], [1165, 710],
           ].map(([lx, ly], i) => (
             <LampPost key={i} x={lx} y={ly} isEvening={isEvening} />
           ))}
 
-          {/* Aura behind Main 9-Shikhar Mandir */}
-          <circle cx="900" cy="190" r="285" fill="url(#mandirHalo)" />
+          {/* Aura behind Main Mandir */}
+          <circle cx="1240" cy="585" r="260" fill="url(#mandirHalo)" />
 
           {/* Invisible Exact Measurement Paths */}
           <path ref={fullPathRef} d={fullPathD} fill="none" stroke="none" />
