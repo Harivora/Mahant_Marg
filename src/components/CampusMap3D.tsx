@@ -226,6 +226,8 @@ export function CampusMap3D({
       const u = (((currentURef.current - uOffsetMeters / totalLen) % 1) + 1) % 1;
       const pos = campus.trackCurve.getPointAt(u);
       const ahead = campus.trackCurve.getPointAt((u + 0.004) % 1);
+      pos.y += 0.09;
+      ahead.y += 0.09;
       car.position.copy(pos);
       car.lookAt(ahead);
     };
@@ -398,15 +400,15 @@ export function CampusMap3D({
         train.loco.getWorldDirection(locoForward);
 
         if (mode === "cab") {
-          // 1st-Person Driver Cab View looking straight ahead down the track
+          // 1st-Person Driver Cab View sweeping cleanly above boiler along the track
           desiredCamPos
             .copy(train.loco.position)
             .addScaledVector(locoForward, 1.4)
-            .add(new THREE.Vector3(0, 4.1, 0));
+            .add(new THREE.Vector3(0, 4.7, 0));
           desiredLookAt
             .copy(train.loco.position)
             .addScaledVector(locoForward, 26)
-            .add(new THREE.Vector3(0, 2.4, 0));
+            .add(new THREE.Vector3(0, 2.8, 0));
           camera.position.lerp(desiredCamPos, 1 - Math.exp(-8 * dt));
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-8 * dt));
           camera.lookAt(controls.target);
