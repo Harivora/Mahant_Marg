@@ -1,22 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Compass,
-  Maximize2,
-  Minimize2,
-  Moon,
-  Pause,
-  Play,
-  QrCode,
-  Sparkles,
-  Sun,
-  TrainFront,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
+import { Box, ChevronLeft, ChevronRight, Compass, Maximize2, Minimize2, Moon, Pause, Play, QrCode, Sparkles, Sun, TrainFront, Volume2, VolumeX } from "lucide-react";
 import type { FlattenedStop, UtsavDataset } from "@/types/utsav";
 import { flattenUtsavStops } from "@/lib/flatten";
 import { toGujaratiDigits } from "@/lib/seed-data";
@@ -30,6 +15,7 @@ import {
   unlockAudioContext,
 } from "@/lib/audio";
 import { CampusMap2D } from "@/components/CampusMap2D";
+import { CampusMap3D } from "@/components/CampusMap3D";
 import { StationCardDrawer } from "@/components/StationCardDrawer";
 import { ShareQrModal } from "@/components/ShareQrModal";
 
@@ -62,6 +48,7 @@ export function UtsavExperience({ initialDataset }: UtsavExperienceProps) {
     initialDataset.config.autoTourSeconds || 12
   );
   const [isKioskMode, setIsKioskMode] = useState<boolean>(false);
+  const [viewDimension, setViewDimension] = useState<"3d" | "2d">("3d");
   const [showSplash, setShowSplash] = useState<boolean>(true);
   const [showQr, setShowQr] = useState<boolean>(false);
   const [isTrainMoving, setIsTrainMoving] = useState<boolean>(false);
@@ -275,6 +262,22 @@ export function UtsavExperience({ initialDataset }: UtsavExperienceProps) {
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <button
               type="button"
+              onClick={() => setViewDimension((v) => (v === "3d" ? "2d" : "3d"))}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                viewDimension === "3d"
+                  ? "bg-amber-500 text-stone-950 border-amber-300"
+                  : isEvening
+                  ? "border-amber-500/30 bg-[#251a2e] text-amber-200"
+                  : "border-amber-800/25 bg-white text-stone-800"
+              }`}
+              title="Toggle 3D Diorama / 2D Map"
+            >
+              <Box className="w-3.5 h-3.5" />
+              <span>{viewDimension === "3d" ? "3D" : "2D"}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 handleStopSpeaking();
                 setLanguage((l) => (l === "en" ? "gu" : "en"));
@@ -387,17 +390,31 @@ export function UtsavExperience({ initialDataset }: UtsavExperienceProps) {
       {/* Unobstructed Split Stage: 2D Campus Map + Dedicated Chronicle Panel */}
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
         <main className="relative flex-1 min-h-[46vh] lg:min-h-0 overflow-hidden">
-          <CampusMap2D
-            venues={dataset.venues}
-            currentDay={activeDay}
-            activeStop={activeStop}
-            theme={theme}
-            language={language}
-            isKioskMode={isKioskMode}
-            onSelectVenue={handleSelectVenue}
-            onTrainMoveStateChange={setIsTrainMoving}
-            onTrainArrivedAtTarget={handleTrainArrived}
-          />
+          {viewDimension === "3d" ? (
+            <CampusMap3D
+              venues={dataset.venues}
+              currentDay={activeDay}
+              activeStop={activeStop}
+              theme={theme}
+              language={language}
+              isKioskMode={isKioskMode}
+              onSelectVenue={handleSelectVenue}
+              onTrainMoveStateChange={setIsTrainMoving}
+              onTrainArrivedAtTarget={handleTrainArrived}
+            />
+          ) : (
+            <CampusMap2D
+              venues={dataset.venues}
+              currentDay={activeDay}
+              activeStop={activeStop}
+              theme={theme}
+              language={language}
+              isKioskMode={isKioskMode}
+              onSelectVenue={handleSelectVenue}
+              onTrainMoveStateChange={setIsTrainMoving}
+              onTrainArrivedAtTarget={handleTrainArrived}
+            />
+          )}
 
           {isTrainMoving && activeStop && (
             <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full bg-amber-500 text-stone-950 text-xs font-extrabold shadow-xl flex items-center gap-2">
