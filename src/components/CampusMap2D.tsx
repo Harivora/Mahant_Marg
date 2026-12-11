@@ -223,9 +223,10 @@ export function CampusMap2D({
           lastSmokeSpawnRef.current = now;
           const loco = locoRef.current;
           const rad = (loco.angleDeg * Math.PI) / 180;
-          // Exact world coordinates of the smokestack tip (local x=29, y=-30)
-          const stackX = loco.x + Math.cos(rad) * 29 - Math.sin(rad) * -30;
-          const stackY = loco.y + Math.sin(rad) * 29 + Math.cos(rad) * -30;
+          // Exact world coordinates of the smokestack tip (local x=29, y=-30, mirrored when leftward)
+          const stackLocalY = Math.abs(loco.angleDeg) > 90 ? 30 : -30;
+          const stackX = loco.x + Math.cos(rad) * 29 - Math.sin(rad) * stackLocalY;
+          const stackY = loco.y + Math.sin(rad) * 29 + Math.cos(rad) * stackLocalY;
           const backVx = -Math.cos(rad) * (moving ? 26 : 6) + (Math.random() - 0.5) * 10;
           const backVy = -Math.sin(rad) * (moving ? 14 : 4) - (moving ? 28 : 18);
 
@@ -252,16 +253,31 @@ export function CampusMap2D({
     return () => cancelAnimationFrame(rafId);
   }, []);
 
+  // Latest props, read by the animation without restarting it
+  const latestRef = useRef({ activeStop, onTrainArrivedAtTarget, onTrainMoveStateChange });
+  useEffect(() => {
+    latestRef.current = { activeStop, onTrainArrivedAtTarget, onTrainMoveStateChange };
+  });
+
+  const targetKey = activeStop
+    ? `${activeStop.day.id}:${activeStop.session.id}:${activeStop.venue.id}`
+    : null;
+
   // FORWARD-ONLY train movement around the closed campus loop (Train NEVER reverses!)
   useEffect(() => {
     const pathEl = fullPathRef.current;
     const total = totalLengthRef.current;
-    if (!pathEl || !total || !activeStop) return;
+    const activeStop = latestRef.current.activeStop;
+    if (!pathEl || !total || !activeStop || !targetKey) return;
 
-    const stopKey = `${activeStop.day.id}:${activeStop.session.id}`;
-    if (lastTargetStopIdRef.current === stopKey) return;
     const isInitialMount = lastTargetStopIdRef.current === null;
-    lastTargetStopIdRef.current = stopKey;
+    lastTargetStopIdRef.current = targetKey;
+
+    const setMoving = (moving: boolean) => {
+      isMovingRef.current = moving;
+      setIsMoving(moving);
+      latestRef.current.onTrainMoveStateChange?.(moving);
+    };
 
     const targetDist = stationDistancesRef.current.get(activeStop.venue.id) ?? 0;
     const startDist = currentDistRef.current;
@@ -278,10 +294,11 @@ export function CampusMap2D({
     const triggerArrival = () => {
       setIsRingingBell(true);
       setTimeout(() => setIsRingingBell(false), 1800);
-      onTrainArrivedAtTarget?.(activeStop);
+      latestRef.current.onTrainArrivedAtTarget?.(latestRef.current.activeStop ?? activeStop);
     };
 
     if (forwardDelta < 6 || forwardDelta > total - 6) {
+      setMoving(false);
       triggerArrival();
       return;
     }
@@ -291,9 +308,7 @@ export function CampusMap2D({
     const durationMs = Math.min(4300, Math.max(1700, forwardDelta * 1.15));
     const startTime = performance.now();
 
-    isMovingRef.current = true;
-    setIsMoving(true);
-    onTrainMoveStateChange?.(true);
+    setMoving(true);
 
     const step = (now: number) => {
       const elapsed = now - startTime;
@@ -309,9 +324,7 @@ export function CampusMap2D({
       if (progress < 1) {
         animFrameRef.current = requestAnimationFrame(step);
       } else {
-        isMovingRef.current = false;
-        setIsMoving(false);
-        onTrainMoveStateChange?.(false);
+        setMoving(false);
         triggerArrival();
       }
     };
@@ -321,14 +334,34 @@ export function CampusMap2D({
     return () => {
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [activeStop, onTrainArrivedAtTarget, onTrainMoveStateChange]);
+  }, [targetKey]);
+
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [aspect, setAspect] = useState(1140 / 665);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0) setAspect(width / height);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const viewBoxStr = useMemo(() => {
     if (cameraMode === "full") {
       return `0 0 ${CANVAS_W} ${CANVAS_H}`;
     }
-    const camW = 1140;
-    const camH = 665;
+    let camW: number;
+    let camH: number;
+    if (aspect < 1) {
+      camW = 620;
+      camH = Math.min(CANVAS_H, camW / aspect);
+    } else {
+      camH = Math.max(450, Math.min(665, 1140 / aspect));
+      camW = Math.min(CANVAS_W, camH * aspect);
+    }
     const focusX = activeStop && !isMoving
       ? trainCars.loco.x * 0.5 + activeStop.venue.x * 0.5
       : trainCars.loco.x;
@@ -337,8 +370,8 @@ export function CampusMap2D({
       : trainCars.loco.y;
     const vx = Math.max(0, Math.min(CANVAS_W - camW, focusX - camW / 2));
     const vy = Math.max(0, Math.min(CANVAS_H - camH, focusY - camH / 2));
-    return `${vx.toFixed(1)} ${vy.toFixed(1)} ${camW} ${camH}`;
-  }, [cameraMode, activeStop, isMoving, trainCars.loco.x, trainCars.loco.y]);
+    return `${vx.toFixed(1)} ${vy.toFixed(1)} ${camW.toFixed(1)} ${camH.toFixed(1)}`;
+  }, [cameraMode, activeStop, isMoving, aspect, trainCars.loco.x, trainCars.loco.y]);
 
   const badgesByVenue = useMemo(() => {
     const map = new Map<string, number[]>();
@@ -376,6 +409,7 @@ export function CampusMap2D({
 
   return (
     <div
+      ref={rootRef}
       className="relative w-full h-full overflow-hidden select-none touch-none"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -415,7 +449,7 @@ export function CampusMap2D({
             <div className="flex items-center justify-around border-t border-amber-400/20 pt-1">
               <button
                 type="button"
-                onClick={() => setZoom((z) => Math.min(1.85, +(z + 0.2).toFixed(2)))}
+                onClick={() => setZoom((z) => Math.min(3, +(z + 0.2).toFixed(2)))}
                 className="p-1.5 rounded-lg text-amber-100 hover:bg-amber-500/20"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
