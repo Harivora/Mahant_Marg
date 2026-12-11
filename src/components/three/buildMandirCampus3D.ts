@@ -581,48 +581,68 @@ export function buildMandirCampus3D(
   courtyardFloor.receiveShadow = true;
   root.add(courtyardFloor);
 
-  // Diagonal Kalawad Road (SH-23)
-  const roadGroup = new THREE.Group();
-  roadGroup.position.set(16, 0.08, 43);
-  roadGroup.rotation.y = 0.34;
-  const roadSurface = new THREE.Mesh(
-    new THREE.BoxGeometry(160, 0.22, 12),
-    new THREE.MeshStandardMaterial({ color: isEvening ? 0x1c1e28 : 0x524e49, roughness: 0.9 })
-  );
-  roadGroup.add(roadSurface);
-  for (let rx = -70; rx <= 70; rx += 11) {
-    const dash = new THREE.Mesh(
-      new THREE.BoxGeometry(5.2, 0.06, 0.42),
-      new THREE.MeshStandardMaterial({ color: 0xfbbf24 })
-    );
-    dash.position.set(rx, 0.14, 0);
-    roadGroup.add(dash);
-  }
-  root.add(roadGroup);
+  // Diagonal Kalawad Road (SH-23) + Sahakar Nagar Main Rd (separating Main Campus & Chhatralay/Premvati)
+  const roadMat = new THREE.MeshStandardMaterial({ color: isEvening ? 0x1c1e28 : 0x524e49, roughness: 0.9 });
+  const dashMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24 });
 
-  // Perimeter Compound Walls
+  const kalawadRd = new THREE.Group();
+  kalawadRd.position.set(16, 0.08, 43);
+  kalawadRd.rotation.y = 0.34;
+  const kSurface = new THREE.Mesh(new THREE.BoxGeometry(176, 0.22, 12), roadMat);
+  kalawadRd.add(kSurface);
+  for (let rx = -78; rx <= 78; rx += 11) {
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.06, 0.42), dashMat);
+    dash.position.set(rx, 0.14, 0);
+    kalawadRd.add(dash);
+  }
+  root.add(kalawadRd);
+
+  // Sahakar Nagar Main Rd running diagonally North-South between Main Mandir & Chhatralay/Premvati
+  const sahakarRd = new THREE.Group();
+  sahakarRd.position.set(31, 0.09, -8);
+  sahakarRd.rotation.y = -0.34;
+  const sSurface = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.22, 86), roadMat);
+  sahakarRd.add(sSurface);
+  for (let rz = -36; rz <= 36; rz += 9.5) {
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.06, 4.4), dashMat);
+    dash.position.set(0, 0.14, rz);
+    sahakarRd.add(dash);
+  }
+  root.add(sahakarRd);
+
+  // Exact Perimeter Compound Wall Map (Leaving all 4 real entry points open!)
   const buildCompoundWall = (x1: number, z1: number, x2: number, z2: number) => {
     const dx = x2 - x1;
     const dz = z2 - z1;
     const len = Math.hypot(dx, dz);
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(len, 2.2, 0.75), haveliDarkMat);
-    wall.position.set((x1 + x2) / 2, 1.1, (z1 + z2) / 2);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(len, 2.1, 0.7), haveliDarkMat);
+    wall.position.set((x1 + x2) / 2, 1.05, (z1 + z2) / 2);
     wall.rotation.y = -Math.atan2(dz, dx);
     addShadows(wall);
     root.add(wall);
   };
-  buildCompoundWall(-62, 34, -62, -46);
-  buildCompoundWall(-62, -46, 56, -46);
-  buildCompoundWall(56, -46, 56, 20);
-  buildCompoundWall(-62, 34, -14, 43);
-  buildCompoundWall(2, 38, 56, 20);
+  // Main Campus Perimeter (West, North, Sahakar Nagar side with Gate #3 gap, Kalawad side with Gate #1 & #2 gaps)
+  buildCompoundWall(-68, 34, -68, -46);
+  buildCompoundWall(-68, -46, 17, -46);
+  buildCompoundWall(17, -46, 22, -26); // stops cleanly before Green Arrow #3 Sabhagruh gate
+  buildCompoundWall(26, -11, 34, 18);  // resumes below Green Arrow #3 down to Kalawad Rd corner
+  buildCompoundWall(-68, 34, -25, 43); // leaves Green Arrow #1 Main Entry Gate open (-25..-11)
+  buildCompoundWall(-11, 38, 12, 30);  // leaves Green Arrow #2 Mandir Front Plaza open (+12..+34)
 
-  // Real Perimeter Trees & Palms
+  // East Campus Compound Wall (Chhatralay & Premvati across Sahakar Nagar Main Rd, with Green Arrow #4 gap)
+  buildCompoundWall(36, -15, 38, -2);  // North of Green Arrow #4 entrance
+  buildCompoundWall(36, -15, 74, -18);
+  buildCompoundWall(74, -18, 76, 16);
+  buildCompoundWall(76, 16, 46, 22);
+  buildCompoundWall(46, 22, 41, 9);    // South of Green Arrow #4 entrance
+
+  // Real Perimeter Trees & Palms (including dense trees around Premvati & Sahakar Nagar Rd)
   const treeCoords: Array<[number, number, boolean]> = [
-    [-58, 28, false], [-58, 12, false], [-58, -16, false], [-58, -35, false],
-    [16, -21, false], [24, -22, false], [32, -23, false],
-    [52, -16, false], [52, 6, false], [48, 20, false],
-    [36, 28, true], [22, 33, true], [10, 37, true], [-18, 43, true],
+    [-62, 28, false], [-62, 12, false], [-62, -16, false], [-62, -35, false],
+    [2, -21, false], [10, -22, false], [18, -23, false],
+    [26, -4, false], [28, 8, false], [26, 20, false],
+    [52, 22, false], [60, 19, false], [69, 14, false], [71, -12, false],
+    [24, 28, true], [10, 34, true], [-3, 39, true], [-28, 43, true],
   ];
   treeCoords.forEach(([tx, tz, isPalm]) => {
     const tg = new THREE.Group();
@@ -667,7 +687,7 @@ export function buildMandirCampus3D(
 
   // 2. MONUMENTAL NORTH SABHAGRUH (Yogi Ground + Pramukh Swami Upstairs — Photo 4 + Satellite)
   const sabhaComplex = new THREE.Group();
-  sabhaComplex.position.set(4, 0, -34);
+  sabhaComplex.position.set(-4, 0, -34);
   sabhaComplex.rotation.y = 0.16;
 
   const sabhaBody = new THREE.Mesh(new THREE.BoxGeometry(54, 9.8, 22), haveliStoneMat);
@@ -744,7 +764,7 @@ export function buildMandirCampus3D(
     jaliGlowMat,
     isEvening
   );
-  sankulGroup.position.set(-28, 0, 21);
+  sankulGroup.position.set(-31, 0, 22);
   sankulGroup.rotation.y = -0.68;
   addShadows(sankulGroup);
   root.add(sankulGroup);
@@ -758,14 +778,14 @@ export function buildMandirCampus3D(
     jaliGlowMat,
     isEvening
   );
-  ashramGroup.position.set(-41, 0, -4);
+  ashramGroup.position.set(-44.5, 0, -3);
   ashramGroup.rotation.y = -0.68;
   addShadows(ashramGroup);
   root.add(ashramGroup);
 
   // 4. MUSEUM-GRADE 3D MAIN MANDIR & UNDERGROUND ABHISHEK MANDAPAM (Photos 2 & 3!)
   const mandirGroup = new THREE.Group();
-  mandirGroup.position.set(34, 0, 4);
+  mandirGroup.position.set(12.5, 0, 6);
   mandirGroup.rotation.y = 0.56;
 
   // Raised Carved Jagati Terrace Plinth
@@ -1008,7 +1028,7 @@ export function buildMandirCampus3D(
 
   // 5. MAIN ENTRY GATE (Right below Akshar Brahm Sankul on Kalawad Rd)
   const gateGroup = new THREE.Group();
-  gateGroup.position.set(-6, 0, 41);
+  gateGroup.position.set(-18, 0, 41);
   gateGroup.rotation.y = 0.34;
   const towerL = new THREE.Mesh(new THREE.BoxGeometry(3.4, 7.2, 3.4), haveliStoneMat);
   towerL.position.set(-5.6, 3.6, 0);
@@ -1028,24 +1048,89 @@ export function buildMandirCampus3D(
   addShadows(gateGroup);
   root.add(gateGroup);
 
+  // 6. EAST CAMPUS BLOCK ACROSS SAHAKAR NAGAR MAIN RD: BAPS Chhatralay (Student Living) & Premvati!
+  const chhatralayGroup = new THREE.Group();
+  chhatralayGroup.position.set(55.5, 0, 3);
+  chhatralayGroup.rotation.y = 0.24;
+
+  // North Hostel Wing with Rooftop Solar Panels (exact match to Satellite Photo!)
+  const hostelN = new THREE.Mesh(new THREE.BoxGeometry(14.5, 7.2, 8.2), haveliStoneMat);
+  hostelN.position.set(-2, 3.6, -7);
+  const solarMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25, metalness: 0.6 });
+  for (let sp = -4.5; sp <= 1.5; sp += 2.6) {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.25, 5.2), solarMat);
+    panel.position.set(sp, 7.35, -7);
+    chhatralayGroup.add(panel);
+  }
+  for (let wx = -7.5; wx <= 3.5; wx += 2.2) {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.1, 0.2), jaliGlowMat);
+    win.position.set(wx, 4.8, -2.85);
+    chhatralayGroup.add(win);
+  }
+
+  // East Hostel Wing forming L-shape around central student courtyard
+  const hostelE = new THREE.Mesh(new THREE.BoxGeometry(7.8, 7.2, 14.5), haveliStoneMat);
+  hostelE.position.set(8.2, 3.6, 1.5);
+  for (let sz = -3.0; sz <= 5.5; sz += 2.8) {
+    const panelE = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.25, 1.8), solarMat);
+    panelE.position.set(8.2, 7.35, sz);
+    chhatralayGroup.add(panelE);
+  }
+
+  // Premvati Dining Pavilion (Orange Pin location on South side of East campus)
+  const premvatiPavilion = new THREE.Mesh(new THREE.BoxGeometry(11.5, 4.2, 7.5), haveliStoneMat);
+  premvatiPavilion.position.set(-4.5, 2.1, 11.2);
+  const premvatiRoof = new THREE.Mesh(
+    new THREE.ConeGeometry(8.2, 2.4, 4),
+    new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.6 })
+  );
+  premvatiRoof.rotation.y = Math.PI / 4;
+  premvatiRoof.position.set(-4.5, 5.4, 11.2);
+  const premvatiGlow = new THREE.Mesh(new THREE.BoxGeometry(7.2, 2.0, 0.25), jaliGlowMat);
+  premvatiGlow.position.set(-4.5, 2.0, 7.4);
+  chhatralayGroup.add(hostelN, hostelE, premvatiPavilion, premvatiRoof, premvatiGlow);
+  chhatralayGroup.add(createMarigoldToran3D(8.5, 3.7, 7.35));
+  addShadows(chhatralayGroup);
+  root.add(chhatralayGroup);
+
+  // Entry Pillars for Green Arrows #3 (Sabhagruh Gate) & #4 (Chhatralay/Premvati Gate)
+  [
+    [24, -18, -0.34],
+    [36.5, 3.5, -0.34],
+  ].forEach(([gx, gz, rot]) => {
+    const entryPillars = new THREE.Group();
+    entryPillars.position.set(gx, 0, gz);
+    entryPillars.rotation.y = rot;
+    [-3.5, 3.5].forEach((oz) => {
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.4, 1.1), haveliDarkMat);
+      pil.position.set(0, 1.7, oz);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), goldMat);
+      cap.position.set(0, 3.65, oz);
+      entryPillars.add(pil, cap);
+    });
+    addShadows(entryPillars);
+    root.add(entryPillars);
+  });
+
   landmarkGroups.set("entry-gate", gateGroup);
   landmarkGroups.set("akshar-brahm-sankul", sankulGroup);
   landmarkGroups.set("sant-ashram", ashramGroup);
   landmarkGroups.set("yogi-sabhagruh", sabhaComplex);
   landmarkGroups.set("pramukh-swami-sabhagruh", sabhaComplex);
+  landmarkGroups.set("chhatralay-premvati", chhatralayGroup);
   landmarkGroups.set("main-mandir", mandirGroup);
   landmarkGroups.set("abhishek-mandapam", mandirGroup);
 
-  // 6. CLOSED 3D RAILWAY LOOP THROUGH OPEN COURTYARDS
+  // 7. CLOSED 3D RAILWAY LOOP THROUGH OPEN COURTYARDS & SAHAKAR NAGAR ENTRY GATES
   const stationWorldPoints = [
-    new THREE.Vector3(-6, 0.35, 37.5),
-    new THREE.Vector3(-13, 0.35, 17),
-    new THREE.Vector3(-22, 0.35, -2),
-    new THREE.Vector3(-4.5, 0.35, -16),
-    new THREE.Vector3(16.5, 0.35, -19.5),
-    new THREE.Vector3(49.5, 0.35, -10),
-    new THREE.Vector3(36.5, 0.35, 23),
-    new THREE.Vector3(18.5, 0.35, 30),
+    new THREE.Vector3(-17, 0.35, 39),   // 0: Entry Gate (Green Arrow #1 below Sankul)
+    new THREE.Vector3(-18, 0.35, 18),   // 1: Akshar Brahm Sankul
+    new THREE.Vector3(-27, 0.35, -2),   // 2: Sant Ashram
+    new THREE.Vector3(-10, 0.35, -16),  // 3: Yogi Sabhagruh (Ground)
+    new THREE.Vector3(12, 0.35, -19),   // 4: Pramukh Swami Sabhagruh (Upstairs Morning Puja)
+    new THREE.Vector3(42, 0.35, 3),     // 5: BAPS Chhatralay & Premvati (across Sahakar Nagar Main Rd!)
+    new THREE.Vector3(22, 0.35, 24),    // 6: Main Mandir (Green Arrow #2 SE grand steps)
+    new THREE.Vector3(5, 0.35, 31),     // 7: Abhishek Mandapam (underground portal)
   ];
   const trackCurve = new THREE.CatmullRomCurve3(stationWorldPoints, true, "catmullrom", 0.45);
 

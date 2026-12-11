@@ -2,9 +2,9 @@ import type { CampusVenue, UtsavDataset, UtsavDay, VenueSession } from "@/types/
 
 /**
  * Exact BAPS Shri Swaminarayan Mandir, Rajkot Campus Venues
- * Coordinates mapped in 1800x1050 space aligned directly to the Google Maps
- * satellite layout (North/Sabhagruh at top, Kalawad Rd SH-23 along SE bottom,
- * Akshar Brahm Sankul & Sant Ashram on West, Main Mandir facing SE toward road).
+ * Mapped in 1800x1050 space aligned directly to the full Google Maps satellite
+ * layout including Sahakar Nagar Main Rd, BAPS Chhatralay (Student Living Area),
+ * Premvati, and all 4 real campus entry points.
  */
 export const DEFAULT_VENUES: CampusVenue[] = [
   {
@@ -17,9 +17,9 @@ export const DEFAULT_VENUES: CampusVenue[] = [
       "Primary Kalawad Road entrance located right below Akshar Brahm Sankul, welcoming Param Pujya Mahant Swami Maharaj and devotees into the main marble plaza.",
     descriptionGu:
       "અક્ષર બ્રહ્મ સંકુલની નીચે કાલાવડ રોડ પર આવેલ મુખ્ય પ્રવેશદ્વાર, જ્યાંથી પરમ પૂજ્ય મહંત સ્વામી મહારાજ અને હરિભક્તોનું સ્વાગત થાય છે.",
-    x: 840,
+    x: 720,
     y: 935,
-    stationX: 840,
+    stationX: 730,
     stationY: 915,
     trackFraction: 0,
     iconType: "gate",
@@ -32,14 +32,14 @@ export const DEFAULT_VENUES: CampusVenue[] = [
     shortEn: "Akshar Brahm Sankul",
     shortGu: "અક્ષર બ્રહ્મ સંકુલ",
     descriptionEn:
-      "Three-story pink-sandstone courtyard complex beside the Kalawad Road entrance featuring covered verandas, carved jharokhas, prasad hospitality, and satsang facilities.",
+      "Three-story pink-sandstone courtyard complex beside the Kalawad Road entrance featuring covered verandas, carved jharokhas, and satsang facilities.",
     descriptionGu:
-      "મુખ્ય પ્રવેશદ્વાર પાસે આવેલું ત્રણ માળનું ગુલાબી પથ્થરનું અક્ષર બ્રહ્મ સંકુલ ભવન, જ્યાં પ્રસાદ, આતિથ્ય અને સત્સંગ સેવાઓ ચાલે છે.",
-    x: 640,
+      "મુખ્ય પ્રવેશદ્વાર પાસે આવેલું ત્રણ માળનું ગુલાબી પથ્થરનું અક્ષર બ્રહ્મ સંકુલ ભવન, જ્યાં આતિથ્ય અને સત્સંગ સેવાઓ ચાલે છે.",
+    x: 590,
     y: 745,
-    stationX: 770,
-    stationY: 695,
-    trackFraction: 0.14,
+    stationX: 720,
+    stationY: 705,
+    trackFraction: 0.125,
     iconType: "prasad",
     accentColor: "#fb923c",
   },
@@ -53,11 +53,11 @@ export const DEFAULT_VENUES: CampusVenue[] = [
       "Sacred courtyard residence where Param Pujya Mahant Swami Maharaj and senior sadhus stay during the Rajkot Vicharan.",
     descriptionGu:
       "રાજકોટ વિચરણ દરમિયાન પરમ પૂજ્ય મહંત સ્વામી મહારાજ અને પૂજ્ય સંતોનું નિવાસ સ્થાન — સંત આશ્રમ.",
-    x: 500,
-    y: 485,
-    stationX: 680,
+    x: 455,
+    y: 495,
+    stationX: 630,
     stationY: 505,
-    trackFraction: 0.28,
+    trackFraction: 0.25,
     iconType: "kutir",
     accentColor: "#34d399",
   },
@@ -71,11 +71,11 @@ export const DEFAULT_VENUES: CampusVenue[] = [
       "Ground-floor assembly auditorium beneath Pramukh Swami Sabhagruh hosting youth conventions, kirtan aradhana, and satsang assemblies.",
     descriptionGu:
       "પ્રમુખ સ્વામી સભાગૃહની નીચે ભોંયતળિયે આવેલું યોગી સભાગૃહ — યુવા અધિવેશન અને સત્સંગ સભાનું કેન્દ્ર.",
-    x: 860,
+    x: 785,
     y: 195,
-    stationX: 855,
+    stationX: 800,
     stationY: 365,
-    trackFraction: 0.43,
+    trackFraction: 0.375,
     iconType: "yogi-hall",
     accentColor: "#fbbf24",
   },
@@ -89,13 +89,31 @@ export const DEFAULT_VENUES: CampusVenue[] = [
       "Grand upstairs auditorium where Param Pujya Mahant Swami Maharaj performs daily Morning Puja, delivers blessings, and graces evening parayans.",
     descriptionGu:
       "ઉપરના માળે આવેલું વિશાળ પ્રમુખ સ્વામી સભાગૃહ, જ્યાં પરમ પૂજ્ય મહંત સ્વામી મહારાજની નિત્ય પ્રાતઃ પૂજા અને મુખ્ય સભાઓ યોજાય છે.",
-    x: 1030,
+    x: 965,
     y: 175,
-    stationX: 1065,
+    stationX: 1020,
     stationY: 335,
-    trackFraction: 0.57,
+    trackFraction: 0.5,
     iconType: "pramukh-hall",
     accentColor: "#f472b6",
+  },
+  {
+    id: "chhatralay-premvati",
+    nameEn: "BAPS Chhatralay & Premvati",
+    nameGu: "બી.એ.પી.એસ. છાત્રાલય અને પ્રેમવતી",
+    shortEn: "Chhatralay & Premvati",
+    shortGu: "છાત્રાલય અને પ્રેમવતી",
+    descriptionEn:
+      "East campus block across Sahakar Nagar Main Rd housing the BAPS Student Living Hostel (Chhatralay) and Premvati sanctified dining pavilion.",
+    descriptionGu:
+      "સહકાર નગર મેઈન રોડની પૂર્વ બાજુએ આવેલું બી.એ.પી.એસ. વિદ્યાર્થી છાત્રાલય અને પ્રેમવતી ભોજન પ્રસાદ ભવન.",
+    x: 1455,
+    y: 555,
+    stationX: 1320,
+    stationY: 555,
+    trackFraction: 0.65,
+    iconType: "sabha",
+    accentColor: "#22c55e",
   },
   {
     id: "main-mandir",
@@ -104,14 +122,14 @@ export const DEFAULT_VENUES: CampusVenue[] = [
     shortEn: "Main Mandir",
     shortGu: "મુખ્ય મંદિર",
     descriptionEn:
-      "Iconic pink-sandstone Shikharbaddha Mandir facing Kalawad Road with its grand staircase, 5 soaring shikhars, central ribbed dome, and carved inner terrace railings.",
+      "Iconic pink-sandstone Shikharbaddha Mandir facing Kalawad Road with its grand staircase, 5 soaring shikhars, central ribbed dome, and carved terrace railings.",
     descriptionGu:
       "કાલાવડ રોડ તરફ મુખ ધરાવતું ભવ્ય ગુલાબી પથ્થરનું શિખરબદ્ધ મુખ્ય મંદિર, વિશાળ પગથિયાં અને ૫ દિવ્ય શિખરો.",
-    x: 1240,
+    x: 1025,
     y: 585,
-    stationX: 1265,
-    stationY: 755,
-    trackFraction: 0.76,
+    stationX: 1120,
+    stationY: 765,
+    trackFraction: 0.79,
     iconType: "mandir",
     accentColor: "#f97316",
   },
@@ -125,11 +143,11 @@ export const DEFAULT_VENUES: CampusVenue[] = [
       "Sacred underground sanctum beneath the Main Mandir plinth where devotees offer Vedic water abhishek to Shri Nilkanth Varni Maharaj.",
     descriptionGu:
       "મુખ્ય મંદિરના પ્લિન્થની નીચે આવેલ પવિત્ર અભિષેક મંડપમ, જ્યાં ભક્તો શ્રી નીલકંઠ વર્ણી મહારાજનો અભિષેક કરે છે.",
-    x: 1185,
+    x: 965,
     y: 665,
-    stationX: 1085,
-    stationY: 825,
-    trackFraction: 0.88,
+    stationX: 950,
+    stationY: 835,
+    trackFraction: 0.9,
     iconType: "mandapam",
     accentColor: "#38bdf8",
   },
@@ -163,8 +181,8 @@ const RAW_DAYS: DayTemplate[] = [
     dateLabelGu: "૩૧ ડિસેમ્બર ૨૦૨૬",
     titleEn: "Grand Swagat & Vicharan Prarambh",
     titleGu: "ભવ્ય સ્વાગત અને વિચરણ પ્રારંભ",
-    subtitleEn: "Arrival at Main Entry Gate, Thakorji Darshan & Welcome Sabha",
-    subtitleGu: "મુખ્ય પ્રવેશદ્વારે પધરામણી, ઠાકોરજી દર્શન અને સ્વાગત સભા",
+    subtitleEn: "Arrival at Main Entry Gate, Welcome Sabha & Main Mandir Darshan",
+    subtitleGu: "મુખ્ય પ્રવેશદ્વારે પધરામણી, સ્વાગત સભા અને મુખ્ય મંદિર દર્શન",
     sessions: [
       {
         venueId: "entry-gate",
@@ -236,13 +254,13 @@ const RAW_DAYS: DayTemplate[] = [
           "Samp (unity), Suhradbhav (harmony), and Ekta (oneness) begin within our own family.",
           "Speak gently and avoid fault-finding during the 18-day Rajkot Utsav.",
         ],
-        mainSourcesEn: [
-          "Brahmaswarup Pramukh Swami Maharaj Centenary Message",
-          "Vachanamrut Loya 12",
-        ],
         mainLessonsGu: [
           "સંપ, સુહૃદભાવ અને એકતાની શરૂઆત આપણા પોતાના પરિવારથી જ થાય છે.",
           "૧૮ દિવસના રાજકોટ ઉત્સવ દરમિયાન મીઠી વાણી અને નિર્દોષબુદ્ધિ રાખવી.",
+        ],
+        mainSourcesEn: [
+          "Brahmaswarup Pramukh Swami Maharaj Centenary Message",
+          "Vachanamrut Loya 12",
         ],
         mainSourcesGu: [
           "બ્રહ્મસ્વરૂપ પ્રમુખ સ્વામી મહારાજ શતાબ્દી સંદેશ",
@@ -295,10 +313,10 @@ const RAW_DAYS: DayTemplate[] = [
     dateISO: "2027-01-01",
     dateLabelEn: "1 Jan 2027",
     dateLabelGu: "૧ જાન્યુઆરી ૨૦૨૭",
-    titleEn: "Nutan Varsh Morning Puja & Sankalp",
-    titleGu: "નૂતન વર્ષ પ્રાતઃ પૂજા અને સંકલ્પ",
-    subtitleEn: "Sant Ashram Departure, Morning Puja @ PSM Sabhagruh, Underground Abhishek & Yogi Sabhagruh",
-    subtitleGu: "સંત આશ્રમથી પધરામણી, પ્રાતઃ પૂજા, અભિષેક મંડપમ અને યોગી સભાગૃહ",
+    titleEn: "Nutan Varsh Morning Puja & Chhatralay Smruti",
+    titleGu: "નૂતન વર્ષ પ્રાતઃ પૂજા અને છાત્રાલય સ્મૃતિ",
+    subtitleEn: "Sant Ashram, Morning Puja @ PSM Sabhagruh, Chhatralay & Premvati, Abhishek & Yogi Sabhagruh",
+    subtitleGu: "સંત આશ્રમ, પ્રાતઃ પૂજા, છાત્રાલય-પ્રેમવતી, અભિષેક મંડપમ અને યોગી સભાગૃહ",
     sessions: [
       {
         venueId: "sant-ashram",
@@ -359,9 +377,34 @@ const RAW_DAYS: DayTemplate[] = [
         volunteerName: "Puja Seva Team",
       },
       {
+        venueId: "chhatralay-premvati",
+        timeSlotEn: "11:00 AM – 12:15 PM",
+        timeSlotGu: "સવારે ૧૧:૦૦ – ૧૨:૧૫",
+        eventNameEn: "Chhatralay Student Blessings & Premvati Prasad",
+        eventNameGu: "છાત્રાલય વિદ્યાર્થી આશીર્વાદ અને પ્રેમવતી પ્રસાદ",
+        descriptionEn:
+          "Special visit across Sahakar Nagar Main Rd to bless BAPS Chhatralay students and sanctify Premvati Mahaprasad.",
+        descriptionGu:
+          "સહકાર નગર મેઈન રોડ પાર કરીને બી.એ.પી.એસ. છાત્રાલયના વિદ્યાર્થીઓને આશીર્વાદ અને પ્રેમવતી પ્રસાદ પાવન કર્યો.",
+        darshanNotesEn: "Students welcome Swamishri in the Chhatralay courtyard beside Premvati.",
+        darshanNotesGu: "છાત્રાલય પ્રાંગણ અને પ્રેમવતી ખાતે વિદ્યાર્થીઓ દ્વારા ભવ્ય સ્વાગત.",
+        quoteEn: "“Vidya with Vinay and Bhakti shapes true leaders for society.”",
+        quoteGu: "“વિદ્યા સાથે વિનય અને ભક્તિ જોડાય ત્યારે શ્રેષ્ઠ નાગરિકનું નિર્માણ થાય છે.”",
+        photos: [],
+        status: "live",
+        mainLessonsEn: [
+          "Balance academic excellence with daily satsang, humility, and seva.",
+        ],
+        mainLessonsGu: [
+          "અભ્યાસની શ્રેષ્ઠતા સાથે નિત્ય સત્સંગ, વિનય અને સેવાભાવ જાળવવો.",
+        ],
+        mainSourcesEn: ["Shikshapatri – Vidyarthi Niyams"],
+        mainSourcesGu: ["શિક્ષાપત્રી – વિદ્યાર્થી નિયમો"],
+      },
+      {
         venueId: "abhishek-mandapam",
-        timeSlotEn: "9:30 AM – 11:00 AM",
-        timeSlotGu: "સવારે ૯:૩૦ – ૧૧:૦૦",
+        timeSlotEn: "4:00 PM – 5:15 PM",
+        timeSlotGu: "સાંજે ૪:૦૦ – ૫:૧૫",
         eventNameEn: "Nilkanth Varni Maha-Abhishek (Underground Mandir)",
         eventNameGu: "નીલકંઠ વર્ણી મહા-અભિષેક (મંદિર નીચે)",
         descriptionEn:
@@ -372,31 +415,6 @@ const RAW_DAYS: DayTemplate[] = [
         darshanNotesGu: "મંદિર નીચેના અભિષેક મંડપમમાં વૈદિક શાંતિપાઠ.",
         quoteEn: "“Abhishek washes away inner restlessness and fills the heart with courage.”",
         quoteGu: "“અભિષેક મનની અશાંતિ દૂર કરી હૃદયમાં નિર્ભયતા અને ભક્તિ ભરે છે.”",
-        photos: [],
-        status: "live",
-        mainLessonsEn: [
-          "Take one positive personal niyam for 2027 (kindness, truthfulness, or seva).",
-        ],
-        mainLessonsGu: [
-          "૨૦૨૭ માટે એક શુભ નિયમ (સત્ય, નમ્રતા કે નિયમિત સેવા) અપનાવવો.",
-        ],
-        mainSourcesEn: ["Nilkanth Charitra – Tapasya Prasang in Himalayas"],
-        mainSourcesGu: ["નીલકંઠ ચરિત્ર – હિમાલય તપસ્યા પ્રસંગ"],
-      },
-      {
-        venueId: "yogi-sabhagruh",
-        timeSlotEn: "5:30 PM – 8:00 PM",
-        timeSlotGu: "સાંજે ૫:૩૦ – ૮:૦૦",
-        eventNameEn: "Yuva Sankalp & Kirtan Aradhana (Ground Hall)",
-        eventNameGu: "યુવા સંકલ્પ અને કીર્તન આરાધના (યોગી સભાગૃહ)",
-        descriptionEn:
-          "Vibrant evening youth gathering on the ground floor Yogi Sabhagruh featuring soulful kirtans, drama, and guidance.",
-        descriptionGu:
-          "ભોંયતળિયે આવેલા યોગી સભાગૃહમાં રાજકોટના યુવાનો માટે ભાવવાહી કીર્તન અને માર્ગદર્શન.",
-        darshanNotesEn: "Ground floor auditorium illuminated with warm jali lights.",
-        darshanNotesGu: "યોગી સભાગૃહમાં યુવા કીર્તન મંડળની જીવંત રજૂઆત.",
-        quoteEn: "“Character is the true wealth of youth.”",
-        quoteGu: "“શુદ્ધ ચારિત્ર્ય એ જ યુવાધનની સાચી સંપત્તિ છે.”",
         photos: [],
         status: "upcoming",
         mainLessonsEn: [],
@@ -426,8 +444,8 @@ const DAILY_THEMES: Array<{
   {
     titleEn: "Morning Puja & Ghar Sabha Parayan",
     titleGu: "પ્રાતઃ પૂજા અને ઘરસભા પારાયણ",
-    subtitleEn: "Morning Puja @ Pramukh Swami Sabhagruh & Evening Satsang",
-    subtitleGu: "પ્રમુખ સ્વામી સભાગૃહમાં પ્રાતઃ પૂજા અને સાંજની સભા",
+    subtitleEn: "Morning Puja @ PSM Sabhagruh & Evening Sabha @ Yogi Sabhagruh",
+    subtitleGu: "પ્રમુખ સ્વામી સભાગૃહમાં પ્રાતઃ પૂજા અને યોગી સભાગૃહમાં સભા",
     stops: [
       {
         venueId: "pramukh-swami-sabhagruh",
@@ -450,10 +468,10 @@ const DAILY_THEMES: Array<{
     ],
   },
   {
-    titleEn: "Bhakti, Prasad & Mandir Darshan",
-    titleGu: "ભક્તિ, પ્રસાદ અને મંદિર દર્શન દિન",
-    subtitleEn: "Morning Puja, Akshar Brahm Sankul Prasad & Main Mandir Aarti",
-    subtitleGu: "પ્રાતઃ પૂજા, અક્ષર બ્રહ્મ સંકુલ પ્રસાદ અને મુખ્ય મંદિર આરતી",
+    titleEn: "Chhatralay, Premvati & Mandir Darshan",
+    titleGu: "છાત્રાલય, પ્રેમવતી અને મંદિર દર્શન દિન",
+    subtitleEn: "Morning Puja, Chhatralay & Premvati Seva & Main Mandir Aarti",
+    subtitleGu: "પ્રાતઃ પૂજા, છાત્રાલય-પ્રેમવતી સેવા અને મુખ્ય મંદિર આરતી",
     stops: [
       {
         venueId: "pramukh-swami-sabhagruh",
@@ -465,13 +483,13 @@ const DAILY_THEMES: Array<{
         descGu: "પ્રમુખ સ્વામી સભાગૃહમાં પ્રાતઃ પૂજા અને કીર્તન ભક્તિ.",
       },
       {
-        venueId: "akshar-brahm-sankul",
+        venueId: "chhatralay-premvati",
         timeSlotEn: "11:30 AM – 1:30 PM",
         timeSlotGu: "બપોરે ૧૧:૩૦ – ૧:૩૦",
-        eventNameEn: "Mahaprasad & Sankul Seva",
-        eventNameGu: "મહાપ્રસાદ અને સંકુલ સેવા",
-        descEn: "Devotees partake in sanctified prasad and hospitality at Akshar Brahm Sankul.",
-        descGu: "અક્ષર બ્રહ્મ સંકુલ ખાતે પવિત્ર મહાપ્રસાદ અને આતિથ્ય સેવા.",
+        eventNameEn: "Chhatralay Youth Meet & Premvati Prasad",
+        eventNameGu: "છાત્રાલય યુવા મિલન અને પ્રેમવતી પ્રસાદ",
+        descEn: "Students & visiting haribhakto share sanctified Mahaprasad across Sahakar Nagar Main Rd.",
+        descGu: "સહકાર નગર મેઈન રોડ પાસે છાત્રાલય અને પ્રેમવતી ખાતે મહાપ્રસાદ સેવા.",
       },
       {
         venueId: "main-mandir",
@@ -487,8 +505,8 @@ const DAILY_THEMES: Array<{
   {
     titleEn: "Bal-Balika Sanskar & Sant Ashram",
     titleGu: "બાળ-બાલિકા સંસ્કાર અને સંત આશ્રમ",
-    subtitleEn: "Sant Ashram Padharamani, Morning Puja & Children's Cultural Fest",
-    subtitleGu: "સંત આશ્રમ પધરામણી, પ્રાતઃ પૂજા અને બાળ સંસ્કાર મહોત્સવ",
+    subtitleEn: "Sant Ashram Padharamani, Morning Puja & Sankul Cultural Meet",
+    subtitleGu: "સંત આશ્રમ પધરામણી, પ્રાતઃ પૂજા અને સંકુલ સંસ્કાર મહોત્સવ",
     stops: [
       {
         venueId: "sant-ashram",
@@ -509,13 +527,13 @@ const DAILY_THEMES: Array<{
         descGu: "પ્રમુખ સ્વામી સભાગૃહમાં બાળકો માટે પ્રાતઃ પૂજા અને સંસ્કાર કથા.",
       },
       {
-        venueId: "yogi-sabhagruh",
-        timeSlotEn: "4:30 PM – 7:30 PM",
-        timeSlotGu: "સાંજે ૪:૩૦ – ૭:૩૦",
-        eventNameEn: "Bal Sanskar Cultural Presentation",
-        eventNameGu: "બાળ સંસ્કાર સાંસ્કૃતિક રજૂઆત",
-        descEn: "Joyful performances by Balaks and Balikas on the ground floor Yogi Sabhagruh.",
-        descGu: "યોગી સભાગૃહમાં રાજકોટના બાળકોની સાંસ્કૃતિક રજૂઆત.",
+        venueId: "akshar-brahm-sankul",
+        timeSlotEn: "4:30 PM – 6:30 PM",
+        timeSlotGu: "સાંજે ૪:૩૦ – ૬:૩૦",
+        eventNameEn: "Sankul Sanskar Exhibition & Youth Meet",
+        eventNameGu: "અક્ષર બ્રહ્મ સંકુલ સંસ્કાર પ્રદર્શન",
+        descEn: "Interactive value displays and children's cultural presentations at Akshar Brahm Sankul.",
+        descGu: "અક્ષર બ્રહ્મ સંકુલ ખાતે બાળ સંસ્કાર પ્રદર્શન અને રજૂઆત.",
       },
     ],
   },
@@ -716,7 +734,7 @@ function buildAllDays(): UtsavDay[] {
 
 export function createInitialDataset(): UtsavDataset {
   return {
-    version: 2,
+    version: 3,
     updatedAt: new Date().toISOString(),
     config: {
       siteTitleEn: "BAPS Rajkot • Utsav Express",

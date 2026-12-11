@@ -332,8 +332,28 @@ export function CampusLandmarkArt({
           </g>
         );
 
-      case "kutir":
       case "sabha":
+        // East Campus Complex: L-Shaped BAPS Chhatralay (with Solar Panels) & Premvati Dining Pavilion
+        return (
+          <g>
+            {/* Chhatralay North & East Hostel Wings */}
+            <rect x="-55" y="-95" width="115" height="62" rx="4" fill={haveliLight} stroke={haveliShade} strokeWidth="1.4" />
+            <rect x="65" y="-40" width="65" height="105" rx="4" fill={haveliMain} stroke={haveliShade} strokeWidth="1.4" />
+            {/* Solar Panels on Hostel Roofs */}
+            {[-35, -5, 25].map((sx) => (
+              <rect key={sx} x={sx} y="-82" width="18" height="34" rx="2" fill="#1e293b" stroke="#64748b" strokeWidth="1" />
+            ))}
+            {[-25, 10].map((sy) => (
+              <rect key={sy} x="78" y={sy} width="38" height="22" rx="2" fill="#1e293b" stroke="#64748b" strokeWidth="1" />
+            ))}
+            {/* Premvati Dining Pavilion */}
+            <rect x="-78" y="32" width="118" height="44" rx="5" fill={haveliLight} stroke={haveliShade} strokeWidth="1.3" />
+            <path d="M -86 32 Q -19 4 48 32 Z" fill="#ea580c" stroke="#fed7aa" strokeWidth="1.2" />
+            <rect x="-52" y="46" width="66" height="20" rx="3" fill={isEvening ? "#fde047" : "#422016"} opacity="0.88" />
+          </g>
+        );
+
+      case "kutir":
       case "prasad":
         // Exact 3-Story Courtyard Sandstone Haveli Wing (Akshar Brahm Sankul & Sant Ashram, Photo 2)
         return (

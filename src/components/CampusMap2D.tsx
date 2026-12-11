@@ -110,17 +110,10 @@ export function CampusMap2D({
 }: CampusMap2DProps) {
   const isEvening = theme === "evening";
 
-  // Include East courtyard curve waypoint so closed loop never clips Main Mandir
-  const trackWaypoints = useMemo(() => {
-    const pts: Array<{ x: number; y: number; venueId?: string }> = [];
-    venues.forEach((v) => {
-      pts.push({ x: v.stationX, y: v.stationY, venueId: v.id });
-      if (v.id === "pramukh-swami-sabhagruh") {
-        pts.push({ x: 1395, y: 425 });
-      }
-    });
-    return pts;
-  }, [venues]);
+  const trackWaypoints = useMemo(
+    () => venues.map((v) => ({ x: v.stationX, y: v.stationY, venueId: v.id })),
+    [venues]
+  );
 
   const segments = useMemo(
     () => buildClosedTrackSegments(trackWaypoints.map((p) => ({ x: p.x, y: p.y }))),
@@ -554,9 +547,18 @@ export function CampusMap2D({
             </g>
           )}
 
-          {/* Real Satellite Campus Footprint Polygon (Smooth Clean Marble Courtyard — Low Texture) */}
+          {/* Main Campus Footprint Polygon (West of Sahakar Nagar Main Rd) */}
           <polygon
-            points="280,860 280,75 1460,75 1460,725 910,930 755,955"
+            points="220,865 220,75 1070,75 1235,705 790,925 650,955"
+            fill={isEvening ? "#221b26" : "#efe6d6"}
+            stroke={isEvening ? "#8c4a2b" : "#b86b43"}
+            strokeWidth="6"
+            strokeLinejoin="round"
+          />
+
+          {/* East Campus Polygon: BAPS Chhatralay & Premvati (East of Sahakar Nagar Main Rd) */}
+          <polygon
+            points="1260,375 1640,345 1660,685 1360,745"
             fill={isEvening ? "#221b26" : "#efe6d6"}
             stroke={isEvening ? "#8c4a2b" : "#b86b43"}
             strokeWidth="6"
@@ -565,19 +567,46 @@ export function CampusMap2D({
 
           {/* Clean Central Courtyard Plaza Highlight */}
           <polygon
-            points="640,350 1170,350 1190,820 790,870 675,655"
+            points="600,350 1055,350 1085,805 730,870 615,655"
             fill={isEvening ? "#2b222f" : "#f6efe2"}
             stroke={isEvening ? "#4b3844" : "#d9c6ab"}
             strokeWidth="2"
           />
 
-          {/* Diagonal Kalawad Road (SH-23) matching Satellite Photo */}
-          <g transform="translate(1080, 955) rotate(-19)">
-            <rect x="-650" y="-42" width="1450" height="90" fill={isEvening ? "#1d1e29" : "#56524d"} />
+          {/* Sahakar Nagar Main Rd separating Main Campus & Chhatralay/Premvati */}
+          <g transform="translate(1210, 445) rotate(71)">
+            <rect x="-430" y="-42" width="860" height="84" fill={isEvening ? "#1d1e29" : "#56524d"} />
             <line
-              x1="-620"
+              x1="-410"
+              y1="0"
+              x2="410"
+              y2="0"
+              stroke="#fbbf24"
+              strokeWidth="3"
+              strokeDasharray="28 22"
+              opacity="0.7"
+            />
+            <text
+              x="0"
+              y="-14"
+              textAnchor="middle"
+              fontSize="13"
+              fontWeight="700"
+              letterSpacing="2"
+              fill="#fef3c7"
+              opacity="0.9"
+            >
+              SAHAKAR NAGAR MAIN RD
+            </text>
+          </g>
+
+          {/* Diagonal Kalawad Road (SH-23) matching Satellite Photo */}
+          <g transform="translate(1060, 955) rotate(-19)">
+            <rect x="-780" y="-42" width="1680" height="90" fill={isEvening ? "#1d1e29" : "#56524d"} />
+            <line
+              x1="-740"
               y1="3"
-              x2="780"
+              x2="860"
               y2="3"
               stroke="#fbbf24"
               strokeWidth="3.5"
@@ -600,31 +629,32 @@ export function CampusMap2D({
             </text>
           </g>
 
-          {/* Real Campus Perimeter Trees & Palms along Road & Courtyards */}
-          <PalmTree x={720} y={950} scale={1.05} isEvening={isEvening} />
-          <PalmTree x={990} y={900} scale={1.05} isEvening={isEvening} />
-          <PalmTree x={1125} y={850} scale={1.05} isEvening={isEvening} />
-          <PalmTree x={1275} y={795} scale={1.05} isEvening={isEvening} />
+          {/* Real Campus Perimeter Trees & Palms along Roads & Courtyards */}
+          <PalmTree x={620} y={950} scale={1.05} isEvening={isEvening} />
+          <PalmTree x={870} y={910} scale={1.05} isEvening={isEvening} />
+          <PalmTree x={1010} y={860} scale={1.05} isEvening={isEvening} />
+          <PalmTree x={1150} y={810} scale={1.05} isEvening={isEvening} />
 
-          <BotanicalTree x={320} y={795} scale={1.05} isEvening={isEvening} />
-          <BotanicalTree x={320} y={640} scale={1.05} isEvening={isEvening} />
-          <BotanicalTree x={320} y={370} scale={1.05} isEvening={isEvening} />
-          <BotanicalTree x={320} y={180} scale={1.05} isEvening={isEvening} />
-          <BotanicalTree x={1085} y={310} scale={0.95} isEvening={isEvening} />
-          <BotanicalTree x={1155} y={300} scale={0.95} isEvening={isEvening} />
-          <BotanicalTree x={1225} y={295} scale={0.95} isEvening={isEvening} />
-          <BotanicalTree x={1415} y={365} scale={1.05} isEvening={isEvening} />
-          <BotanicalTree x={1415} y={585} scale={1.05} isEvening={isEvening} />
+          <BotanicalTree x={280} y={795} scale={1.05} isEvening={isEvening} />
+          <BotanicalTree x={280} y={640} scale={1.05} isEvening={isEvening} />
+          <BotanicalTree x={280} y={370} scale={1.05} isEvening={isEvening} />
+          <BotanicalTree x={280} y={180} scale={1.05} isEvening={isEvening} />
+          <BotanicalTree x={1000} y={310} scale={0.95} isEvening={isEvening} />
+          <BotanicalTree x={1075} y={300} scale={0.95} isEvening={isEvening} />
+          <BotanicalTree x={1420} y={740} scale={1.05} isEvening={isEvening} />
+          <BotanicalTree x={1510} y={715} scale={1.05} isEvening={isEvening} />
+          <BotanicalTree x={1595} y={665} scale={1.05} isEvening={isEvening} />
+          <BotanicalTree x={1610} y={400} scale={1.05} isEvening={isEvening} />
 
           {/* Sandstone Deepstambh Lamp Posts */}
           {[
-            [805, 845], [790, 625], [745, 420], [955, 365], [1165, 460], [1165, 710],
+            [705, 845], [690, 625], [645, 420], [885, 365], [1110, 460], [1340, 505],
           ].map(([lx, ly], i) => (
             <LampPost key={i} x={lx} y={ly} isEvening={isEvening} />
           ))}
 
           {/* Aura behind Main Mandir */}
-          <circle cx="1240" cy="585" r="260" fill="url(#mandirHalo)" />
+          <circle cx="1025" cy="585" r="245" fill="url(#mandirHalo)" />
 
           {/* Invisible Exact Measurement Paths */}
           <path ref={fullPathRef} d={fullPathD} fill="none" stroke="none" />

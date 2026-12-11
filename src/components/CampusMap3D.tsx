@@ -411,17 +411,17 @@ export function CampusMap3D({
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-8 * dt));
           camera.lookAt(controls.target);
         } else if (mode === "top") {
-          // Exact Overhead Satellite View matching User's Google Maps Image
-          desiredCamPos.set(0, 128, 12);
-          desiredLookAt.set(0, 0, 0);
+          // Exact Overhead Satellite View matching User's Full Campus Map
+          desiredCamPos.set(4, 138, 14);
+          desiredLookAt.set(4, 0, 0);
           camera.position.lerp(desiredCamPos, 1 - Math.exp(-4.5 * dt));
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-4.5 * dt));
           camera.lookAt(controls.target);
         } else if (mode === "mandir") {
           // Low-Angle Devotional Showcase of Main Mandir SE Grand Steps & 5 Shikhars
           const sw = Math.sin(tSec * 0.18) * 6;
-          desiredCamPos.set(54 + sw, 13.5, 31);
-          desiredLookAt.set(34, 6.5, 4);
+          desiredCamPos.set(33 + sw, 13.5, 31);
+          desiredLookAt.set(12.5, 6.5, 6);
           camera.position.lerp(desiredCamPos, 1 - Math.exp(-3.5 * dt));
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-3.5 * dt));
           camera.lookAt(controls.target);
