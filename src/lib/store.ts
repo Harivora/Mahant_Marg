@@ -1,7 +1,26 @@
 import fs from "fs/promises";
 import path from "path";
-import { createInitialDataset } from "@/lib/seed-data";
+import { createInitialDataset, DEFAULT_VENUES } from "@/lib/seed-data";
 import type { UtsavDataset } from "@/types/utsav";
+
+function syncVenueGeometry(dataset: UtsavDataset): UtsavDataset {
+  const byId = new Map(DEFAULT_VENUES.map((v) => [v.id, v]));
+  return {
+    ...dataset,
+    venues: dataset.venues.map((v) => {
+      const def = byId.get(v.id);
+      if (!def) return v;
+      return {
+        ...v,
+        x: def.x,
+        y: def.y,
+        stationX: def.stationX,
+        stationY: def.stationY,
+        trackFraction: def.trackFraction,
+      };
+    }),
+  };
+}
 
 export type StorageBackend = "upstash-redis" | "local-file" | "memory-fallback";
 
@@ -65,8 +84,9 @@ export async function loadDataset(): Promise<UtsavDataset> {
     try {
       const remote = await readFromUpstash();
       if (remote) {
-        memoryCache = remote;
-        return remote;
+        const synced = syncVenueGeometry(remote);
+        memoryCache = synced;
+        return synced;
       }
       const seeded = createInitialDataset();
       await writeToUpstash(seeded);
@@ -79,17 +99,17 @@ export async function loadDataset(): Promise<UtsavDataset> {
 
   try {
     const raw = await fs.readFile(DATA_FILE, "utf8");
-    const parsed = JSON.parse(raw) as UtsavDataset;
+    const parsed = syncVenueGeometry(JSON.parse(raw) as UtsavDataset);
     memoryCache = parsed;
     return parsed;
   } catch {
-    if (memoryCache) return memoryCache;
     const seeded = createInitialDataset();
     try {
       await fs.mkdir(DATA_DIR, { recursive: true });
       await fs.writeFile(DATA_FILE, JSON.stringify(seeded, null, 2), "utf8");
     } catch {
-      // Read-only filesystem (e.g. serverless without Redis)
+      // Read-only filesystem (e.g. serverless without Redis): return in-memory fallback if present
+      if (memoryCache) return syncVenueGeometry(memoryCache);
     }
     memoryCache = seeded;
     return seeded;

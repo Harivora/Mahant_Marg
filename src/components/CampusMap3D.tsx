@@ -146,14 +146,14 @@ export function CampusMap3D({
     const scene = new THREE.Scene();
     const skyTex = createSkyDomeTexture(isEvening);
     const skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(235, 24, 16),
+      new THREE.SphereGeometry(360, 24, 16),
       new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide })
     );
     scene.add(skyDome);
-    scene.fog = new THREE.FogExp2(isEvening ? 0x261d2e : 0xf1dbc0, isEvening ? 0.0026 : 0.0018);
+    scene.fog = new THREE.FogExp2(isEvening ? 0x261d2e : 0xf1dbc0, isEvening ? 0.0018 : 0.0011);
 
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 450);
-    camera.position.set(-22, 26, 60);
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 650);
+    camera.position.set(-28, 38, 92);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -171,8 +171,8 @@ export function CampusMap3D({
     controls.dampingFactor = 0.07;
     controls.maxPolarAngle = Math.PI * 0.46;
     controls.minDistance = 16;
-    controls.maxDistance = 175;
-    controls.target.set(0, 3, 0);
+    controls.maxDistance = 275;
+    controls.target.set(0, 4, 0);
     controlsRef.current = controls;
 
     // Clean Sun / Twilight Illumination
@@ -184,12 +184,12 @@ export function CampusMap3D({
     scene.add(hemi);
 
     const sun = new THREE.DirectionalLight(isEvening ? 0xc7d2fe : 0xfff1d6, isEvening ? 0.95 : 2.1);
-    sun.position.set(58, 76, 50);
+    sun.position.set(85, 110, 72);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = 240;
-    const d = 105;
+    sun.shadow.camera.far = 360;
+    const d = 165;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
@@ -202,8 +202,8 @@ export function CampusMap3D({
       const starPts: number[] = [];
       for (let i = 0; i < 200; i++) {
         const theta = Math.random() * Math.PI * 2;
-        const r = 130 + Math.random() * 60;
-        starPts.push(Math.cos(theta) * r, 35 + Math.random() * 80, Math.sin(theta) * r);
+        const r = 210 + Math.random() * 80;
+        starPts.push(Math.cos(theta) * r, 45 + Math.random() * 110, Math.sin(theta) * r);
       }
       starGeo.setAttribute("position", new THREE.Float32BufferAttribute(starPts, 3));
       scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xfef3c7, size: 1.05 })));
@@ -341,6 +341,27 @@ export function CampusMap3D({
         flag.rotation.z = Math.sin(tSec * 4.5 + idx) * 0.14;
       });
 
+      // Living Haribhaktos & Sants: gentle darshan pranam bow + smooth courtyard stroll
+      campus.animatedDarshans.forEach((d) => {
+        const bow = Math.sin(tSec * 1.45 + d.phase) * 0.05;
+        d.head.rotation.x = 0.14 + bow;
+        d.torso.rotation.x = 0.04 + bow * 0.6;
+      });
+      campus.animatedWalkers.forEach((w) => {
+        const raw = ((tSec * w.speed * 0.14 + w.phase) % 2 + 2) % 2;
+        const forward = raw <= 1;
+        const tWalk = forward ? raw : 2 - raw;
+        w.group.position.lerpVectors(w.start, w.end, tWalk);
+        const headingDx = forward ? w.end.x - w.start.x : w.start.x - w.end.x;
+        const headingDz = forward ? w.end.z - w.start.z : w.start.z - w.end.z;
+        w.group.rotation.y = Math.atan2(headingDx, headingDz);
+        const stride = Math.sin(tSec * w.speed * 7.2 + w.phase) * 0.38;
+        w.leftLeg.rotation.x = stride;
+        w.rightLeg.rotation.x = -stride;
+        w.leftArm.rotation.x = -stride * 0.7;
+        w.rightArm.rotation.x = stride * 0.7;
+      });
+
       // 3D Volumetric Steam Smoke
       const spawnInterval = isMovingRef.current ? 55 : 420;
       if (now - lastSmokeMs >= spawnInterval) {
@@ -413,22 +434,22 @@ export function CampusMap3D({
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-8 * dt));
           camera.lookAt(controls.target);
         } else if (mode === "top") {
-          // Exact Overhead Satellite View matching User's Full Campus Map
-          desiredCamPos.set(4, 138, 14);
-          desiredLookAt.set(4, 0, 0);
+          // Exact Overhead Satellite View framing the entire expanded Rajkot Campus
+          desiredCamPos.set(6, 208, 18);
+          desiredLookAt.set(6, 0, 0);
           camera.position.lerp(desiredCamPos, 1 - Math.exp(-4.5 * dt));
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-4.5 * dt));
           camera.lookAt(controls.target);
         } else if (mode === "mandir") {
-          // Low-Angle Devotional Showcase of Main Mandir SE Grand Steps & 5 Shikhars
-          const sw = Math.sin(tSec * 0.18) * 6;
-          desiredCamPos.set(33 + sw, 13.5, 31);
-          desiredLookAt.set(12.5, 6.5, 6);
+          // Low-Angle Devotional Showcase of Main Mandir Steps, Haribhaktos Doing Darshan & 5 Shikhars
+          const sw = Math.sin(tSec * 0.18) * 8;
+          desiredCamPos.set(50 + sw, 17.5, 42);
+          desiredLookAt.set(22, 8.5, 8);
           camera.position.lerp(desiredCamPos, 1 - Math.exp(-3.5 * dt));
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-3.5 * dt));
           camera.lookAt(controls.target);
         } else {
-          // Cinematic 3/4 Follow Train + Station Orbit
+          // Cinematic 3/4 Follow Train + Spacious Station Orbit
           const stop = activeStopRef.current;
           const outward = new THREE.Vector3(train.loco.position.x, 0, train.loco.position.z);
           if (outward.lengthSq() < 1) outward.set(0, 0, 1);
@@ -437,25 +458,25 @@ export function CampusMap3D({
           if (isMovingRef.current || !stop) {
             desiredCamPos
               .copy(train.loco.position)
-              .addScaledVector(locoForward, -22)
-              .addScaledVector(outward, 15)
-              .add(new THREE.Vector3(0, 13.5, 0));
+              .addScaledVector(locoForward, -24)
+              .addScaledVector(outward, 18)
+              .add(new THREE.Vector3(0, 15.0, 0));
             desiredLookAt
               .copy(train.loco.position)
-              .addScaledVector(locoForward, 9)
-              .add(new THREE.Vector3(0, 2.5, 0));
+              .addScaledVector(locoForward, 10)
+              .add(new THREE.Vector3(0, 3.0, 0));
           } else {
             const { wx, wz } = toWorldXZ(stop.venue.x, stop.venue.y);
             const midX = train.loco.position.x * 0.35 + wx * 0.65;
             const midZ = train.loco.position.z * 0.35 + wz * 0.65;
             const orbitAng = tSec * 0.2;
-            const dist = stop.venue.iconType === "mandir" ? 36 : 30;
+            const dist = stop.venue.iconType === "mandir" ? 44 : 36;
             desiredCamPos.set(
-              midX + Math.sin(orbitAng) * 14 + outward.x * dist * 0.65,
-              stop.venue.iconType === "mandir" ? 18 : 14.5,
-              midZ + Math.cos(orbitAng) * 12 + outward.z * dist * 0.65
+              midX + Math.sin(orbitAng) * 16 + outward.x * dist * 0.68,
+              stop.venue.iconType === "mandir" ? 21 : 16.5,
+              midZ + Math.cos(orbitAng) * 14 + outward.z * dist * 0.68
             );
-            desiredLookAt.set(midX, stop.venue.iconType === "mandir" ? 5.5 : 3.5, midZ);
+            desiredLookAt.set(midX, stop.venue.iconType === "mandir" ? 7.5 : 4.5, midZ);
           }
 
           camera.position.lerp(desiredCamPos, 1 - Math.exp(-3.2 * dt));
