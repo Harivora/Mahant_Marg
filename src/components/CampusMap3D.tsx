@@ -234,9 +234,9 @@ export function CampusMap3D({
 
     const syncTrainCars = () => {
       placeCar(train.loco, 0);
-      placeCar(train.tender, 5.2);
-      placeCar(train.coach1, 10.2);
-      placeCar(train.coach2, 16.0);
+      placeCar(train.tender, 5.05);
+      placeCar(train.coach1, 9.75);
+      placeCar(train.coach2, 15.55);
     };
     syncTrainCars();
 
@@ -307,7 +307,7 @@ export function CampusMap3D({
         const eased = easeInOutCubic(progress);
         const nextUnwrapped = anim.startU + anim.forwardDelta * eased;
         currentURef.current = ((nextUnwrapped % 1) + 1) % 1;
-        wheelSpinRef.current = nextUnwrapped * totalLen * 1.4;
+        wheelSpinRef.current = nextUnwrapped * totalLen * 1.78;
         syncTrainCars();
 
         if (progress >= 1) {
@@ -323,7 +323,7 @@ export function CampusMap3D({
         w.rotation.x = wheelSpinRef.current;
       });
       const rodY = 0.56 + Math.sin(wheelSpinRef.current) * 0.14;
-      const rodZ = 0.1 + Math.cos(wheelSpinRef.current) * 0.22;
+      const rodZ = 0.22 + Math.cos(wheelSpinRef.current) * 0.22;
       train.rods.forEach((r) => {
         r.position.y = rodY;
         r.position.z = rodZ;
@@ -363,7 +363,7 @@ export function CampusMap3D({
       });
 
       // 3D Volumetric Steam Smoke
-      const spawnInterval = isMovingRef.current ? 55 : 420;
+      const spawnInterval = isMovingRef.current ? 85 : 420;
       if (now - lastSmokeMs >= spawnInterval) {
         lastSmokeMs = now;
         train.stackMarker.getWorldPosition(stackWorld);
@@ -553,7 +553,7 @@ export function CampusMap3D({
       return;
     }
 
-    const durationMs = Math.min(4400, Math.max(1750, forwardDelta * 6200));
+    const durationMs = Math.min(11500, Math.max(5200, forwardDelta * 19500));
     animStateRef.current = {
       active: true,
       startU,

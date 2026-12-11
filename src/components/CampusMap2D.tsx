@@ -322,7 +322,7 @@ export function CampusMap2D({
 
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
 
-    const durationMs = Math.min(4300, Math.max(1700, forwardDelta * 1.15));
+    const durationMs = Math.min(11000, Math.max(5000, forwardDelta * 2.8));
     const startTime = performance.now();
 
     setMoving(true);
