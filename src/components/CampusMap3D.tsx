@@ -435,8 +435,8 @@ export function CampusMap3D({
           camera.lookAt(controls.target);
         } else if (mode === "top") {
           // Exact Overhead Satellite View framing the entire expanded Rajkot Campus
-          desiredCamPos.set(6, 208, 18);
-          desiredLookAt.set(6, 0, 0);
+          desiredCamPos.set(14, 218, 12);
+          desiredLookAt.set(14, 0, -4);
           camera.position.lerp(desiredCamPos, 1 - Math.exp(-4.5 * dt));
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-4.5 * dt));
           camera.lookAt(controls.target);
