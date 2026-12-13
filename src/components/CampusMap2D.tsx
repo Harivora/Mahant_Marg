@@ -323,18 +323,38 @@ export function CampusMap2D({
     return map;
   }, [currentDay]);
 
+  // Full-map gestures: one finger / mouse drags, two fingers pinch-zoom, wheel zooms
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const pinchRef = useRef<{ dist: number; zoom: number } | null>(null);
+  const clampZoom = (z: number) => Math.min(3, Math.max(0.8, +z.toFixed(2)));
+  const pinchDistance = () => {
+    const [a, b] = [...pointersRef.current.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+
+  const startDrag = (x: number, y: number) => {
+    dragRef.current = { active: true, startX: x, startY: y, origX: pan.x, origY: pan.y };
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (cameraMode !== "full" || (e.target as HTMLElement).closest("[role='button']")) return;
-    dragRef.current = {
-      active: true,
-      startX: e.clientX,
-      startY: e.clientY,
-      origX: pan.x,
-      origY: pan.y,
-    };
+    if (cameraMode !== "full" || (e.target as HTMLElement).closest("button, [role='button']")) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointersRef.current.size === 2) {
+      dragRef.current.active = false;
+      pinchRef.current = { dist: pinchDistance(), zoom };
+    } else if (pointersRef.current.size === 1) {
+      startDrag(e.clientX, e.clientY);
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!pointersRef.current.has(e.pointerId)) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinchRef.current && pointersRef.current.size >= 2) {
+      const d = pinchDistance();
+      if (pinchRef.current.dist > 0) setZoom(clampZoom((pinchRef.current.zoom * d) / pinchRef.current.dist));
+      return;
+    }
     if (!dragRef.current.active) return;
     setPan({
       x: dragRef.current.origX + (e.clientX - dragRef.current.startX),
@@ -342,8 +362,21 @@ export function CampusMap2D({
     });
   };
 
-  const handlePointerUp = () => {
-    dragRef.current.active = false;
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
+    if (pointersRef.current.size === 1) {
+      // Lifting one finger of a pinch continues as a drag from where the other finger is
+      const [rest] = [...pointersRef.current.values()];
+      startDrag(rest.x, rest.y);
+    } else if (pointersRef.current.size === 0) {
+      dragRef.current.active = false;
+    }
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (cameraMode !== "full") return;
+    setZoom((z) => clampZoom(z * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
   };
 
   return (
@@ -353,11 +386,13 @@ export function CampusMap2D({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
       onPointerLeave={handlePointerUp}
+      onWheel={handleWheel}
     >
       {/* Camera Mode & Zoom Controls */}
       {!isKioskMode && (
-        <div className="absolute right-3 top-3 z-20 flex flex-col gap-1.5 rounded-xl border border-amber-400/30 bg-stone-950/75 p-1.5 backdrop-blur-md shadow-lg">
+        <div className="absolute right-2 top-2 sm:right-3 sm:top-3 z-20 flex flex-col gap-1.5 rounded-xl border border-amber-400/30 bg-stone-950/75 p-1.5 backdrop-blur-md shadow-lg">
           <button
             type="button"
             onClick={() => {
@@ -388,15 +423,17 @@ export function CampusMap2D({
             <div className="flex items-center justify-around border-t border-amber-400/20 pt-1">
               <button
                 type="button"
-                onClick={() => setZoom((z) => Math.min(3, +(z + 0.2).toFixed(2)))}
-                className="p-1.5 rounded-lg text-amber-100 hover:bg-amber-500/20"
+                onClick={() => setZoom((z) => clampZoom(z + 0.2))}
+                aria-label="Zoom in"
+                className="flex items-center justify-center p-1.5 rounded-lg text-amber-100 hover:bg-amber-500/20"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
-                onClick={() => setZoom((z) => Math.max(0.8, +(z - 0.2).toFixed(2)))}
-                className="p-1.5 rounded-lg text-amber-100 hover:bg-amber-500/20"
+                onClick={() => setZoom((z) => clampZoom(z - 0.2))}
+                aria-label="Zoom out"
+                className="flex items-center justify-center p-1.5 rounded-lg text-amber-100 hover:bg-amber-500/20"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
               </button>
@@ -406,7 +443,8 @@ export function CampusMap2D({
                   setZoom(1);
                   setPan({ x: 0, y: 0 });
                 }}
-                className="p-1.5 rounded-lg text-amber-100 hover:bg-amber-500/20"
+                aria-label="Reset view"
+                className="flex items-center justify-center p-1.5 rounded-lg text-amber-100 hover:bg-amber-500/20"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>

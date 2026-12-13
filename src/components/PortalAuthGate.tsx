@@ -124,13 +124,16 @@ export function PortalAuthGate({ role, onSuccess }: PortalAuthGateProps) {
           </button>
         </form>
 
-        <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3 text-[11px] text-slate-400 leading-relaxed">
-          <strong className="text-amber-300">Default local passcodes:</strong> Admin{" "}
-          <code className="text-amber-200">baps-admin-2026</code> • Volunteer{" "}
-          <code className="text-amber-200">seva-2026</code>. Set{" "}
-          <code>ADMIN_PIN</code> &amp; <code>VOLUNTEER_PIN</code> in your Vercel/AWS environment
-          variables before going live on <code>bapsrajkot.org</code>.
-        </div>
+        {/* Never print passcodes on the live site; this hint is for local development only */}
+        {process.env.NODE_ENV !== "production" && (
+          <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3 text-[11px] text-slate-400 leading-relaxed">
+            <strong className="text-amber-300">Default local passcodes:</strong> Admin{" "}
+            <code className="text-amber-200">baps-admin-2026</code> • Volunteer{" "}
+            <code className="text-amber-200">seva-2026</code>. Set{" "}
+            <code>ADMIN_PIN</code> &amp; <code>VOLUNTEER_PIN</code> in your Vercel/AWS environment
+            variables before going live on <code>bapsrajkot.org</code>.
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Noto_Sans_Gujarati } from "next/font/google";
 import "./globals.css";
 
@@ -28,6 +28,15 @@ export const metadata: Metadata = {
       "Live map of Mahant Swami Maharaj's Rajkot Vicharan, 31 Dec – 18 Jan.",
     type: "website",
   },
+};
+
+// Edge-to-edge on notched phones (safe areas are padded in the app shell); the map
+// handles its own pinch-zoom, so page zoom stays allowed for accessibility.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#130d19",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

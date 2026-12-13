@@ -535,13 +535,15 @@ export function CampusMap3D({
           const outward = new THREE.Vector3(cartPos.x, 0, cartPos.z);
           if (outward.lengthSq() < 1) outward.set(0, 0, 1);
           outward.normalize();
+          // Narrow (portrait) screens see less side-to-side: pull the camera back to keep the framing
+          const fit = THREE.MathUtils.clamp(1.35 / camera.aspect, 1, 1.8);
 
           if (isMovingRef.current || !stop) {
             desiredCamPos
               .copy(cartPos)
-              .addScaledVector(cartForward, -11)
-              .addScaledVector(outward, 6.5)
-              .add(new THREE.Vector3(0, 6.8, 0));
+              .addScaledVector(cartForward, -11 * fit)
+              .addScaledVector(outward, 6.5 * fit)
+              .add(new THREE.Vector3(0, 6.8 * fit, 0));
             desiredLookAt
               .copy(cartPos)
               .addScaledVector(cartForward, 5)
@@ -551,11 +553,11 @@ export function CampusMap3D({
             const midX = cartPos.x * 0.35 + wx * 0.65;
             const midZ = cartPos.z * 0.35 + wz * 0.65;
             const orbitAng = tSec * 0.2;
-            const dist = stop.venue.iconType === "mandir" ? 44 : 36;
+            const dist = (stop.venue.iconType === "mandir" ? 44 : 36) * fit;
             desiredCamPos.set(
-              midX + Math.sin(orbitAng) * 16 + outward.x * dist * 0.68,
-              stop.venue.iconType === "mandir" ? 21 : 16.5,
-              midZ + Math.cos(orbitAng) * 14 + outward.z * dist * 0.68
+              midX + Math.sin(orbitAng) * 16 * fit + outward.x * dist * 0.68,
+              (stop.venue.iconType === "mandir" ? 21 : 16.5) * fit,
+              midZ + Math.cos(orbitAng) * 14 * fit + outward.z * dist * 0.68
             );
             desiredLookAt.set(midX, stop.venue.iconType === "mandir" ? 7.5 : 4.5, midZ);
           }
@@ -665,11 +667,11 @@ export function CampusMap3D({
     labelGu: string;
     icon: React.ReactNode;
   }> = [
-    { id: "follow", labelEn: "Follow", labelGu: "ફોલો", icon: <Focus className="w-3.5 h-3.5" /> },
-    { id: "cab", labelEn: "1st Person", labelGu: "કારમાંથી", icon: <Eye className="w-3.5 h-3.5" /> },
-    { id: "orbit", labelEn: "360° Orbit", labelGu: "૩૬૦° ડ્રોન", icon: <Globe2 className="w-3.5 h-3.5" /> },
-    { id: "top", labelEn: "Satellite", labelGu: "સેટેલાઇટ", icon: <MapIcon className="w-3.5 h-3.5" /> },
-    { id: "mandir", labelEn: "Mandir", labelGu: "મંદિર", icon: <Landmark className="w-3.5 h-3.5" /> },
+    { id: "follow", labelEn: "Follow", labelGu: "ફોલો", icon: <Focus className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> },
+    { id: "cab", labelEn: "1st Person", labelGu: "કારમાંથી", icon: <Eye className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> },
+    { id: "orbit", labelEn: "360° Orbit", labelGu: "૩૬૦° ડ્રોન", icon: <Globe2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> },
+    { id: "top", labelEn: "Satellite", labelGu: "સેટેલાઇટ", icon: <MapIcon className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> },
+    { id: "mandir", labelEn: "Mandir", labelGu: "મંદિર", icon: <Landmark className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> },
   ];
 
   const resetOrbitView = () => {
@@ -685,22 +687,25 @@ export function CampusMap3D({
     <div className="relative w-full h-full overflow-hidden">
       <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
 
-      {/* All 5 Camera Views Bar — Bottom Compact Strip on Mobile, Vertical Dock on Desktop & Big LED */}
+      {/* Camera views: icon strip across the bottom on phones, vertical dock on tablets, desktop & LED (icon-only on short landscape screens) */}
       {!isKioskMode && (
-        <div className="absolute bottom-2 left-2 right-2 sm:left-auto sm:bottom-auto sm:right-3 sm:top-3 z-20 flex flex-row sm:flex-col items-center sm:items-stretch justify-start sm:justify-start overflow-x-auto sm:overflow-visible gap-1 2xl:gap-1.5 rounded-xl border border-amber-400/30 bg-stone-950/82 p-1 sm:p-1.5 2xl:p-2 backdrop-blur-md shadow-xl">
+        <div className="absolute bottom-2 left-2 right-2 sm:left-auto sm:bottom-auto sm:right-3 sm:top-3 z-20 flex flex-row sm:flex-col items-center sm:items-stretch justify-between sm:justify-start gap-1 2xl:gap-1.5 rounded-xl border border-amber-400/30 bg-stone-950/82 p-1 sm:p-1.5 2xl:p-2 backdrop-blur-md shadow-xl">
           {cameraButtons.map((btn) => (
             <button
               key={btn.id}
               type="button"
               onClick={() => setCameraMode(btn.id)}
-              className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 2xl:px-3 2xl:py-2 rounded-lg text-[11px] 2xl:text-xs font-bold transition cursor-pointer ${
+              title={language === "gu" ? btn.labelGu : btn.labelEn}
+              aria-label={language === "gu" ? btn.labelGu : btn.labelEn}
+              aria-pressed={cameraMode === btn.id}
+              className={`flex-1 sm:flex-none min-w-0 flex items-center justify-center sm:justify-start gap-1.5 px-2.5 py-1.5 2xl:px-3 2xl:py-2 rounded-lg text-[11px] 2xl:text-xs font-bold transition cursor-pointer ${
                 cameraMode === btn.id
                   ? "bg-amber-500 text-stone-950 shadow"
                   : "text-amber-100 hover:bg-amber-500/20"
               }`}
             >
               {btn.icon}
-              <span className="whitespace-nowrap">{language === "gu" ? btn.labelGu : btn.labelEn}</span>
+              <span className="hidden sm:inline whitespace-nowrap [@media(max-height:500px)]:hidden">{language === "gu" ? btn.labelGu : btn.labelEn}</span>
             </button>
           ))}
 
@@ -708,10 +713,11 @@ export function CampusMap3D({
             <button
               type="button"
               onClick={resetOrbitView}
+              title={language === "gu" ? "રીસેટ" : "Reset"}
               className="shrink-0 flex items-center justify-center gap-1 px-2.5 py-1.5 sm:py-1 rounded-lg text-[10px] 2xl:text-xs font-semibold text-amber-200 hover:bg-amber-500/20 sm:border-t sm:border-amber-400/20 sm:pt-1.5 cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
-              <span>{language === "gu" ? "રીસેટ" : "Reset"}</span>
+              <span className="hidden sm:inline [@media(max-height:500px)]:hidden">{language === "gu" ? "રીસેટ" : "Reset"}</span>
             </button>
           )}
         </div>
@@ -720,7 +726,7 @@ export function CampusMap3D({
       {!isKioskMode && cameraMode === "orbit" && (
         <>
           {/* Compact On-Screen 360° Free-Roam Controls (Forward / Back / Left / Right / Up / Down) */}
-          <div className="absolute bottom-14 sm:bottom-11 left-2 sm:left-3 z-20 flex items-center gap-1.5 rounded-2xl border border-amber-400/30 bg-stone-950/80 p-1.5 backdrop-blur-md shadow-xl select-none">
+          <div className="absolute bottom-[3.75rem] pointer-coarse:bottom-16 sm:bottom-11 sm:pointer-coarse:bottom-3 left-2 sm:left-3 z-20 flex items-center gap-1.5 rounded-2xl border border-amber-400/30 bg-stone-950/80 p-1.5 backdrop-blur-md shadow-xl select-none">
             <div className="grid grid-cols-3 gap-0.5">
               <div />
               <button
@@ -804,7 +810,7 @@ export function CampusMap3D({
             </div>
           </div>
 
-          <div className="hidden sm:block pointer-events-none absolute bottom-3 left-3 z-20 rounded-full bg-stone-950/75 border border-amber-400/25 px-3 py-1 text-[11px] 2xl:text-xs text-amber-200 backdrop-blur-md">
+          <div className="hidden sm:block pointer-coarse:hidden pointer-events-none absolute bottom-3 left-3 z-20 rounded-full bg-stone-950/75 border border-amber-400/25 px-3 py-1 text-[11px] 2xl:text-xs text-amber-200 backdrop-blur-md">
             {language === "gu"
               ? "ડ્રેગ: ૩૬૦° • રાઇટ-ડ્રેગ / WASD: હરો-ફરો • E/Q: ઉપર-નીચે • સ્ક્રોલ: ઝૂમ"
               : "Drag: 360° Look • Right-Drag / WASD: Roam • E / Q: Up / Down • Scroll: Zoom"}

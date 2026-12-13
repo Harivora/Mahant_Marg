@@ -103,7 +103,9 @@ export function StationCardDrawer({
       </div>
 
       {/* Body */}
-      <div className="flex-1 overflow-y-auto p-3 sm:p-4 2xl:p-5 space-y-3 text-xs sm:text-sm 2xl:text-base">
+      {/* Tablet portrait has the width for text and photo side by side */}
+      <div className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4 2xl:p-5 text-xs sm:text-sm 2xl:text-base flex flex-col gap-3 md:max-lg:portrait:grid md:max-lg:portrait:grid-cols-[minmax(0,1fr)_minmax(0,44%)] md:max-lg:portrait:gap-5">
+        <div className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs 2xl:text-sm font-semibold">
           <span className="inline-flex items-center gap-1.5">
             <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
@@ -120,16 +122,18 @@ export function StationCardDrawer({
           </span>
         </div>
 
-        <p className={`leading-relaxed line-clamp-3 ${isEvening ? "text-amber-50/85" : "text-stone-700"}`}>
+        <p className={`leading-relaxed line-clamp-3 md:max-lg:portrait:line-clamp-5 ${isEvening ? "text-amber-50/85" : "text-stone-700"}`}>
           {isGu ? session.descriptionGu : session.descriptionEn}
         </p>
+        </div>
 
         {photo && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={photo.url}
             alt={isGu ? photo.captionGu : photo.captionEn}
-            className={`w-full h-40 2xl:h-56 object-cover rounded-xl border ${
+            loading="lazy"
+            className={`w-full h-40 sm:h-48 md:max-lg:portrait:h-full md:max-lg:portrait:min-h-40 lg:h-44 2xl:h-56 object-cover rounded-xl border ${
               isEvening ? "border-amber-500/20" : "border-amber-800/20"
             }`}
           />

@@ -277,25 +277,25 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
   return (
     <div
       ref={containerRef}
-      className={`relative w-full h-dvh flex flex-col overflow-hidden transition-colors duration-500 ${
+      className={`touch-ui relative w-full h-dvh flex flex-col overflow-hidden transition-colors duration-500 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${
         isEvening ? "bg-[#130d19] text-[#fdf6ea]" : "bg-[#fbf3e4] text-[#3b1814]"
       }`}
     >
       {/* Top Heritage Header */}
       {!isKioskMode ? (
         <header
-          className={`z-30 flex flex-nowrap items-center justify-between gap-2 px-2.5 sm:px-5 2xl:px-7 py-2 sm:py-2.5 2xl:py-3.5 [@media(max-height:500px)]:py-1 border-b ${
+          className={`z-30 flex flex-nowrap items-center justify-between gap-2 px-2.5 sm:px-5 2xl:px-7 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:py-2.5 2xl:py-3.5 [@media(max-height:500px)]:py-1 border-b ${
             isEvening
               ? "bg-[#1a1222]/95 border-amber-500/20"
               : "bg-[#f6e4c8]/95 border-amber-800/20"
           }`}
         >
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 2xl:w-11 2xl:h-11 rounded-xl bg-gradient-to-br from-amber-500 to-orange-700 flex items-center justify-center text-white shadow-md shrink-0">
+            <div className="hidden min-[420px]:flex w-8 h-8 sm:w-9 sm:h-9 2xl:w-11 2xl:h-11 rounded-xl bg-gradient-to-br from-amber-500 to-orange-700 items-center justify-center text-white shadow-md shrink-0">
               <CarFront className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-xs sm:text-base 2xl:text-xl font-extrabold tracking-tight truncate">
+              <h1 className="text-[13px] leading-tight sm:text-base 2xl:text-xl font-extrabold tracking-tight line-clamp-2 sm:line-clamp-1">
                 {isGu ? dataset.config.siteTitleGu : dataset.config.siteTitleEn}
               </h1>
             </div>
@@ -343,6 +343,7 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
                   : "border-amber-800/25 bg-white text-stone-800 hover:bg-amber-100"
               }`}
               title={isEvening ? "Switch to Sandstone Day" : "Switch to Evening Illumination"}
+              aria-label={isEvening ? "Day view" : "Evening view"}
             >
               {isEvening ? (
                 <Sun className="w-3.5 h-3.5 text-amber-400" />
@@ -365,6 +366,8 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
                   : "border-amber-800/25 bg-white text-stone-800"
               }`}
               title={isGu ? "અવાજ" : "Sound"}
+              aria-label={isGu ? "અવાજ" : "Sound"}
+              aria-pressed={soundEnabled || voiceEnabled}
             >
               {soundEnabled || voiceEnabled ? (
                 <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
@@ -378,6 +381,7 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
               onClick={() => setShowQr(true)}
               className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 2xl:px-3 2xl:py-2 rounded-xl text-[11px] sm:text-xs 2xl:text-sm font-bold bg-amber-500 text-stone-950 hover:bg-amber-400 transition cursor-pointer"
               title={isGu ? "શેર" : "Share"}
+              aria-label={isGu ? "શેર" : "Share"}
             >
               <QrCode className="w-3.5 h-3.5" />
               <span className="hidden md:inline">{isGu ? "શેર" : "Share"}</span>
@@ -386,12 +390,13 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
             <button
               type="button"
               onClick={toggleKioskMode}
-              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 2xl:px-3 2xl:py-2 rounded-xl text-[11px] sm:text-xs 2xl:text-sm font-semibold border transition cursor-pointer ${
+              className={`hidden md:inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 2xl:px-3 2xl:py-2 rounded-xl text-[11px] sm:text-xs 2xl:text-sm font-semibold border transition cursor-pointer ${
                 isEvening
                   ? "border-amber-500/30 bg-[#251a2e] text-amber-100"
                   : "border-amber-800/25 bg-white text-stone-800"
               }`}
               title={isGu ? "LED સ્ક્રીન" : "LED screen"}
+              aria-label={isGu ? "LED સ્ક્રીન" : "LED screen"}
             >
               <Maximize2 className="w-3.5 h-3.5" />
               <span className="hidden lg:inline">LED</span>
@@ -564,14 +569,14 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
       {/* Bottom Multi-Venue & 19-Day Timeline Footer */}
       {!isKioskMode && (
         <footer
-          className={`z-30 border-t px-2.5 sm:px-5 2xl:px-8 py-1.5 sm:py-2 2xl:py-3 space-y-1.5 sm:space-y-2 [@media(max-height:500px)]:py-1 [@media(max-height:500px)]:space-y-1 ${
+          className={`z-30 border-t px-2.5 sm:px-5 2xl:px-8 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:pt-2 sm:pb-[max(0.5rem,env(safe-area-inset-bottom))] 2xl:py-3 space-y-1.5 sm:space-y-2 [@media(max-height:500px)]:py-1 [@media(max-height:500px)]:space-y-1 ${
             isEvening
               ? "bg-[#1a1222]/95 border-amber-500/20"
               : "bg-[#f6e4c8]/95 border-amber-800/20"
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
-            <div className="flex items-center gap-1.5 overflow-x-auto max-w-full">
+            <div className="swipe-strip flex items-center gap-1.5 overflow-x-auto max-w-full">
               <button
                 type="button"
                 onClick={() => goToStop(safeIdx - 1)}
@@ -635,7 +640,7 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
             </div>
 
             {activeDay && (
-              <div className="flex items-center gap-1.5 overflow-x-auto max-w-full py-0.5 [@media(max-height:500px)]:hidden">
+              <div className="swipe-strip hidden sm:flex items-center gap-1.5 overflow-x-auto max-w-full py-0.5 [@media(max-height:500px)]:hidden">
                 {stopsInCurrentDay.map((st, idx) => {
                   const isCurrent = st.globalIndex === safeIdx;
                   return (
@@ -659,7 +664,7 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
             )}
           </div>
 
-          <div ref={dayBarRef} className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <div ref={dayBarRef} className="swipe-strip flex items-center gap-1.5 overflow-x-auto pb-0.5">
             {daysSorted.map((day) => {
               const selected = activeDay?.id === day.id;
               return (
@@ -711,7 +716,7 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
 
       {/* Welcome Splash */}
       {showSplash && (
-        <div className="fixed inset-0 z-50 flex overflow-y-auto bg-[#120c18]/88 p-4 backdrop-blur-md">
+        <div className="fixed inset-0 z-50 flex overflow-y-auto bg-[#120c18]/88 p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-md">
           <div className="m-auto w-full max-w-xl rounded-3xl border border-amber-400/40 bg-gradient-to-b from-[#251829] via-[#19111f] to-[#2c191a] p-6 sm:p-8 text-center text-[#fdf6ea] shadow-2xl space-y-5">
             <div className="mx-auto w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-stone-950 shadow-xl">
               <CarFront className="w-9 h-9" />

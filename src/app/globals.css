@@ -17,6 +17,28 @@ body {
   color: var(--foreground);
 }
 
+/* Touch screens (phones, tablets): every control in the app shell gets a comfortable
+   40px tap target, and taps fire instantly (no double-tap zoom delay). */
+@media (pointer: coarse) {
+  .touch-ui button,
+  .touch-ui select {
+    min-height: 2.5rem;
+    min-width: 2.5rem;
+    touch-action: manipulation;
+  }
+}
+
+/* Horizontal chip strips scroll by swipe on touch screens; hide their scrollbars there */
+@media (pointer: coarse) {
+  .swipe-strip {
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .swipe-strip::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* Custom sleek horizontal scrollbar for the 19-day scrubber */
 ::-webkit-scrollbar {
   height: 6px;
