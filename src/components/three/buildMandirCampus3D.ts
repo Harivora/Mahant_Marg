@@ -14,10 +14,13 @@ import {
 
 import {
   addRoadsides,
+  buildClouds,
+  buildStreetLamps,
   buildVegetation,
   createAsphaltTexture,
   createGroundTexture,
   seededRandom,
+  type LampPlacement,
   type PlantPlacement,
 } from "./environment3D";
 
@@ -864,6 +867,25 @@ export function buildMandirCampus3D(
     }
   }
   root.add(buildVegetation(plants, isEvening));
+
+  // Street lamps along both footpaths of Kalawad Rd and the east footpath of Sahakar Nagar Rd
+  {
+    const lamps: LampPlacement[] = [];
+    const kth = 0.343;
+    for (let lx = -160; lx <= 160; lx += 30) {
+      for (const side of [-1, 1]) {
+        const lz = side * 10.9;
+        lamps.push({
+          x: 6 + lx * Math.cos(kth) + lz * Math.sin(kth),
+          z: 69 - lx * Math.sin(kth) + lz * Math.cos(kth),
+          // arm points toward the road centre (local -side z)
+          rotY: kth + (side === 1 ? Math.PI / 2 : -Math.PI / 2),
+        });
+      }
+    }
+    root.add(buildStreetLamps(lamps, isEvening));
+  }
+  if (!isEvening) root.add(buildClouds());
 
   // 2. MONUMENTAL WIDE NORTH SABHAGRUH (Slightly Tilted +0.24 rad, 82x34 Authentic Scale!)
   const sabhaComplex = new THREE.Group();

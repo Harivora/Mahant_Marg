@@ -362,3 +362,86 @@ export function buildVegetation(placements: PlantPlacement[], isEvening: boolean
   });
   return group;
 }
+
+/* ---------------------------------------------------------------- street furniture */
+
+export interface LampPlacement {
+  x: number;
+  z: number;
+  /** Rotation around Y so the arm points over the road. */
+  rotY: number;
+}
+
+/** Street lamps: one instanced pole mesh plus one instanced glowing head mesh (2 draw calls). */
+export function buildStreetLamps(lamps: LampPlacement[], isEvening: boolean): THREE.Group {
+  const group = new THREE.Group();
+  group.name = "streetLamps";
+  if (!lamps.length) return group;
+  const poleGeo = (() => {
+    const rnd = seededRandom(9);
+    const pole = cyl(0.09, 0.15, 5.2, 6);
+    pole.translate(0, 2.6, 0);
+    const base = cyl(0.22, 0.28, 0.5, 6);
+    base.translate(0, 0.25, 0);
+    const arm = new THREE.BoxGeometry(1.5, 0.08, 0.08);
+    arm.translate(0.7, 5.15, 0);
+    return mergeParts([
+      paint(pole, [0.25, 0.26, 0.3], [0.4, 0.42, 0.46], rnd, 0.02),
+      paint(base, [0.2, 0.2, 0.24], [0.3, 0.3, 0.34], rnd, 0.02),
+      paint(arm, [0.3, 0.3, 0.34], [0.4, 0.4, 0.44], rnd, 0.02),
+    ]);
+  })();
+  const poleMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.4 });
+  const headGeo = new THREE.BoxGeometry(0.9, 0.18, 0.4);
+  headGeo.translate(1.35, 5.05, 0);
+  const headMat = new THREE.MeshStandardMaterial({
+    color: isEvening ? 0xfff2c4 : 0xd9d4c4,
+    emissive: isEvening ? 0xffd27a : 0x000000,
+    emissiveIntensity: isEvening ? 2.2 : 0,
+    roughness: 0.4,
+  });
+  const poles = new THREE.InstancedMesh(poleGeo, poleMat, lamps.length);
+  const heads = new THREE.InstancedMesh(headGeo, headMat, lamps.length);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const one = new THREE.Vector3(1, 1, 1);
+  lamps.forEach((l, i) => {
+    q.setFromAxisAngle(up, l.rotY);
+    m.compose(new THREE.Vector3(l.x, 0, l.z), q, one);
+    poles.setMatrixAt(i, m);
+    heads.setMatrixAt(i, m);
+  });
+  poles.castShadow = true;
+  poles.frustumCulled = false;
+  heads.frustumCulled = false;
+  group.add(poles, heads);
+  return group;
+}
+
+/** A handful of soft cumulus clouds drifting far above the campus (daytime only). */
+export function buildClouds(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = "clouds";
+  const rnd = seededRandom(31);
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 5; i++) {
+    const b = lumpy(1, rnd, 1, 0.55);
+    b.scale(14 + rnd() * 10, 6, 9 + rnd() * 5);
+    b.translate((i - 2) * 11, rnd() * 3, rnd() * 6 - 3);
+    parts.push(paint(b, [0.86, 0.88, 0.92], [1, 1, 1], rnd, 0.03));
+  }
+  const geo = mergeParts(parts);
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.92 });
+  const spots: Array<[number, number, number, number]> = [
+    [-190, 95, -170, 1.2], [150, 110, -220, 1.5], [-60, 120, 210, 1.3], [230, 100, 90, 1.1], [-250, 105, 40, 1.4],
+  ];
+  spots.forEach(([x, y, z, s]) => {
+    const c = new THREE.Mesh(geo, mat);
+    c.position.set(x, y, z);
+    c.scale.setScalar(s);
+    c.rotation.y = rnd() * 3;
+    group.add(c);
+  });
+  return group;
+}
