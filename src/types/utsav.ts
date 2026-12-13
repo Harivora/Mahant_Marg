@@ -95,6 +95,8 @@ export interface UtsavDataset {
   config: UtsavConfig;
   venues: CampusVenue[];
   days: UtsavDay[];
+  /** Which campus layout (venues and schedule) this data was built for. Missing on data saved before layout 2. */
+  layoutVersion?: number;
 }
 
 export type UserRole = "admin" | "volunteer";

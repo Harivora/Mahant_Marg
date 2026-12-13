@@ -1,12 +1,14 @@
 import fs from "fs/promises";
 import path from "path";
-import { createInitialDataset, DEFAULT_VENUES } from "@/lib/seed-data";
+import { createInitialDataset, DEFAULT_VENUES, LAYOUT_VERSION } from "@/lib/seed-data";
 import type { UtsavDataset } from "@/types/utsav";
 
-function syncVenueGeometry(dataset: UtsavDataset): UtsavDataset {
+/** Data that already has the current venue ids: take the new positions once, keep everything else. */
+function withCurrentGeometry(dataset: UtsavDataset): UtsavDataset {
   const byId = new Map(DEFAULT_VENUES.map((v) => [v.id, v]));
   return {
     ...dataset,
+    layoutVersion: LAYOUT_VERSION,
     venues: dataset.venues.map((v) => {
       const def = byId.get(v.id);
       if (!def) return v;
@@ -22,6 +24,12 @@ function syncVenueGeometry(dataset: UtsavDataset): UtsavDataset {
   };
 }
 
+/** Data from an older layout: new venues and schedule from the seed, site settings are kept. */
+function rebuildFromSeed(old: UtsavDataset): UtsavDataset {
+  const seeded = createInitialDataset();
+  return { ...seeded, config: { ...seeded.config, ...old.config } };
+}
+
 export type StorageBackend = "upstash-redis" | "local-file" | "memory-fallback";
 
 const DATA_DIR = path.join(process.cwd(), "data");
@@ -29,6 +37,9 @@ const DATA_FILE = path.join(DATA_DIR, "utsav-data.json");
 const REDIS_KEY = "baps_rajkot_utsav_dataset_v1";
 
 let memoryCache: UtsavDataset | null = null;
+let upgradeInFlight: Promise<UtsavDataset> | null = null;
+let upgradeRetryAfter = 0;
+let corruptCopied = false;
 
 function hasUpstash(): boolean {
   return Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
@@ -41,16 +52,17 @@ async function readFromUpstash(): Promise<UtsavDataset | null> {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
   });
-  if (!res.ok) return null;
+  // A failed read must never look like "no data", or the seed would overwrite the real dataset.
+  if (!res.ok) throw new Error(`Upstash read failed (${res.status})`);
   const json = (await res.json()) as { result?: string | null };
   if (!json.result) return null;
   return JSON.parse(json.result) as UtsavDataset;
 }
 
-async function writeToUpstash(dataset: UtsavDataset): Promise<void> {
+async function writeToUpstash(dataset: UtsavDataset, key: string = REDIS_KEY): Promise<void> {
   const url = process.env.UPSTASH_REDIS_REST_URL!;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN!;
-  const res = await fetch(`${url}/set/${REDIS_KEY}`, {
+  const res = await fetch(`${url}/set/${key}`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,
@@ -62,6 +74,66 @@ async function writeToUpstash(dataset: UtsavDataset): Promise<void> {
   if (!res.ok) {
     throw new Error(`Upstash write failed (${res.status})`);
   }
+}
+
+type DataSource = "redis" | "file";
+
+async function writeRaw(dataset: UtsavDataset, target: DataSource): Promise<void> {
+  if (target === "redis") {
+    await writeToUpstash(dataset);
+    return;
+  }
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  const tmp = `${DATA_FILE}.tmp`;
+  await fs.writeFile(tmp, JSON.stringify(dataset, null, 2), "utf8");
+  await fs.rename(tmp, DATA_FILE);
+}
+
+async function writeBackup(dataset: UtsavDataset, target: DataSource): Promise<void> {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  if (target === "redis") {
+    await writeToUpstash(dataset, `${REDIS_KEY}_backup_${stamp}`);
+    return;
+  }
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  await fs.writeFile(
+    path.join(DATA_DIR, `utsav-data.backup-${stamp}.json`),
+    JSON.stringify(dataset, null, 2),
+    "utf8"
+  );
+}
+
+/**
+ * One-time upgrade of stored data to the current layout.
+ * The old data is backed up first. If the backup or the save fails, the stored data is left
+ * untouched and the upgraded copy is only served from memory.
+ */
+async function upgradeLayout(stored: UtsavDataset, target: DataSource): Promise<UtsavDataset> {
+  if (stored.layoutVersion === LAYOUT_VERSION) return stored;
+  if (upgradeInFlight) return upgradeInFlight;
+
+  upgradeInFlight = (async () => {
+    const ids = new Set(stored.venues.map((v) => v.id));
+    const hasCurrentVenues = DEFAULT_VENUES.every((v) => ids.has(v.id));
+    const upgraded: UtsavDataset = {
+      ...(hasCurrentVenues ? withCurrentGeometry(stored) : rebuildFromSeed(stored)),
+      version: (stored.version || 0) + 1,
+      updatedAt: new Date().toISOString(),
+    };
+    if (Date.now() >= upgradeRetryAfter) {
+      try {
+        await writeBackup(stored, target);
+        await writeRaw(upgraded, target);
+      } catch (err) {
+        upgradeRetryAfter = Date.now() + 60_000;
+        console.error("[store] layout upgrade could not be saved, serving it from memory", err);
+      }
+    }
+    return upgraded;
+  })().finally(() => {
+    upgradeInFlight = null;
+  });
+  return upgradeInFlight;
 }
 
 export async function getStorageInfo(): Promise<{ backend: StorageBackend; persistent: boolean }> {
@@ -84,36 +156,60 @@ export async function loadDataset(): Promise<UtsavDataset> {
     try {
       const remote = await readFromUpstash();
       if (remote) {
-        const synced = syncVenueGeometry(remote);
-        memoryCache = synced;
-        return synced;
+        const upgraded = await upgradeLayout(remote, "redis");
+        memoryCache = upgraded;
+        return upgraded;
       }
       const seeded = createInitialDataset();
       await writeToUpstash(seeded);
       memoryCache = seeded;
       return seeded;
-    } catch {
+    } catch (err) {
+      console.error("[store] Redis unavailable", err);
+      // Prefer the last good copy over a fresh seed during a short outage
+      if (memoryCache) return memoryCache;
       // Fall through to local/memory
     }
   }
 
+  let raw: string | null = null;
+  let missing = false;
   try {
-    const raw = await fs.readFile(DATA_FILE, "utf8");
-    const parsed = syncVenueGeometry(JSON.parse(raw) as UtsavDataset);
-    memoryCache = parsed;
-    return parsed;
-  } catch {
-    const seeded = createInitialDataset();
-    try {
-      await fs.mkdir(DATA_DIR, { recursive: true });
-      await fs.writeFile(DATA_FILE, JSON.stringify(seeded, null, 2), "utf8");
-    } catch {
-      // Read-only filesystem (e.g. serverless without Redis): return in-memory fallback if present
-      if (memoryCache) return syncVenueGeometry(memoryCache);
-    }
-    memoryCache = seeded;
-    return seeded;
+    raw = await fs.readFile(DATA_FILE, "utf8");
+  } catch (err) {
+    missing = (err as NodeJS.ErrnoException).code === "ENOENT";
   }
+
+  if (raw !== null) {
+    try {
+      const upgraded = await upgradeLayout(JSON.parse(raw) as UtsavDataset, "file");
+      memoryCache = upgraded;
+      return upgraded;
+    } catch (err) {
+      // Never overwrite a file that exists but cannot be read: keep it for inspection.
+      console.error("[store] data file is unreadable and was left untouched", err);
+      if (!corruptCopied) {
+        corruptCopied = true;
+        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+        await fs.copyFile(DATA_FILE, `${DATA_FILE}.corrupt-${stamp}`).catch(() => {});
+      }
+      return memoryCache ?? createInitialDataset();
+    }
+  }
+
+  if (memoryCache) return memoryCache;
+  if (!missing) return createInitialDataset();
+
+  // First run: no data file yet
+  const seeded = createInitialDataset();
+  try {
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    await fs.writeFile(DATA_FILE, JSON.stringify(seeded, null, 2), "utf8");
+  } catch {
+    // Read-only filesystem (e.g. serverless without Redis): serve the seed from memory
+  }
+  memoryCache = seeded;
+  return seeded;
 }
 
 export async function saveDataset(next: UtsavDataset): Promise<{

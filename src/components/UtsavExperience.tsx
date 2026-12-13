@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
 import { Box, ChevronLeft, ChevronRight, Compass, Maximize2, Minimize2, Moon, Pause, Play, QrCode, Sparkles, Sun, TrainFront, Volume2, VolumeX } from "lucide-react";
 import type { FlattenedStop, UtsavDataset } from "@/types/utsav";
 import { flattenUtsavStops } from "@/lib/flatten";
@@ -15,7 +16,7 @@ import {
   unlockAudioContext,
 } from "@/lib/audio";
 import { CampusMap2D } from "@/components/CampusMap2D";
-import { CampusMap3D } from "@/components/CampusMap3D";
+import { MapErrorBoundary } from "@/components/MapErrorBoundary";
 import { StationCardDrawer } from "@/components/StationCardDrawer";
 import { ShareQrModal } from "@/components/ShareQrModal";
 
@@ -44,6 +45,51 @@ function findTodayStopIndex(dataset: UtsavDataset, today: string): number {
   return Math.max(0, stops.findIndex((s) => s.day.id === lastDayId));
 }
 
+function subscribeNever() {
+  return () => {};
+}
+
+let cachedDeviceProfile: string | null = null;
+
+/**
+ * Decides 3D or 2D and the quality level once, from the browser.
+ * Override in the address with ?view=2d and ?quality=low or ?quality=high.
+ */
+function readDeviceProfile(): string {
+  if (cachedDeviceProfile !== null) return cachedDeviceProfile;
+  const params = new URLSearchParams(window.location.search);
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const weakDevice = (nav.hardwareConcurrency ?? 8) <= 2 || (nav.deviceMemory ?? 8) <= 2;
+  const quality = params.get("quality");
+  const low = quality === "low" ? true : quality === "high" ? false : weakDevice;
+
+  let webgl = false;
+  try {
+    const probe = document.createElement("canvas");
+    const gl = probe.getContext("webgl2") || probe.getContext("webgl");
+    webgl = Boolean(gl);
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  } catch {
+    webgl = false;
+  }
+  cachedDeviceProfile = `${webgl ? 1 : 0}${low ? 1 : 0}${params.get("view") === "2d" ? 1 : 0}`;
+  return cachedDeviceProfile;
+}
+
+function MapLoading() {
+  return (
+    <div className="h-full w-full flex items-center justify-center text-xs font-bold text-amber-300/80">
+      Loading 3D campus...
+    </div>
+  );
+}
+
+// The 3D engine is large, so it loads only when the 3D view is actually shown.
+const CampusMap3D = dynamic(() => import("@/components/CampusMap3D").then((m) => m.CampusMap3D), {
+  ssr: false,
+  loading: () => <MapLoading />,
+});
+
 export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps) {
   const [dataset, setDataset] = useState<UtsavDataset>(initialDataset);
   const [language, setLanguage] = useState<"en" | "gu">(
@@ -59,7 +105,15 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
     initialDataset.config.autoTourSeconds || 12
   );
   const [isKioskMode, setIsKioskMode] = useState<boolean>(false);
-  const [viewDimension, setViewDimension] = useState<"3d" | "2d">("3d");
+  const [viewChoice, setViewChoice] = useState<"3d" | "2d">("3d");
+  const [failed3d, setFailed3d] = useState<boolean>(false);
+  // "" on the server and before the browser is read, then "<webgl><low><force2d>" such as "110"
+  const deviceProfile = useSyncExternalStore(subscribeNever, readDeviceProfile, () => "");
+  const deviceChecked = deviceProfile !== "";
+  const webglOk = !failed3d && (!deviceChecked || deviceProfile[0] === "1");
+  const lowQuality = deviceProfile[1] === "1";
+  const viewDimension: "3d" | "2d" =
+    !webglOk || deviceProfile[2] === "1" ? "2d" : viewChoice;
   const [mobilePanelExpanded, setMobilePanelExpanded] = useState<boolean>(false);
   const [showSplash, setShowSplash] = useState<boolean>(true);
   const [showQr, setShowQr] = useState<boolean>(false);
@@ -131,6 +185,8 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
     },
     [language]
   );
+
+  const handle3dUnavailable = useCallback(() => setFailed3d(true), []);
 
   const handleStopSpeaking = useCallback(() => {
     if (arrivalSpeechTimerRef.current) {
@@ -273,15 +329,16 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
           <div className="shrink-0 flex flex-nowrap items-center gap-1 sm:gap-1.5 2xl:gap-2">
             <button
               type="button"
-              onClick={() => setViewDimension((v) => (v === "3d" ? "2d" : "3d"))}
-              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 2xl:px-3 2xl:py-2 rounded-xl text-[11px] sm:text-xs 2xl:text-sm font-extrabold border transition cursor-pointer ${
+              onClick={() => setViewChoice(viewDimension === "3d" ? "2d" : "3d")}
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 2xl:px-3 2xl:py-2 rounded-xl text-[11px] sm:text-xs 2xl:text-sm font-extrabold border transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                 viewDimension === "3d"
                   ? "bg-amber-500 text-stone-950 border-amber-300"
                   : isEvening
                   ? "border-amber-500/30 bg-[#251a2e] text-amber-200"
                   : "border-amber-800/25 bg-white text-stone-800"
               }`}
-              title="Toggle 3D Diorama / 2D Map"
+              disabled={!webglOk}
+              title={webglOk ? "Toggle 3D Diorama / 2D Map" : "3D is not supported on this device"}
             >
               <Box className="w-3.5 h-3.5" />
               <span>{viewDimension === "3d" ? "3D" : "2D"}</span>
@@ -436,18 +493,26 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
       <div className="flex-1 min-h-0 flex flex-col landscape:flex-row lg:flex-row overflow-hidden">
         <main className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
           <div className="relative flex-1 min-h-0">
-          {viewDimension === "3d" ? (
-            <CampusMap3D
-              venues={dataset.venues}
-              currentDay={activeDay}
-              activeStop={activeStop}
-              theme={theme}
-              language={language}
-              isKioskMode={isKioskMode}
-              onSelectVenue={handleSelectVenue}
-              onTrainMoveStateChange={setIsTrainMoving}
-              onTrainArrivedAtTarget={handleTrainArrived}
-            />
+          {viewDimension === "3d" && webglOk ? (
+            deviceChecked ? (
+              <MapErrorBoundary onError={handle3dUnavailable}>
+                <CampusMap3D
+                  venues={dataset.venues}
+                  currentDay={activeDay}
+                  activeStop={activeStop}
+                  theme={theme}
+                  language={language}
+                  isKioskMode={isKioskMode}
+                  onSelectVenue={handleSelectVenue}
+                  onTrainMoveStateChange={setIsTrainMoving}
+                  onTrainArrivedAtTarget={handleTrainArrived}
+                  lowQuality={lowQuality}
+                  onUnavailable={handle3dUnavailable}
+                />
+              </MapErrorBoundary>
+            ) : (
+              <MapLoading />
+            )
           ) : (
             <CampusMap2D
               venues={dataset.venues}

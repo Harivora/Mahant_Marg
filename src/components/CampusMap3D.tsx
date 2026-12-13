@@ -42,6 +42,21 @@ interface CampusMap3DProps {
   onSelectVenue: (venueId: string) => void;
   onTrainMoveStateChange?: (moving: boolean) => void;
   onTrainArrivedAtTarget?: (stop: FlattenedStop) => void;
+  /** Cheaper rendering for weak devices: no shadows or antialiasing, 1x pixel ratio */
+  lowQuality?: boolean;
+  /** Called when WebGL cannot start or the graphics context is lost for good */
+  onUnavailable?: () => void;
+}
+
+function createRenderer(lowQuality: boolean): THREE.WebGLRenderer | null {
+  try {
+    return new THREE.WebGLRenderer({
+      antialias: !lowQuality,
+      powerPreference: lowQuality ? "low-power" : "high-performance",
+    });
+  } catch {
+    return null;
+  }
 }
 
 interface SmokeSprite {
@@ -93,6 +108,8 @@ export function CampusMap3D({
   onSelectVenue,
   onTrainMoveStateChange,
   onTrainArrivedAtTarget,
+  lowQuality = false,
+  onUnavailable,
 }: CampusMap3DProps) {
   const isEvening = theme === "evening";
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -103,6 +120,7 @@ export function CampusMap3D({
   const onSelectVenueRef = useRef(onSelectVenue);
   const onMoveStateRef = useRef(onTrainMoveStateChange);
   const onArrivedRef = useRef(onTrainArrivedAtTarget);
+  const onUnavailableRef = useRef(onUnavailable);
 
   useEffect(() => {
     cameraModeRef.current = cameraMode;
@@ -110,7 +128,8 @@ export function CampusMap3D({
     onSelectVenueRef.current = onSelectVenue;
     onMoveStateRef.current = onTrainMoveStateChange;
     onArrivedRef.current = onTrainArrivedAtTarget;
-  }, [cameraMode, activeStop, onSelectVenue, onTrainMoveStateChange, onTrainArrivedAtTarget]);
+    onUnavailableRef.current = onUnavailable;
+  }, [cameraMode, activeStop, onSelectVenue, onTrainMoveStateChange, onTrainArrivedAtTarget, onUnavailable]);
 
   const campusRef = useRef<BuiltCampus3D | null>(null);
   const trainRef = useRef<BuiltTrain3D | null>(null);
@@ -175,15 +194,35 @@ export function CampusMap3D({
     camera.position.set(-28, 38, 92);
     cameraRef.current = camera;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    const renderer = createRenderer(lowQuality);
+    if (!renderer) {
+      skyDome.geometry.dispose();
+      (skyDome.material as THREE.Material).dispose();
+      skyTex.dispose();
+      onUnavailableRef.current?.();
+      return;
+    }
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowQuality ? 1 : 2));
+    renderer.shadowMap.enabled = !lowQuality;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = isEvening ? 1.12 : 1.04;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
+
+    // A lost graphics context usually comes back; if it does not, hand over to the 2D map.
+    let contextLossTimer: ReturnType<typeof setTimeout> | undefined;
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      contextLossTimer = setTimeout(() => onUnavailableRef.current?.(), 4000);
+    };
+    const handleContextRestored = () => {
+      if (contextLossTimer) clearTimeout(contextLossTimer);
+      contextLossTimer = undefined;
+    };
+    renderer.domElement.addEventListener("webglcontextlost", handleContextLost);
+    renderer.domElement.addEventListener("webglcontextrestored", handleContextRestored);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -236,7 +275,7 @@ export function CampusMap3D({
 
     const sun = new THREE.DirectionalLight(isEvening ? 0xc7d2fe : 0xfff1d6, isEvening ? 0.95 : 2.1);
     sun.position.set(85, 110, 72);
-    sun.castShadow = true;
+    sun.castShadow = !lowQuality;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 10;
     sun.shadow.camera.far = 360;
@@ -591,6 +630,9 @@ export function CampusMap3D({
       window.removeEventListener("blur", handleBlur);
       renderer.domElement.removeEventListener("pointerdown", handlePointerDown);
       renderer.domElement.removeEventListener("pointerup", handlePointerUp);
+      renderer.domElement.removeEventListener("webglcontextlost", handleContextLost);
+      renderer.domElement.removeEventListener("webglcontextrestored", handleContextRestored);
+      if (contextLossTimer) clearTimeout(contextLossTimer);
       controls.dispose();
       smokes.forEach((s) => s.sprite.material.dispose());
       scene.traverse((obj) => {
@@ -605,7 +647,7 @@ export function CampusMap3D({
         container.removeChild(renderer.domElement);
       }
     };
-  }, [venues, isEvening]);
+  }, [venues, isEvening, lowQuality]);
 
   useEffect(() => {
     const campus = campusRef.current;

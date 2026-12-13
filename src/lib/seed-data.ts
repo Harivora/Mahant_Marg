@@ -732,9 +732,13 @@ function buildAllDays(): UtsavDay[] {
   return days;
 }
 
+/** Bump when venues or the seed schedule change in a way old stored data cannot follow. */
+export const LAYOUT_VERSION = 2;
+
 export function createInitialDataset(): UtsavDataset {
   return {
     version: 3,
+    layoutVersion: LAYOUT_VERSION,
     updatedAt: new Date().toISOString(),
     config: {
       siteTitleEn: "BAPS Rajkot • Utsav Express",
