@@ -12,6 +12,15 @@ import {
   createSwaminarayanGarbhagruh3D,
 } from "./buildSanctumAndDoors3D";
 
+import {
+  addRoadsides,
+  buildVegetation,
+  createAsphaltTexture,
+  createGroundTexture,
+  seededRandom,
+  type PlantPlacement,
+} from "./environment3D";
+
 export const WORLD_SCALE = 0.16;
 
 export function toWorldXZ(x: number, y: number): { wx: number; wz: number } {
@@ -746,7 +755,7 @@ export function buildMandirCampus3D(
   const outerEarth = new THREE.Mesh(
     new THREE.PlaneGeometry(580, 580),
     new THREE.MeshStandardMaterial({
-      color: isEvening ? 0x17121b : 0xdfd3be,
+      map: createGroundTexture(isEvening, 36),
       roughness: 0.95,
     })
   );
@@ -766,13 +775,15 @@ export function buildMandirCampus3D(
   root.add(courtyardFloor);
 
   // Wide Diagonal Kalawad Road (SH-23) strictly OUTSIDE Southern Campus Boundary
-  const roadMat = new THREE.MeshStandardMaterial({ color: isEvening ? 0x1c1e28 : 0x4f4b46, roughness: 0.9 });
+  const kRoadMat = new THREE.MeshStandardMaterial({ map: createAsphaltTexture(isEvening, 32, 1.4), roughness: 0.88 });
+  const sRoadMat = new THREE.MeshStandardMaterial({ map: createAsphaltTexture(isEvening, 1, 13), roughness: 0.88 });
   const dashMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24 });
 
   const kalawadRd = new THREE.Group();
   kalawadRd.position.set(6, 0.05, 69);
   kalawadRd.rotation.y = 0.343;
-  const kSurface = new THREE.Mesh(new THREE.BoxGeometry(380, 0.16, 16), roadMat);
+  const kSurface = new THREE.Mesh(new THREE.BoxGeometry(380, 0.16, 16), kRoadMat);
+  addRoadsides(kalawadRd, { length: 380, width: 16, axis: "x" }, 0, isEvening, 2.4);
   kalawadRd.add(kSurface);
   for (let rx = -165; rx <= 165; rx += 14) {
     const dash = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.05, 0.48), dashMat);
@@ -785,9 +796,10 @@ export function buildMandirCampus3D(
   const sahakarRd = new THREE.Group();
   sahakarRd.position.set(66, 0.06, -12);
   sahakarRd.rotation.y = 0.34;
-  const sSurface = new THREE.Mesh(new THREE.BoxGeometry(11, 0.16, 155), roadMat);
+  const sSurface = new THREE.Mesh(new THREE.BoxGeometry(11, 0.16, 155), sRoadMat);
   sSurface.position.set(0, 0, -18);
   sahakarRd.add(sSurface);
+  addRoadsides(sahakarRd, { length: 155, width: 11, axis: "z" }, -18, isEvening, 1.2);
   for (let rz = -90; rz <= 50; rz += 12) {
     const dash = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 5.5), dashMat);
     dash.position.set(0, 0.11, rz);
@@ -832,46 +844,26 @@ export function buildMandirCampus3D(
     [2, -6, false], [8, -10, false], [14, -13, false],
     [4, 24, false], [12, 31, false], [36, -6, false],
   ];
-  treeCoords.forEach(([tx, tz, isPalm]) => {
-    const tg = new THREE.Group();
-    tg.position.set(tx, 0, tz);
-    if (isPalm) {
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.28, 0.45, 5.5, 8),
-        new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.9 })
-      );
-      trunk.position.y = 2.75;
-      tg.add(trunk);
-      const leafMat = new THREE.MeshStandardMaterial({
-        color: isEvening ? 0x1d5235 : 0x228b45,
-        roughness: 0.75,
+  const plantRnd = seededRandom(4242);
+  const plants: PlantPlacement[] = treeCoords.map(([tx, tz, isPalm]) => ({
+    kind: isPalm ? "palm" : plantRnd() > 0.45 ? "neem" : "ashoka",
+    x: tx,
+    z: tz,
+  }));
+  // Roadside shade trees along the south footpath of Kalawad Road (outside the campus wall)
+  {
+    const th = 0.343;
+    for (let lx = -150; lx <= 150; lx += 24) {
+      const lz = 13.2;
+      plants.push({
+        kind: Math.abs(lx / 24) % 2 === 0 ? "neem" : "ashoka",
+        x: 6 + lx * Math.cos(th) + lz * Math.sin(th),
+        z: 69 - lx * Math.sin(th) + lz * Math.cos(th),
+        scale: 1.05,
       });
-      for (let f = 0; f < 6; f++) {
-        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.85, 3.8, 5), leafMat);
-        frond.position.y = 5.5;
-        frond.rotation.z = Math.PI * 0.36;
-        frond.rotation.y = (f * Math.PI) / 3;
-        tg.add(frond);
-      }
-    } else {
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.32, 0.48, 2.4, 8),
-        new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 })
-      );
-      trunk.position.y = 1.2;
-      const canopy = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(2.2, 1),
-        new THREE.MeshStandardMaterial({
-          color: isEvening ? 0x1b4d30 : 0x2a8f49,
-          roughness: 0.78,
-        })
-      );
-      canopy.position.y = 3.4;
-      tg.add(trunk, canopy);
     }
-    addShadows(tg);
-    root.add(tg);
-  });
+  }
+  root.add(buildVegetation(plants, isEvening));
 
   // 2. MONUMENTAL WIDE NORTH SABHAGRUH (Slightly Tilted +0.24 rad, 82x34 Authentic Scale!)
   const sabhaComplex = new THREE.Group();

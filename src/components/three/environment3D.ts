@@ -1,0 +1,364 @@
+import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+
+/** Deterministic PRNG (mulberry32) so the scene looks identical on every load and device. */
+export function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ---------------------------------------------------------------- textures */
+
+function makeCanvas(size: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  return [c, c.getContext("2d")!];
+}
+
+function finishTexture(c: HTMLCanvasElement, rx: number, ry: number): THREE.CanvasTexture {
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rx, ry);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** Saurashtra dusty ochre soil with irrigated green patches and pebbles. Tileable. */
+export function createGroundTexture(isEvening: boolean, repeat: number): THREE.CanvasTexture {
+  const S = 512;
+  const [c, g] = makeCanvas(S);
+  const rnd = seededRandom(11);
+  g.fillStyle = isEvening ? "#1a1620" : "#d6c7a1";
+  g.fillRect(0, 0, S, S);
+  const blob = (col: string, n: number, rMin: number, rMax: number, alpha: number) => {
+    for (let i = 0; i < n; i++) {
+      const x = rnd() * S;
+      const y = rnd() * S;
+      const r = rMin + rnd() * (rMax - rMin);
+      g.fillStyle = col;
+      g.globalAlpha = alpha;
+      // draw wrapped so the texture tiles without seams
+      for (const ox of [-S, 0, S]) {
+        for (const oy of [-S, 0, S]) {
+          g.beginPath();
+          g.ellipse(x + ox, y + oy, r, r * (0.6 + rnd() * 0.5), rnd() * 3, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+    }
+    g.globalAlpha = 1;
+  };
+  if (isEvening) {
+    blob("#241f2b", 40, 20, 70, 0.5);
+    blob("#162a20", 26, 18, 60, 0.45);
+    blob("#0f0c14", 120, 2, 7, 0.5);
+  } else {
+    blob("#c9b78c", 40, 20, 70, 0.45);
+    blob("#9fae6a", 24, 18, 58, 0.4);
+    blob("#7f9a52", 14, 10, 34, 0.35);
+    blob("#b39d73", 160, 1.5, 5, 0.5);
+    blob("#efe3c3", 120, 1, 3, 0.6);
+  }
+  return finishTexture(c, repeat, repeat);
+}
+
+/** Tarred road with aggregate grain and tyre wear. Tileable. */
+export function createAsphaltTexture(isEvening: boolean, rx: number, ry: number): THREE.CanvasTexture {
+  const S = 256;
+  const [c, g] = makeCanvas(S);
+  const rnd = seededRandom(23);
+  g.fillStyle = isEvening ? "#2a2c38" : "#5a5650";
+  g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 2600; i++) {
+    const v = Math.floor(rnd() * 70);
+    g.fillStyle = isEvening ? `rgba(${v + 20},${v + 22},${v + 34},0.55)` : `rgba(${v + 60},${v + 58},${v + 54},0.5)`;
+    g.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 1.6, 1 + rnd() * 1.6);
+  }
+  g.globalAlpha = 0.12;
+  g.fillStyle = "#000";
+  for (let i = 0; i < 6; i++) g.fillRect(0, rnd() * S, S, 8 + rnd() * 14);
+  g.globalAlpha = 1;
+  return finishTexture(c, rx, ry);
+}
+
+/* ---------------------------------------------------------------- roads */
+
+export interface RoadSpec {
+  /** Size of road along its length axis and across it. */
+  length: number;
+  width: number;
+  /** "x" = length runs along local x (Kalawad Rd). "z" = along local z (Sahakar Nagar Rd). */
+  axis: "x" | "z";
+}
+
+/** Adds kerbs, footpaths and edge lines to a road group. The road box itself stays in the caller. */
+export function addRoadsides(group: THREE.Group, spec: RoadSpec, centerOffset: number, isEvening: boolean, footW: number) {
+  const footMat = new THREE.MeshStandardMaterial({ color: isEvening ? 0x4a4658 : 0xb9b09f, roughness: 0.95 });
+  const kerbMat = new THREE.MeshStandardMaterial({ color: isEvening ? 0x6a667a : 0xe8e2d4, roughness: 0.9 });
+  const lineMat = new THREE.MeshStandardMaterial({ color: isEvening ? 0xc9ccd6 : 0xf4f1e8, roughness: 0.8 });
+  const half = spec.width / 2;
+  for (const side of [-1, 1]) {
+    const foot = new THREE.Mesh(
+      new THREE.BoxGeometry(spec.axis === "x" ? spec.length : footW, 0.2, spec.axis === "x" ? footW : spec.length),
+      footMat
+    );
+    const kerb = new THREE.Mesh(
+      new THREE.BoxGeometry(spec.axis === "x" ? spec.length : 0.35, 0.26, spec.axis === "x" ? 0.35 : spec.length),
+      kerbMat
+    );
+    const line = new THREE.Mesh(
+      new THREE.BoxGeometry(spec.axis === "x" ? spec.length : 0.22, 0.04, spec.axis === "x" ? 0.22 : spec.length),
+      lineMat
+    );
+    const fo = half + footW / 2 + 0.17;
+    const ko = half + 0.17;
+    const lo = half - 0.7;
+    if (spec.axis === "x") {
+      foot.position.set(0, 0.04, side * fo);
+      kerb.position.set(0, 0.06, side * ko);
+      line.position.set(0, 0.1, side * lo);
+    } else {
+      foot.position.set(side * fo, 0.04, centerOffset);
+      kerb.position.set(side * ko, 0.06, centerOffset);
+      line.position.set(side * lo, 0.1, centerOffset);
+    }
+    foot.receiveShadow = kerb.receiveShadow = true;
+    group.add(foot, kerb, line);
+  }
+}
+
+/* ---------------------------------------------------------------- vegetation */
+
+type RGB = [number, number, number];
+
+/** Paints a vertical gradient (dark base to lit top) plus per-vertex noise into a colour attribute. */
+function paint(geo: THREE.BufferGeometry, base: RGB, top: RGB, rnd: () => number, noise = 0.06): THREE.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  g.computeBoundingBox();
+  const bb = g.boundingBox!;
+  const h = Math.max(0.001, bb.max.y - bb.min.y);
+  const pos = g.getAttribute("position");
+  const col = new Float32Array(pos.count * 3);
+  // Same colour for the 3 corners of a triangle gives a crisp low-poly facet look.
+  for (let i = 0; i < pos.count; i += 3) {
+    const y = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
+    const t = THREE.MathUtils.clamp((y - bb.min.y) / h, 0, 1);
+    const n = (rnd() - 0.5) * noise;
+    for (let k = 0; k < 3; k++) {
+      for (let c = 0; c < 3; c++) {
+        col[(i + k) * 3 + c] = THREE.MathUtils.clamp(base[c] + (top[c] - base[c]) * t + n, 0, 1);
+      }
+    }
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  if (!g.getAttribute("uv")) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2));
+  return g;
+}
+
+function lumpy(radius: number, rnd: () => number, detail = 1, squash = 1): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(radius, detail);
+  const pos = g.getAttribute("position");
+  const seen = new Map<string, number>();
+  for (let i = 0; i < pos.count; i++) {
+    const key = `${pos.getX(i).toFixed(3)},${pos.getY(i).toFixed(3)},${pos.getZ(i).toFixed(3)}`;
+    let k = seen.get(key);
+    if (k === undefined) {
+      k = 0.82 + rnd() * 0.36;
+      seen.set(key, k);
+    }
+    pos.setXYZ(i, pos.getX(i) * k, pos.getY(i) * k * squash, pos.getZ(i) * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+function cyl(rTop: number, rBot: number, h: number, seg = 7): THREE.BufferGeometry {
+  return new THREE.CylinderGeometry(rTop, rBot, h, seg, 1);
+}
+
+function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(parts, false)!;
+  parts.forEach((p) => p.dispose());
+  merged.computeVertexNormals();
+  return merged;
+}
+
+/** Broad shade tree (neem / banyan style): forked trunk plus clustered leaf masses. */
+function makeNeem(seed: number): THREE.BufferGeometry {
+  const rnd = seededRandom(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  const trunk = cyl(0.3, 0.55, 2.8);
+  trunk.translate(0, 1.4, 0);
+  parts.push(paint(trunk, [0.2, 0.13, 0.08], [0.33, 0.23, 0.14], rnd, 0.04));
+  const limb = (dx: number, dz: number) => {
+    const b = cyl(0.14, 0.24, 2.2, 6);
+    b.translate(0, 1.1, 0);
+    b.rotateZ(-dx * 0.5);
+    b.rotateX(dz * 0.5);
+    b.translate(0, 2.4, 0);
+    parts.push(paint(b, [0.22, 0.15, 0.09], [0.32, 0.23, 0.14], rnd, 0.04));
+  };
+  limb(0.8, 0.2);
+  limb(-0.7, -0.4);
+  limb(0.1, 0.9);
+  const blobs: Array<[number, number, number, number]> = [
+    [0, 5.1, 0, 2.3],
+    [1.9, 4.2, 0.4, 1.7],
+    [-1.8, 4.3, -0.5, 1.8],
+    [0.3, 4.1, 1.9, 1.6],
+    [-0.4, 4.4, -1.9, 1.7],
+    [0.9, 6.0, -0.6, 1.4],
+  ];
+  blobs.forEach(([x, y, z, r], i) => {
+    const b = lumpy(r, rnd, 1, 0.78);
+    b.translate(x, y, z);
+    const warm = rnd() * 0.05;
+    parts.push(paint(b, [0.1 + warm, 0.27 + i * 0.01, 0.12], [0.28 + warm, 0.52, 0.2], rnd, 0.07));
+  });
+  return mergeParts(parts);
+}
+
+/** Tall slim Ashoka (Polyalthia) tree: dark conical column, a common sight in temple campuses. */
+function makeAshoka(seed: number): THREE.BufferGeometry {
+  const rnd = seededRandom(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  const trunk = cyl(0.2, 0.34, 1.6, 6);
+  trunk.translate(0, 0.8, 0);
+  parts.push(paint(trunk, [0.2, 0.14, 0.09], [0.3, 0.22, 0.14], rnd, 0.03));
+  [[1.5, 1.35], [2.5, 1.2], [3.6, 1.0], [4.7, 0.78], [5.7, 0.5]].forEach(([y, r], i) => {
+    const b = lumpy(r * 1.0, rnd, 1, 1.5);
+    b.translate(0, y + 0.4, 0);
+    parts.push(paint(b, [0.07, 0.24 + i * 0.01, 0.1], [0.17, 0.44, 0.16], rnd, 0.06));
+  });
+  return mergeParts(parts);
+}
+
+/** Coconut / date style palm: gently curved ringed trunk and drooping fronds. */
+function makePalm(seed: number): THREE.BufferGeometry {
+  const rnd = seededRandom(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  let x = 0;
+  let y = 0;
+  const segs = 7;
+  for (let i = 0; i < segs; i++) {
+    const r0 = 0.4 - i * 0.025;
+    const s = cyl(r0 - 0.025, r0, 0.95, 7);
+    s.translate(0, 0.475, 0);
+    s.rotateZ(-0.05);
+    s.translate(x, y, 0);
+    const ring = i % 2 === 0 ? 0.04 : 0;
+    parts.push(paint(s, [0.36 + ring, 0.27 + ring, 0.18], [0.5 + ring, 0.4 + ring, 0.28], rnd, 0.03));
+    x += Math.sin(0.05) * 0.95;
+    y += Math.cos(0.05) * 0.95;
+  }
+  const fronds = 9;
+  for (let f = 0; f < fronds; f++) {
+    const a = (f / fronds) * Math.PI * 2 + rnd() * 0.3;
+    const len = 3.2 + rnd() * 0.8;
+    const geo = new THREE.ConeGeometry(0.55, len, 4, 3);
+    // Bend frond downward toward its tip
+    const p = geo.getAttribute("position");
+    for (let i = 0; i < p.count; i++) {
+      const t = (p.getY(i) + len / 2) / len; // 0 base .. 1 tip (cone apex is +y)
+      p.setZ(i, p.getZ(i) * 0.35);
+      p.setY(i, p.getY(i) - 0.0);
+      p.setX(i, p.getX(i));
+      void t;
+    }
+    geo.translate(0, len / 2, 0);
+    geo.rotateZ(-Math.PI / 2 + 0.55 + rnd() * 0.25); // lean out and slightly down
+    geo.rotateY(a);
+    geo.translate(x, y + 0.1, 0);
+    parts.push(paint(geo, [0.1, 0.34, 0.14], [0.3, 0.6, 0.22], rnd, 0.08));
+  }
+  return mergeParts(parts);
+}
+
+/** Low flowering / hedge shrub cluster. */
+function makeShrub(seed: number, flowers: boolean): THREE.BufferGeometry {
+  const rnd = seededRandom(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  [[0, 0.5, 0, 0.8], [0.7, 0.4, 0.3, 0.6], [-0.6, 0.4, -0.3, 0.65]].forEach(([x, y, z, r]) => {
+    const b = lumpy(r, rnd, 1, 0.8);
+    b.translate(x, y, z);
+    parts.push(paint(b, [0.1, 0.3, 0.12], [0.22, 0.5, 0.2], rnd, 0.06));
+  });
+  if (flowers) {
+    for (let i = 0; i < 9; i++) {
+      const f = new THREE.IcosahedronGeometry(0.14, 0);
+      const a = rnd() * Math.PI * 2;
+      const rr = 0.3 + rnd() * 0.5;
+      f.translate(Math.cos(a) * rr, 0.75 + rnd() * 0.35, Math.sin(a) * rr);
+      const orange = rnd() > 0.45;
+      parts.push(paint(f, orange ? [0.9, 0.42, 0.04] : [0.95, 0.72, 0.08], orange ? [1, 0.55, 0.1] : [1, 0.85, 0.2], rnd, 0.04));
+    }
+  }
+  return mergeParts(parts);
+}
+
+export type PlantKind = "neem" | "ashoka" | "palm" | "shrub" | "flowerShrub";
+
+export interface PlantPlacement {
+  kind: PlantKind;
+  x: number;
+  z: number;
+  scale?: number;
+}
+
+/**
+ * Builds all vegetation as one InstancedMesh per plant kind (5 draw calls total for any tree count).
+ * Returns a group to add to the scene. Geometry and the material are owned by the group and
+ * released by the existing scene traversal cleanup.
+ */
+export function buildVegetation(placements: PlantPlacement[], isEvening: boolean): THREE.Group {
+  const group = new THREE.Group();
+  group.name = "vegetation";
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.88,
+    metalness: 0,
+    color: isEvening ? 0x7f98a0 : 0xffffff,
+    flatShading: true,
+  });
+  const makers: Record<PlantKind, () => THREE.BufferGeometry> = {
+    neem: () => makeNeem(101),
+    ashoka: () => makeAshoka(202),
+    palm: () => makePalm(303),
+    shrub: () => makeShrub(404, false),
+    flowerShrub: () => makeShrub(505, true),
+  };
+  const rnd = seededRandom(777);
+  const tint = new THREE.Color();
+  (Object.keys(makers) as PlantKind[]).forEach((kind) => {
+    const list = placements.filter((p) => p.kind === kind);
+    if (!list.length) return;
+    const mesh = new THREE.InstancedMesh(makers[kind](), mat, list.length);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    list.forEach((p, i) => {
+      const s = (p.scale ?? 1) * (0.88 + rnd() * 0.3);
+      q.setFromAxisAngle(up, rnd() * Math.PI * 2);
+      m.compose(new THREE.Vector3(p.x, 0, p.z), q, new THREE.Vector3(s, s * (0.92 + rnd() * 0.2), s));
+      mesh.setMatrixAt(i, m);
+      tint.setHSL(0, 0, 0.9 + rnd() * 0.1);
+      mesh.setColorAt(i, tint);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.castShadow = kind !== "shrub" && kind !== "flowerShrub";
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false; // instances span the whole campus
+    group.add(mesh);
+  });
+  return group;
+}
