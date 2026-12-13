@@ -1,0 +1,1 @@
+park.exr and sunset.exr: CC0 HDRIs (Poly Haven), taken from the npm package @pmndrs/assets 1.7.0 (CC0-1.0).

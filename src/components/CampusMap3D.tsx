@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { EXRLoader } from "three/examples/jsm/loaders/EXRLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import {
   ArrowDown,
@@ -264,6 +265,24 @@ export function CampusMap3D({
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
     window.addEventListener("blur", handleBlur);
+
+    // Image-based lighting from a real photographed sky (skipped on weak devices)
+    let envTarget: THREE.WebGLRenderTarget | undefined;
+    let disposed = false;
+    if (!lowQuality) {
+      new EXRLoader().load(isEvening ? "/hdri/sunset.exr" : "/hdri/park.exr", (hdr) => {
+        if (!disposed) {
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          envTarget = pmrem.fromEquirectangular(hdr);
+          pmrem.dispose();
+          scene.environment = envTarget.texture;
+          scene.environmentIntensity = isEvening ? 0.35 : 0.55;
+          // The environment now supplies most of the ambient light
+          hemi.intensity *= 0.55;
+        }
+        hdr.dispose();
+      });
+    }
 
     // Clean Sun / Twilight Illumination
     const hemi = new THREE.HemisphereLight(
@@ -616,6 +635,12 @@ export function CampusMap3D({
         }
       }
 
+      // Shrink venue labels up close so they never cover the buildings
+      campus.labelSprites.forEach((sprite) => {
+        const k = THREE.MathUtils.clamp(camera.position.distanceTo(sprite.position) / 110, 0.2, 1);
+        sprite.scale.set(14.5 * k, 3.6 * k, 1);
+      });
+
       renderer.render(scene, camera);
       rafId = requestAnimationFrame(animate);
     };
@@ -642,6 +667,8 @@ export function CampusMap3D({
           else obj.material.dispose();
         }
       });
+      disposed = true;
+      envTarget?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);

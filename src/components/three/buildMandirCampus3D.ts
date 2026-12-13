@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { applyWorldScaleUVs, createMarbleMap, createStoneMaps } from "./materials3D";
 import type { CampusVenue } from "@/types/utsav";
 import {
   type AnimatedDarshan3D,
@@ -240,6 +241,40 @@ function createRibbedSamranDome3D(
 }
 
 /** True Sculpted Nagara Rekha-Prasada Shikhar with Lathe curvature, Lata ribs, Urushringas, LEDs & Crossbar Dhwaja */
+/** Surface of revolution with stepped projections (rathas) and horizontal courses (bhumis) */
+function createShikharGeometry(baseRadius: number, height: number): THREE.BufferGeometry {
+  const courses = 22;
+  const pts: THREE.Vector2[] = [];
+  const radiusAt = (t: number) => baseRadius * (1 - Math.pow(t, 1.9) * 0.74);
+  for (let i = 0; i < courses; i++) {
+    const t0 = i / courses;
+    const t1 = (i + 1) / courses;
+    const tm = t0 + (t1 - t0) * 0.7;
+    pts.push(new THREE.Vector2(radiusAt(t0), t0 * height));
+    pts.push(new THREE.Vector2(radiusAt(tm), tm * height));
+    pts.push(new THREE.Vector2(radiusAt(tm) * 0.88, tm * height));
+    pts.push(new THREE.Vector2(radiusAt(t1) * 0.9, t1 * height));
+  }
+  pts.push(new THREE.Vector2(0, height));
+  const lathe = new THREE.LatheGeometry(pts, 64);
+  const pos = lathe.getAttribute("position") as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const a = Math.atan2(z, x);
+    // Broad central spine on each face, two narrower steps beside it, grooves between
+    const fromFace = Math.abs(((a + Math.PI / 4) % (Math.PI / 2) + Math.PI / 2) % (Math.PI / 2) - Math.PI / 4);
+    const ratha = fromFace < 0.24 ? 1.1 : fromFace < 0.46 ? 1.0 : fromFace < 0.62 ? 0.93 : 0.97;
+    pos.setX(i, x * ratha);
+    pos.setZ(i, z * ratha);
+  }
+  // Flat shading keeps every course and step crisp
+  const flat = lathe.toNonIndexed();
+  flat.computeVertexNormals();
+  lathe.dispose();
+  return flat;
+}
+
 function createTrueNagaraShikhar3D(
   baseRadius: number,
   height: number,
@@ -252,76 +287,56 @@ function createTrueNagaraShikhar3D(
 ): THREE.Group {
   const group = new THREE.Group();
 
-  // Curved Rekha-Prasada Lathe body (16 radial facets)
-  const pts: THREE.Vector2[] = [];
-  const steps = 14;
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const r = baseRadius * (1 - Math.pow(t, 1.38) * 0.78);
-    pts.push(new THREE.Vector2(r, t * height));
-  }
-  const core = new THREE.Mesh(new THREE.LatheGeometry(pts, 16), stoneMat);
-  group.add(core);
+  const spire = createShikharGeometry(baseRadius, height);
+  group.add(new THREE.Mesh(spire, stoneMat));
 
-  // Horizontal Bhumi Mouldings
-  for (let i = 1; i < 8; i++) {
-    const t = i / 8;
-    const r = baseRadius * (1 - Math.pow(t, 1.38) * 0.78);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, baseRadius * 0.045, 5, 16), shadeMat);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = t * height;
-    group.add(ring);
-  }
-
-  // 4 Vertical Lata Spine Projections + Evening LED Light Strips (Matches Photo 3!)
-  for (let a = 0; a < 4; a++) {
-    const ang = (a * Math.PI) / 2;
-    for (let k = 0; k < 5; k++) {
-      const t = (k + 0.5) / 6;
-      const r = baseRadius * (1 - Math.pow(t, 1.38) * 0.78);
-      const node = new THREE.Mesh(
-        new THREE.BoxGeometry(baseRadius * 0.34, height * 0.13, baseRadius * 0.28),
-        shadeMat
-      );
-      node.position.set(Math.cos(ang) * r * 0.92, t * height, Math.sin(ang) * r * 0.92);
-      node.rotation.y = -ang;
-      group.add(node);
-
-      if (isEvening) {
-        const led = new THREE.Mesh(
-          new THREE.SphereGeometry(0.11, 6, 6),
-          new THREE.MeshBasicMaterial({ color: 0xfef08a })
-        );
-        led.position.set(Math.cos(ang) * (r + 0.14), t * height, Math.sin(ang) * (r + 0.14));
-        group.add(led);
-      }
-    }
-  }
-
-  // Two tiers of Urushringa miniature spires around lower & mid shoulders
+  // Urushringas: smaller copies of the main spire clustered against its shoulders
+  const mini = createShikharGeometry(baseRadius * 0.3, height * 0.34);
   for (let tier = 0; tier < 2; tier++) {
-    const scale = tier === 0 ? 1 : 0.68;
-    const yBase = tier === 0 ? height * 0.23 : height * 0.48;
-    const radOut = baseRadius * (tier === 0 ? 0.78 : 0.58);
+    const scale = tier === 0 ? 1 : 0.72;
+    const yBase = tier === 0 ? 0 : height * 0.3;
+    const radOut = baseRadius * (tier === 0 ? 0.98 : 0.84);
     for (let a = 0; a < 4; a++) {
-      const ang = (a * Math.PI) / 2 + (tier === 1 ? Math.PI / 4 : 0);
-      const uru = new THREE.Mesh(
-        new THREE.ConeGeometry(baseRadius * 0.25 * scale, height * 0.42 * scale, 8),
-        stoneMat
-      );
+      const ang = (a * Math.PI) / 2 + (tier === 1 ? 0 : Math.PI / 4);
+      const uru = new THREE.Mesh(mini, tier === 0 ? stoneMat : shadeMat);
+      uru.scale.setScalar(scale);
       uru.position.set(Math.cos(ang) * radOut, yBase, Math.sin(ang) * radOut);
       group.add(uru);
     }
   }
 
-  // Ribbed Amalaka + Golden Kalash + Crossbar Saffron Flagpole
-  const amalaka = new THREE.Mesh(
-    new THREE.CylinderGeometry(baseRadius * 0.26, baseRadius * 0.28, 0.46, 16),
+  if (isEvening) {
+    const ledGeo = new THREE.SphereGeometry(0.07, 6, 6);
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    for (let a = 0; a < 4; a++) {
+      const ang = (a * Math.PI) / 2;
+      for (let k = 1; k < 12; k++) {
+        const t = k / 12;
+        const r = baseRadius * (1 - Math.pow(t, 1.9) * 0.74) * 1.14;
+        const led = new THREE.Mesh(ledGeo, ledMat);
+        led.position.set(Math.cos(ang) * r, t * height, Math.sin(ang) * r);
+        group.add(led);
+      }
+    }
+  }
+
+  // Ribbed amalaka disc, then a turned golden kalash pot
+  const neck = baseRadius * 0.26;
+  const amalakaGeo = new THREE.SphereGeometry(neck * 1.45, 48, 12);
+  const ap = amalakaGeo.getAttribute("position") as THREE.BufferAttribute;
+  for (let i = 0; i < ap.count; i++) {
+    const rib = 1 + 0.09 * Math.abs(Math.sin(Math.atan2(ap.getZ(i), ap.getX(i)) * 12));
+    ap.setXYZ(i, ap.getX(i) * rib, ap.getY(i) * 0.38, ap.getZ(i) * rib);
+  }
+  amalakaGeo.computeVertexNormals();
+  const amalaka = new THREE.Mesh(amalakaGeo, stoneMat);
+  amalaka.position.y = height + neck * 0.5;
+  const pot = [[0.7, 0], [0.45, 0.2], [1, 0.75], [0.8, 1.2], [0.35, 1.4], [0.6, 1.55], [0.2, 1.75], [0.12, 2.3], [0, 2.4]];
+  const kalash = new THREE.Mesh(
+    new THREE.LatheGeometry(pot.map(([r, y]) => new THREE.Vector2(r * neck * 0.8, y * neck * 0.8)), 24),
     goldMat
   );
-  amalaka.position.y = height + 0.22;
-  const kalash = new THREE.Mesh(new THREE.ConeGeometry(baseRadius * 0.16, 1.15, 12), goldMat);
-  kalash.position.y = height + 0.98;
+  kalash.position.y = height + neck * 0.95;
   group.add(amalaka, kalash);
 
   const poleMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.35, metalness: 0.7 });
@@ -709,14 +724,14 @@ export function buildMandirCampus3D(
 
   // Authentic Rajkot Mandir Sandstone & Evening Pink-Gold Floodlight Materials
   const mandirStoneMat = new THREE.MeshStandardMaterial({
-    color: isEvening ? 0xe13b86 : 0xdf9e6b,
+    color: isEvening ? 0xe8a878 : 0xdf9e6b,
     roughness: 0.56,
     metalness: 0.04,
-    emissive: isEvening ? 0x620c39 : 0x000000,
-    emissiveIntensity: isEvening ? 0.34 : 0,
+    emissive: isEvening ? 0x5a2408 : 0x000000,
+    emissiveIntensity: isEvening ? 0.3 : 0,
   });
   const mandirShadeMat = new THREE.MeshStandardMaterial({
-    color: isEvening ? 0x9d174d : 0xb56d40,
+    color: isEvening ? 0xa8603c : 0xb56d40,
     roughness: 0.64,
   });
   const haveliStoneMat = new THREE.MeshStandardMaterial({
@@ -753,6 +768,15 @@ export function buildMandirCampus3D(
     metalness: 0.9,
     roughness: 0.2,
   });
+
+  // Carved sandstone and veined marble surface detail
+  const stone = createStoneMaps();
+  const stoneMats = [mandirStoneMat, mandirShadeMat, haveliStoneMat, haveliDarkMat];
+  stoneMats.forEach((m) => {
+    m.map = stone.map;
+    m.normalMap = stone.normalMap;
+  });
+  marbleMat.map = createMarbleMap();
 
   // 1. Wide Continuous Ground Plane + Spacious Open Stone Courtyard Plaza (Zero Cramped Layout!)
   const outerEarth = new THREE.Mesh(
@@ -1837,6 +1861,8 @@ export function buildMandirCampus3D(
     root.add(sprite);
     labelSprites.set(venue.id, sprite);
   });
+
+  applyWorldScaleUVs(root, [...stoneMats, marbleMat]);
 
   return {
     root,
