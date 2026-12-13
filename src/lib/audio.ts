@@ -66,7 +66,7 @@ export async function playOpeningThreeBells(enabled: boolean): Promise<void> {
   playSingleBrassBell(ctx, now + 1.04, 987.77, 0.22);
 }
 
-/** Gentle double arrival bell when the heritage train halts at a station */
+/** Gentle double arrival bell when the golf car stops at a venue */
 export async function playArrivalBell(enabled: boolean): Promise<void> {
   if (!enabled) return;
   const ok = await unlockAudioContext();
@@ -78,8 +78,8 @@ export async function playArrivalBell(enabled: boolean): Promise<void> {
   playSingleBrassBell(ctx, now + 0.26, 1174.66, 0.13);
 }
 
-/** Soft warm steam-whistle chord when departing */
-export async function playDepartureWhistle(enabled: boolean): Promise<void> {
+/** Soft warm chime when the golf car sets off */
+export async function playDepartureChime(enabled: boolean): Promise<void> {
   if (!enabled) return;
   const ok = await unlockAudioContext();
   const ctx = getAudioContext();
@@ -151,7 +151,7 @@ async function fetchSarvamAudio(
   return null;
 }
 
-/** Prefetch next stop audio silently while train is moving */
+/** Prefetch next stop audio silently while the golf car is moving */
 export function prefetchSarvamNarration(text: string, language: "en" | "gu"): void {
   void fetchSarvamAudio(text, language);
 }

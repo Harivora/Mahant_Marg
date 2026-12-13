@@ -25,11 +25,10 @@ import {
   toWorldXZ,
   type BuiltCampus3D,
 } from "@/components/three/buildMandirCampus3D";
-import {
-  buildHeritageTrain3D,
-  createSmokeSpriteTexture,
-  type BuiltTrain3D,
-} from "@/components/three/buildHeritageTrain3D";
+import { buildGolfCart3D, type BuiltGolfCart3D } from "@/components/three/buildGolfCart3D";
+
+const WHEEL_RADIUS = 0.3;
+const HALF_WHEELBASE = 1.15;
 
 export type CameraViewMode = "follow" | "cab" | "orbit" | "top" | "mandir";
 
@@ -58,17 +57,6 @@ function createRenderer(lowQuality: boolean): THREE.WebGLRenderer | null {
   } catch {
     return null;
   }
-}
-
-interface SmokeSprite {
-  sprite: THREE.Sprite;
-  vx: number;
-  vy: number;
-  vz: number;
-  age: number;
-  maxAge: number;
-  startScale: number;
-  endScale: number;
 }
 
 function easeInOutCubic(t: number): number {
@@ -133,7 +121,7 @@ export function CampusMap3D({
   }, [cameraMode, activeStop, onSelectVenue, onTrainMoveStateChange, onTrainArrivedAtTarget, onUnavailable]);
 
   const campusRef = useRef<BuiltCampus3D | null>(null);
-  const trainRef = useRef<BuiltTrain3D | null>(null);
+  const cartRef = useRef<BuiltGolfCart3D | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const pressedKeysRef = useRef<Set<string>>(new Set());
@@ -146,7 +134,6 @@ export function CampusMap3D({
   const currentURef = useRef<number>(0);
   const wheelSpinRef = useRef<number>(0);
   const isMovingRef = useRef<boolean>(false);
-  const bellRingUntilRef = useRef<number>(0);
   const lastTargetKeyRef = useRef<string | null>(null);
   const animStateRef = useRef<{
     active: boolean;
@@ -322,39 +309,33 @@ export function CampusMap3D({
     scene.add(campus.root);
     campusRef.current = campus;
 
-    const train = buildHeritageTrain3D(isEvening);
-    scene.add(train.root);
-    trainRef.current = train;
+    const cart = buildGolfCart3D(isEvening);
+    scene.add(cart.root);
+    cartRef.current = cart;
 
     const initVenueId = activeStopRef.current?.venue.id || venues[0]?.id || "entry-gate";
     const initU = campus.stationUByVenueId.get(initVenueId) ?? 0;
     currentURef.current = initU;
 
     const totalLen = campus.trackCurve.getLength();
-    const placeCar = (car: THREE.Object3D, uOffsetMeters: number) => {
-      const u = (((currentURef.current - uOffsetMeters / totalLen) % 1) + 1) % 1;
-      const pos = campus.trackCurve.getPointAt(u);
-      const ahead = campus.trackCurve.getPointAt((u + 0.004) % 1);
-      pos.y += 0.09;
-      ahead.y += 0.09;
-      car.position.copy(pos);
-      car.lookAt(ahead);
+    const wrapU = (u: number) => ((u % 1) + 1) % 1;
+    const frontAxle = new THREE.Vector3();
+    const rearAxle = new THREE.Vector3();
+    // Places the cart with its front and rear axles on the path, so it pitches over the crossing ramps
+    const syncCart = () => {
+      const u = currentURef.current;
+      const du = HALF_WHEELBASE / totalLen;
+      const uf = wrapU(u + du);
+      const ur = wrapU(u - du);
+      frontAxle.copy(campus.trackCurve.getPointAt(uf));
+      frontAxle.y = campus.pathHeightAt(uf);
+      rearAxle.copy(campus.trackCurve.getPointAt(ur));
+      rearAxle.y = campus.pathHeightAt(ur);
+      cart.root.position.lerpVectors(rearAxle, frontAxle, 0.5);
+      cart.root.lookAt(cart.root.position.clone().add(frontAxle).sub(rearAxle));
     };
-
-    const syncTrainCars = () => {
-      placeCar(train.loco, 0);
-      placeCar(train.tender, 5.05);
-      placeCar(train.coach1, 9.75);
-      placeCar(train.coach2, 15.55);
-    };
-    syncTrainCars();
-
-    // Smoke sprites
-    const smokeTex = createSmokeSpriteTexture();
-    const smokes: SmokeSprite[] = [];
-    let lastSmokeMs = 0;
-    const stackWorld = new THREE.Vector3();
-    const locoForward = new THREE.Vector3();
+    syncCart();
+    const cartForward = new THREE.Vector3();
 
     // Click picking on 3D buildings & signposts
     const raycaster = new THREE.Raycaster();
@@ -419,39 +400,35 @@ export function CampusMap3D({
         const progress = Math.min(1, (now - anim.startTime) / anim.durationMs);
         const eased = easeInOutCubic(progress);
         const nextUnwrapped = anim.startU + anim.forwardDelta * eased;
-        currentURef.current = ((nextUnwrapped % 1) + 1) % 1;
-        wheelSpinRef.current = nextUnwrapped * totalLen * 1.78;
-        syncTrainCars();
+        currentURef.current = wrapU(nextUnwrapped);
+        wheelSpinRef.current = (nextUnwrapped * totalLen) / WHEEL_RADIUS;
+        syncCart();
 
         if (progress >= 1) {
           anim.active = false;
           isMovingRef.current = false;
           onMoveStateRef.current?.(false);
-          bellRingUntilRef.current = now + 1800;
           if (anim.stop) onArrivedRef.current?.(anim.stop);
         }
       }
 
-      train.wheels.forEach((w) => {
+      cart.wheels.forEach((w) => {
         w.rotation.x = wheelSpinRef.current;
       });
-      const rodY = 0.56 + Math.sin(wheelSpinRef.current) * 0.14;
-      const rodZ = 0.22 + Math.cos(wheelSpinRef.current) * 0.22;
-      train.rods.forEach((r) => {
-        r.position.y = rodY;
-        r.position.z = rodZ;
+      // Sants walk in step with the car while it moves, and stand still when it stops
+      const walking = isMovingRef.current;
+      cart.escorts.forEach((e) => {
+        const stride = walking ? Math.sin(wheelSpinRef.current * 0.55 + e.phase) * 0.36 : 0;
+        e.leftLeg.rotation.x = THREE.MathUtils.lerp(e.leftLeg.rotation.x, stride, 0.25);
+        e.rightLeg.rotation.x = THREE.MathUtils.lerp(e.rightLeg.rotation.x, -stride, 0.25);
+        e.leftArm.rotation.x = THREE.MathUtils.lerp(e.leftArm.rotation.x, -stride * 0.6, 0.25);
+        e.rightArm.rotation.x = THREE.MathUtils.lerp(e.rightArm.rotation.x, stride * 0.6, 0.25);
       });
-      if (now < bellRingUntilRef.current) {
-        train.bell.rotation.z = Math.sin(tSec * 22) * 0.35;
-      } else {
-        train.bell.rotation.z *= 0.85;
-      }
+      // Swamishri's gentle blessing
+      cart.blessingArm.rotation.z = 0.3 + Math.sin(tSec * 1.3) * 0.12;
 
       campus.animatedFlags.forEach((flag, idx) => {
         flag.rotation.y = Math.sin(tSec * 3.2 + idx) * 0.22;
-      });
-      train.flags.forEach((flag, idx) => {
-        flag.rotation.z = Math.sin(tSec * 4.5 + idx) * 0.14;
       });
 
       // Living Haribhaktos & Sants: gentle darshan pranam bow + smooth courtyard stroll
@@ -474,55 +451,6 @@ export function CampusMap3D({
         w.leftArm.rotation.x = -stride * 0.7;
         w.rightArm.rotation.x = stride * 0.7;
       });
-
-      // 3D Volumetric Steam Smoke
-      const spawnInterval = isMovingRef.current ? 85 : 420;
-      if (now - lastSmokeMs >= spawnInterval) {
-        lastSmokeMs = now;
-        train.stackMarker.getWorldPosition(stackWorld);
-        train.loco.getWorldDirection(locoForward);
-        const sprite = new THREE.Sprite(
-          new THREE.SpriteMaterial({
-            map: smokeTex,
-            transparent: true,
-            depthWrite: false,
-            opacity: 0.72,
-          })
-        );
-        sprite.position.copy(stackWorld);
-        const moving = isMovingRef.current;
-        const startScale = moving ? 0.92 : 0.62;
-        sprite.scale.set(startScale, startScale, 1);
-        scene.add(sprite);
-        smokes.push({
-          sprite,
-          vx: -locoForward.x * (moving ? 3.2 : 0.4) + (Math.random() - 0.5) * 0.8,
-          vy: moving ? 3.6 : 2.1,
-          vz: -locoForward.z * (moving ? 3.2 : 0.4) + (Math.random() - 0.5) * 0.8,
-          age: 0,
-          maxAge: moving ? 1.8 : 1.85,
-          startScale,
-          endScale: moving ? 5.0 : 2.6,
-        });
-      }
-
-      for (let i = smokes.length - 1; i >= 0; i--) {
-        const sp = smokes[i];
-        sp.age += dt;
-        const life = sp.age / sp.maxAge;
-        if (life >= 1) {
-          scene.remove(sp.sprite);
-          sp.sprite.material.dispose();
-          smokes.splice(i, 1);
-          continue;
-        }
-        sp.sprite.position.x += sp.vx * dt;
-        sp.sprite.position.y += sp.vy * dt;
-        sp.sprite.position.z += sp.vz * dt;
-        const sc = sp.startScale + (sp.endScale - sp.startScale) * Math.pow(life, 0.72);
-        sp.sprite.scale.set(sc, sc, 1);
-        sp.sprite.material.opacity = (1 - life) * (life < 0.15 ? life / 0.15 : 0.72);
-      }
 
       // ALL 5 CAMERA VIEWS
       const mode = cameraModeRef.current;
@@ -568,18 +496,21 @@ export function CampusMap3D({
         controls.update();
       } else {
         controls.enabled = false;
-        train.loco.getWorldDirection(locoForward);
+        cart.root.getWorldDirection(cartForward);
+        cartForward.y = 0;
+        cartForward.normalize();
+        const cartPos = cart.root.position;
 
         if (mode === "cab") {
-          // 1st-Person Driver Cab View sweeping cleanly above boiler along the track
+          // Seated view from inside the car, under the canopy, looking down the path
           desiredCamPos
-            .copy(train.loco.position)
-            .addScaledVector(locoForward, 1.4)
-            .add(new THREE.Vector3(0, 4.7, 0));
+            .copy(cartPos)
+            .addScaledVector(cartForward, 0.15)
+            .add(new THREE.Vector3(0, 1.72, 0));
           desiredLookAt
-            .copy(train.loco.position)
-            .addScaledVector(locoForward, 26)
-            .add(new THREE.Vector3(0, 2.8, 0));
+            .copy(cartPos)
+            .addScaledVector(cartForward, 22)
+            .add(new THREE.Vector3(0, 1.3, 0));
           camera.position.lerp(desiredCamPos, 1 - Math.exp(-8 * dt));
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-8 * dt));
           camera.lookAt(controls.target);
@@ -599,26 +530,26 @@ export function CampusMap3D({
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-3.5 * dt));
           camera.lookAt(controls.target);
         } else {
-          // Cinematic 3/4 Follow Train + Spacious Station Orbit
+          // Cinematic 3/4 follow of the golf car, then a slow orbit framing car + building at each stop
           const stop = activeStopRef.current;
-          const outward = new THREE.Vector3(train.loco.position.x, 0, train.loco.position.z);
+          const outward = new THREE.Vector3(cartPos.x, 0, cartPos.z);
           if (outward.lengthSq() < 1) outward.set(0, 0, 1);
           outward.normalize();
 
           if (isMovingRef.current || !stop) {
             desiredCamPos
-              .copy(train.loco.position)
-              .addScaledVector(locoForward, -24)
-              .addScaledVector(outward, 18)
-              .add(new THREE.Vector3(0, 15.0, 0));
+              .copy(cartPos)
+              .addScaledVector(cartForward, -11)
+              .addScaledVector(outward, 6.5)
+              .add(new THREE.Vector3(0, 6.8, 0));
             desiredLookAt
-              .copy(train.loco.position)
-              .addScaledVector(locoForward, 10)
-              .add(new THREE.Vector3(0, 3.0, 0));
+              .copy(cartPos)
+              .addScaledVector(cartForward, 5)
+              .add(new THREE.Vector3(0, 1.4, 0));
           } else {
             const { wx, wz } = toWorldXZ(stop.venue.x, stop.venue.y);
-            const midX = train.loco.position.x * 0.35 + wx * 0.65;
-            const midZ = train.loco.position.z * 0.35 + wz * 0.65;
+            const midX = cartPos.x * 0.35 + wx * 0.65;
+            const midZ = cartPos.z * 0.35 + wz * 0.65;
             const orbitAng = tSec * 0.2;
             const dist = stop.venue.iconType === "mandir" ? 44 : 36;
             desiredCamPos.set(
@@ -659,7 +590,6 @@ export function CampusMap3D({
       renderer.domElement.removeEventListener("webglcontextrestored", handleContextRestored);
       if (contextLossTimer) clearTimeout(contextLossTimer);
       controls.dispose();
-      smokes.forEach((s) => s.sprite.material.dispose());
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
           obj.geometry.dispose();
@@ -712,7 +642,6 @@ export function CampusMap3D({
     const forwardDelta = ((targetU - startU) % 1 + 1) % 1;
 
     if (forwardDelta < 0.004 || forwardDelta > 0.996) {
-      bellRingUntilRef.current = performance.now() + 1800;
       onArrivedRef.current?.(activeStop);
       return;
     }
@@ -737,7 +666,7 @@ export function CampusMap3D({
     icon: React.ReactNode;
   }> = [
     { id: "follow", labelEn: "Follow", labelGu: "ફોલો", icon: <Focus className="w-3.5 h-3.5" /> },
-    { id: "cab", labelEn: "1st Person", labelGu: "ટ્રેન કેબ", icon: <Eye className="w-3.5 h-3.5" /> },
+    { id: "cab", labelEn: "1st Person", labelGu: "કારમાંથી", icon: <Eye className="w-3.5 h-3.5" /> },
     { id: "orbit", labelEn: "360° Orbit", labelGu: "૩૬૦° ડ્રોન", icon: <Globe2 className="w-3.5 h-3.5" /> },
     { id: "top", labelEn: "Satellite", labelGu: "સેટેલાઇટ", icon: <MapIcon className="w-3.5 h-3.5" /> },
     { id: "mandir", labelEn: "Mandir", labelGu: "મંદિર", icon: <Landmark className="w-3.5 h-3.5" /> },

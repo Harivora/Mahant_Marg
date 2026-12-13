@@ -19,13 +19,13 @@ const notoGujarati = Noto_Sans_Gujarati({
 });
 
 export const metadata: Metadata = {
-  title: "BAPS Rajkot • Utsav Express (31 Dec – 18 Jan)",
+  title: "BAPS Rajkot • Mahant Swami Maharaj Vicharan (31 Dec – 18 Jan)",
   description:
-    "Interactive 2D Campus Railway Journey celebrating Param Pujya Mahant Swami Maharaj's Rajkot Vicharan at BAPS Shri Swaminarayan Mandir, Kalawad Road, Rajkot.",
+    "Follow Param Pujya Mahant Swami Maharaj's Rajkot Vicharan across the BAPS Shri Swaminarayan Mandir campus, Kalawad Road, Rajkot.",
   openGraph: {
-    title: "BAPS Rajkot • Utsav Express (31 Dec – 18 Jan)",
+    title: "BAPS Rajkot • Mahant Swami Maharaj Vicharan (31 Dec – 18 Jan)",
     description:
-      "Ride the 2D Heritage Utsav Train across BAPS Rajkot Mandir landmarks from Main Entry Gate to Sabha Khand, Main Mandir & Sant Niwas.",
+      "Live map of Mahant Swami Maharaj's Rajkot Vicharan, 31 Dec – 18 Jan.",
     type: "website",
   },
 };

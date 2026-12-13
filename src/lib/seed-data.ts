@@ -733,7 +733,13 @@ function buildAllDays(): UtsavDay[] {
 }
 
 /** Bump when venues or the seed schedule change in a way old stored data cannot follow. */
-export const LAYOUT_VERSION = 2;
+export const LAYOUT_VERSION = 3;
+
+/** Titles used before the golf-car redesign; replaced once on upgrade if an admin never changed them. */
+export const LEGACY_SITE_TITLES = {
+  en: "BAPS Rajkot • Utsav Express",
+  gu: "બી.એ.પી.એસ. રાજકોટ • ઉત્સવ એક્સપ્રેસ",
+};
 
 export function createInitialDataset(): UtsavDataset {
   return {
@@ -741,8 +747,8 @@ export function createInitialDataset(): UtsavDataset {
     layoutVersion: LAYOUT_VERSION,
     updatedAt: new Date().toISOString(),
     config: {
-      siteTitleEn: "BAPS Rajkot • Utsav Express",
-      siteTitleGu: "બી.એ.પી.એસ. રાજકોટ • ઉત્સવ એક્સપ્રેસ",
+      siteTitleEn: "BAPS Rajkot • Vicharan",
+      siteTitleGu: "બી.એ.પી.એસ. રાજકોટ • વિચરણ",
       subtitleEn: "Param Pujya Mahant Swami Maharaj Rajkot Vicharan (31 Dec – 18 Jan)",
       subtitleGu: "પરમ પૂજ્ય મહંત સ્વામી મહારાજ રાજકોટ વિચરણ (૩૧ ડિસે. – ૧૮ જાન્યુ.)",
       domain: "baphrajkot.org",

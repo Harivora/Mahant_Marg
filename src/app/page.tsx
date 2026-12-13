@@ -19,7 +19,7 @@ export default function HomePage() {
     <Suspense
       fallback={
         <div className="min-h-screen flex items-center justify-center bg-slate-950 text-amber-200 text-sm font-semibold">
-          Loading BAPS Rajkot Utsav Express...
+          Loading...
         </div>
       }
     >

@@ -1,6 +1,6 @@
 import fs from "fs/promises";
 import path from "path";
-import { createInitialDataset, DEFAULT_VENUES, LAYOUT_VERSION } from "@/lib/seed-data";
+import { createInitialDataset, DEFAULT_VENUES, LAYOUT_VERSION, LEGACY_SITE_TITLES } from "@/lib/seed-data";
 import type { UtsavDataset } from "@/types/utsav";
 
 /** Data that already has the current venue ids: take the new positions once, keep everything else. */
@@ -28,6 +28,20 @@ function withCurrentGeometry(dataset: UtsavDataset): UtsavDataset {
 function rebuildFromSeed(old: UtsavDataset): UtsavDataset {
   const seeded = createInitialDataset();
   return { ...seeded, config: { ...seeded.config, ...old.config } };
+}
+
+/** Swap the old train-era default titles for the current ones; admin-edited titles are kept. */
+function withCurrentTitles(dataset: UtsavDataset): UtsavDataset {
+  const fresh = createInitialDataset().config;
+  const c = dataset.config;
+  return {
+    ...dataset,
+    config: {
+      ...c,
+      siteTitleEn: c.siteTitleEn === LEGACY_SITE_TITLES.en ? fresh.siteTitleEn : c.siteTitleEn,
+      siteTitleGu: c.siteTitleGu === LEGACY_SITE_TITLES.gu ? fresh.siteTitleGu : c.siteTitleGu,
+    },
+  };
 }
 
 export type StorageBackend = "upstash-redis" | "local-file" | "memory-fallback";
@@ -116,7 +130,7 @@ async function upgradeLayout(stored: UtsavDataset, target: DataSource): Promise<
     const ids = new Set(stored.venues.map((v) => v.id));
     const hasCurrentVenues = DEFAULT_VENUES.every((v) => ids.has(v.id));
     const upgraded: UtsavDataset = {
-      ...(hasCurrentVenues ? withCurrentGeometry(stored) : rebuildFromSeed(stored)),
+      ...withCurrentTitles(hasCurrentVenues ? withCurrentGeometry(stored) : rebuildFromSeed(stored)),
       version: (stored.version || 0) + 1,
       updatedAt: new Date().toISOString(),
     };

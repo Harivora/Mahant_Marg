@@ -54,7 +54,7 @@ export function PortalAuthGate({ role, onSuccess }: PortalAuthGateProps) {
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300 hover:text-amber-200"
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to Train Map
+            Back to Map
           </Link>
           <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/30 font-semibold">
             BAPS Rajkot

@@ -5,11 +5,7 @@ import { Focus, Maximize, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import type { CampusVenue, FlattenedStop, UtsavDay } from "@/types/utsav";
 import { buildClosedTrackSegments, buildFullClosedPathD } from "@/lib/track-geometry";
 import { CampusLandmarkArt } from "@/components/CampusLandmarkArt";
-import {
-  HeritageTrainSvg,
-  type CarTransform,
-  type SmokeParticle,
-} from "@/components/HeritageTrainSvg";
+import { GolfCartSvg, type CarTransform } from "@/components/GolfCartSvg";
 
 const CANVAS_W = 1800;
 const CANVAS_H = 1050;
@@ -144,24 +140,14 @@ export function CampusMap2D({
     y: venues[0]?.stationY ?? 755,
     angleDeg: -90,
   });
-  const smokeIdRef = useRef<number>(1);
-  const lastSmokeSpawnRef = useRef<number>(0);
 
   const [cameraMode, setCameraMode] = useState<"follow" | "full">("follow");
   const [isMoving, setIsMoving] = useState(false);
-  const [isRingingBell, setIsRingingBell] = useState(false);
-  const [wheelAngleDeg, setWheelAngleDeg] = useState(0);
-  const [smokeParticles, setSmokeParticles] = useState<SmokeParticle[]>([]);
-  const [trainCars, setTrainCars] = useState<{
-    loco: CarTransform;
-    tender: CarTransform;
-    coach1: CarTransform;
-    coach2: CarTransform;
-  }>({
-    loco: { x: venues[0]?.stationX ?? 330, y: venues[0]?.stationY ?? 755, angleDeg: -90 },
-    tender: { x: venues[0]?.stationX ?? 330, y: (venues[0]?.stationY ?? 755) + 52, angleDeg: -90 },
-    coach1: { x: venues[0]?.stationX ?? 330, y: (venues[0]?.stationY ?? 755) + 108, angleDeg: -90 },
-    coach2: { x: venues[0]?.stationX ?? 330, y: (venues[0]?.stationY ?? 755) + 178, angleDeg: -90 },
+  const [walkPhase, setWalkPhase] = useState(0);
+  const [cart, setCart] = useState<CarTransform>({
+    x: venues[0]?.stationX ?? 330,
+    y: venues[0]?.stationY ?? 755,
+    angleDeg: -90,
   });
 
   // Manual Zoom & Pan in Full Campus mode
@@ -175,15 +161,10 @@ export function CampusMap2D({
     origY: 0,
   });
 
-  const updateAllTrainCars = (pathEl: SVGPathElement, total: number, dist: number) => {
-    const loco = getTransformAtDist(pathEl, total, dist);
-    locoRef.current = loco;
-    setTrainCars({
-      loco,
-      tender: getTransformAtDist(pathEl, total, dist - 55),
-      coach1: getTransformAtDist(pathEl, total, dist - 114),
-      coach2: getTransformAtDist(pathEl, total, dist - 184),
-    });
+  const updateCart = (pathEl: SVGPathElement, total: number, dist: number) => {
+    const t = getTransformAtDist(pathEl, total, dist);
+    locoRef.current = t;
+    setCart(t);
   };
 
   // Measure exact SVG path distances for every venue station
@@ -209,66 +190,9 @@ export function CampusMap2D({
 
     const startDist = map.get(activeStop?.venue.id || venues[0].id) ?? 0;
     currentDistRef.current = startDist;
-    updateAllTrainCars(pathEl, total, startDist);
+    updateCart(pathEl, total, startDist);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fullPathD, venues.length]);
-
-  // Real world-space volumetric smoke particle loop
-  useEffect(() => {
-    let rafId: number;
-    let lastTime = performance.now();
-
-    const tickSmoke = (now: number) => {
-      const dt = Math.min(0.06, (now - lastTime) / 1000);
-      lastTime = now;
-
-      const moving = isMovingRef.current;
-      const spawnInterval = moving ? 65 : 420;
-      const shouldSpawn = now - lastSmokeSpawnRef.current >= spawnInterval;
-
-      setSmokeParticles((prev) => {
-        const updated = prev
-          .map((p) => ({
-            ...p,
-            x: p.x + p.vx * dt,
-            y: p.y + p.vy * dt,
-            age: p.age + dt,
-          }))
-          .filter((p) => p.age < p.maxAge);
-
-        if (shouldSpawn) {
-          lastSmokeSpawnRef.current = now;
-          const loco = locoRef.current;
-          const rad = (loco.angleDeg * Math.PI) / 180;
-          // Exact world coordinates of the smokestack tip (local x=29, y=-30, mirrored when leftward)
-          const stackLocalY = Math.abs(loco.angleDeg) > 90 ? 30 : -30;
-          const stackX = loco.x + Math.cos(rad) * 29 - Math.sin(rad) * stackLocalY;
-          const stackY = loco.y + Math.sin(rad) * 29 + Math.cos(rad) * stackLocalY;
-          const backVx = -Math.cos(rad) * (moving ? 26 : 6) + (Math.random() - 0.5) * 10;
-          const backVy = -Math.sin(rad) * (moving ? 14 : 4) - (moving ? 28 : 18);
-
-          updated.push({
-            id: smokeIdRef.current++,
-            x: stackX,
-            y: stackY,
-            vx: backVx,
-            vy: backVy,
-            age: 0,
-            maxAge: moving ? 1.55 : 1.8,
-            startR: moving ? 4.5 : 3.2,
-            endR: moving ? 25 : 15,
-          });
-        }
-
-        return updated.slice(-45);
-      });
-
-      rafId = requestAnimationFrame(tickSmoke);
-    };
-
-    rafId = requestAnimationFrame(tickSmoke);
-    return () => cancelAnimationFrame(rafId);
-  }, []);
 
   // Latest props, read by the animation without restarting it
   const latestRef = useRef({ activeStop, onTrainArrivedAtTarget, onTrainMoveStateChange });
@@ -280,7 +204,7 @@ export function CampusMap2D({
     ? `${activeStop.day.id}:${activeStop.session.id}:${activeStop.venue.id}`
     : null;
 
-  // FORWARD-ONLY train movement around the closed campus loop (Train NEVER reverses!)
+  // The golf car only moves forward around the closed campus loop
   useEffect(() => {
     const pathEl = fullPathRef.current;
     const total = totalLengthRef.current;
@@ -301,7 +225,7 @@ export function CampusMap2D({
 
     if (isInitialMount) {
       currentDistRef.current = targetDist;
-      updateAllTrainCars(pathEl, total, targetDist);
+      updateCart(pathEl, total, targetDist);
       return;
     }
 
@@ -309,8 +233,6 @@ export function CampusMap2D({
     const forwardDelta = ((targetDist - startDist) % total + total) % total;
 
     const triggerArrival = () => {
-      setIsRingingBell(true);
-      setTimeout(() => setIsRingingBell(false), 1800);
       latestRef.current.onTrainArrivedAtTarget?.(latestRef.current.activeStop ?? activeStop);
     };
 
@@ -335,8 +257,8 @@ export function CampusMap2D({
       const d = startDist + traveled;
       currentDistRef.current = ((d % total) + total) % total;
 
-      setWheelAngleDeg((d / 38) * 360);
-      updateAllTrainCars(pathEl, total, currentDistRef.current);
+      setWalkPhase(d);
+      updateCart(pathEl, total, currentDistRef.current);
 
       if (progress < 1) {
         animFrameRef.current = requestAnimationFrame(step);
@@ -380,15 +302,15 @@ export function CampusMap2D({
       camW = Math.min(CANVAS_W, camH * aspect);
     }
     const focusX = activeStop && !isMoving
-      ? trainCars.loco.x * 0.5 + activeStop.venue.x * 0.5
-      : trainCars.loco.x;
+      ? cart.x * 0.5 + activeStop.venue.x * 0.5
+      : cart.x;
     const focusY = activeStop && !isMoving
-      ? trainCars.loco.y * 0.5 + activeStop.venue.y * 0.5
-      : trainCars.loco.y;
+      ? cart.y * 0.5 + activeStop.venue.y * 0.5
+      : cart.y;
     const vx = Math.max(0, Math.min(CANVAS_W - camW, focusX - camW / 2));
     const vy = Math.max(0, Math.min(CANVAS_H - camH, focusY - camH / 2));
     return `${vx.toFixed(1)} ${vy.toFixed(1)} ${camW.toFixed(1)} ${camH.toFixed(1)}`;
-  }, [cameraMode, activeStop, isMoving, aspect, trainCars.loco.x, trainCars.loco.y]);
+  }, [cameraMode, activeStop, isMoving, aspect, cart.x, cart.y]);
 
   const badgesByVenue = useMemo(() => {
     const map = new Map<string, number[]>();
@@ -457,7 +379,7 @@ export function CampusMap2D({
             ) : (
               <>
                 <Focus className="w-3.5 h-3.5" />
-                <span>{language === "gu" ? "ટ્રેન કેમેરા" : "Follow Train"}</span>
+                <span>{language === "gu" ? "ગોલ્ફ કાર" : "Follow Car"}</span>
               </>
             )}
           </button>
@@ -670,57 +592,34 @@ export function CampusMap2D({
             />
           ))}
 
-          {/* Realistic Ballast Embankment, Timber Sleepers & Twin Steel Rails */}
+          {/* Paved golf-car path: stone border, sandstone pavers with joints */}
           <path
             d={fullPathD}
             fill="none"
-            stroke={isEvening ? "#312832" : "#b8a68e"}
-            strokeWidth="38"
+            stroke={isEvening ? "#1f181b" : "#8a7560"}
+            strokeWidth="30"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
           <path
             d={fullPathD}
             fill="none"
-            stroke={isEvening ? "#4b2e1e" : "#6b3d1e"}
-            strokeWidth="25"
-            strokeDasharray="6 12"
+            stroke={isEvening ? "#7a6656" : "#e2cfae"}
+            strokeWidth="24"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
           <path
             d={fullPathD}
             fill="none"
-            stroke={isEvening ? "#a8a29e" : "#44403c"}
-            strokeWidth="12"
+            stroke={isEvening ? "#5f4f44" : "#c4ab88"}
+            strokeWidth="24"
+            strokeDasharray="1.2 9"
+            strokeOpacity="0.8"
           />
-          <path
-            d={fullPathD}
-            fill="none"
-            stroke={isEvening ? "#221b26" : "#d6c3a5"}
-            strokeWidth="7"
-          />
-          <path
-            d={fullPathD}
-            fill="none"
-            stroke="#fbbf24"
-            strokeWidth="2.2"
-            strokeOpacity="0.45"
-          />
-
-          {/* Covered Station Platforms & Beacons */}
+          {/* Stop markers */}
           {venues.map((v, idx) => (
             <g key={`plat-${v.id}`} transform={`translate(${v.stationX}, ${v.stationY})`}>
-              {/* Platform Stone Curb */}
-              <rect
-                x="-28"
-                y="-11"
-                width="56"
-                height="22"
-                rx="6"
-                fill={isEvening ? "#3f2e30" : "#e7d3b7"}
-                stroke={activeStop?.venue.id === v.id ? "#fbbf24" : "#92400e"}
-                strokeWidth={activeStop?.venue.id === v.id ? "2" : "1.2"}
-                opacity="0.9"
-              />
               <circle
                 r={activeStop?.venue.id === v.id ? 20 : 10}
                 fill={activeStop?.venue.id === v.id ? "#fbbf24" : v.accentColor}
@@ -767,17 +666,8 @@ export function CampusMap2D({
             );
           })}
 
-          {/* Realistic Heritage Steam Train + World-Space Smoke Plumes */}
-          <HeritageTrainSvg
-            loco={trainCars.loco}
-            tender={trainCars.tender}
-            coach1={trainCars.coach1}
-            coach2={trainCars.coach2}
-            wheelAngleDeg={wheelAngleDeg}
-            isRingingBell={isRingingBell}
-            theme={theme}
-            smokeParticles={smokeParticles}
-          />
+          {/* Swamishri's decorated golf car with sants walking alongside */}
+          <GolfCartSvg cart={cart} walkPhase={walkPhase} isMoving={isMoving} theme={theme} />
         </svg>
       </div>
     </div>

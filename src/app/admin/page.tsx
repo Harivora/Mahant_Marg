@@ -302,7 +302,7 @@ export default function AdminPortalPage() {
           <div>
             <h1 className="text-base font-extrabold">BAPS Rajkot • Admin Control Center</h1>
             <p className="text-xs text-slate-300">
-              Manage Days 1–19, multi-venue train stops, kiosk defaults &amp; backups
+              Manage Days 1–19, multi-venue stops, kiosk defaults &amp; backups
             </p>
           </div>
         </div>
@@ -419,7 +419,7 @@ export default function AdminPortalPage() {
                       Edit Day {draftDay.dayNumber} ({draftDay.dateLabelEn})
                     </h2>
                     <p className="text-xs text-slate-400">
-                      Configure this day&apos;s header and its multi-venue train stops.
+                      Configure this day&apos;s header and its multi-venue stops.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -508,7 +508,7 @@ export default function AdminPortalPage() {
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-bold text-amber-300">
-                      Multi-Venue Train Stops ({draftDay.sessions.length})
+                      Multi-Venue Stops ({draftDay.sessions.length})
                     </h3>
                     <button
                       type="button"

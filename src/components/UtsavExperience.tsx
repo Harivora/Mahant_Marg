@@ -2,15 +2,14 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
-import { Box, ChevronLeft, ChevronRight, Compass, Maximize2, Minimize2, Moon, Pause, Play, QrCode, Sparkles, Sun, TrainFront, Volume2, VolumeX } from "lucide-react";
+import { Box, ChevronLeft, ChevronRight, Compass, Maximize2, Minimize2, Moon, Pause, Play, QrCode, Sparkles, Sun, CarFront, Volume2, VolumeX } from "lucide-react";
 import type { FlattenedStop, UtsavDataset } from "@/types/utsav";
 import { flattenUtsavStops } from "@/lib/flatten";
 import { toGujaratiDigits } from "@/lib/seed-data";
 import {
   playArrivalBell,
-  playDepartureWhistle,
+  playDepartureChime,
   playOpeningThreeBells,
-  prefetchSarvamNarration,
   speakWithSarvamOrFallback,
   stopVoiceNarration,
   unlockAudioContext,
@@ -28,12 +27,11 @@ interface UtsavExperienceProps {
 
 function buildNarrationScript(stop: FlattenedStop, lang: "en" | "gu"): string {
   const { day, session, venue } = stop;
+  // Kept short: it reads what is on screen, and fewer characters cost less TTS.
   if (lang === "gu") {
-    const lessons = session.mainLessonsGu.slice(0, 2).join(" ");
-    return `દિવસ ${day.dayNumber}, ${day.dateLabelGu}. સ્થળ: ${venue.nameGu}. સમય: ${session.timeSlotGu}. ${session.eventNameGu}. ${session.descriptionGu} ${lessons ? `મુખ્ય બોધપાઠ: ${lessons}` : ""}`;
+    return `દિવસ ${day.dayNumber}, ${day.dateLabelGu}. ${venue.nameGu}. ${session.eventNameGu}. ${session.descriptionGu}`;
   }
-  const lessons = session.mainLessonsEn.slice(0, 2).join(" ");
-  return `Day ${day.dayNumber}, ${day.dateLabelEn}. Arriving at ${venue.nameEn}. ${session.timeSlotEn}: ${session.eventNameEn}. ${session.descriptionEn} ${lessons ? `Main takeaways: ${lessons}` : ""}`;
+  return `Day ${day.dayNumber}, ${day.dateLabelEn}. ${venue.nameEn}. ${session.eventNameEn}. ${session.descriptionEn}`;
 }
 
 /** First stop of today's (or the next upcoming) day */
@@ -119,7 +117,6 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
   const [showQr, setShowQr] = useState<boolean>(false);
   const [isTrainMoving, setIsTrainMoving] = useState<boolean>(false);
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
-  const [voiceProvider, setVoiceProvider] = useState<"sarvam" | "browser" | null>(null);
 
   const stops = useMemo(() => flattenUtsavStops(dataset), [dataset]);
   const [activeStopIdx, setActiveStopIdx] = useState<number>(() => findTodayStopIndex(initialDataset, today));
@@ -159,23 +156,15 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
     btn?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
   }, [activeDay]);
 
-  // Prefetch next station's Sarvam AI MP3 while viewing current stop
-  useEffect(() => {
-    if (!voiceEnabled || stops.length <= 1 || showSplash) return;
-    const nextStop = stops[(safeIdx + 1) % stops.length];
-    if (nextStop) {
-      prefetchSarvamNarration(buildNarrationScript(nextStop, language), language);
-    }
-  }, [safeIdx, stops, language, voiceEnabled, showSplash]);
-
+  // Narration is on-demand only (Speak button) — no auto-play and no prefetch,
+  // so the TTS API is called only when a visitor explicitly asks for it.
   const speakStopNow = useCallback(
     async (targetStop: FlattenedStop | null) => {
       if (!targetStop) return;
       await speakWithSarvamOrFallback({
         text: buildNarrationScript(targetStop, language),
         language,
-        onStart: (prov) => {
-          setVoiceProvider(prov);
+        onStart: () => {
           setIsSpeaking(true);
         },
         onEnd: () => {
@@ -203,7 +192,7 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
       handleStopSpeaking();
       const wrapped = ((nextIndex % stops.length) + stops.length) % stops.length;
       if (soundEnabled && wrapped !== safeIdx) {
-        void playDepartureWhistle(soundEnabled);
+        void playDepartureChime(soundEnabled);
       }
       setActiveStopIdx(wrapped);
     },
@@ -215,28 +204,17 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
     setShowSplash(false);
     setAutoTour(startAutoTour);
     await playOpeningThreeBells(soundEnabled);
-    if (voiceEnabled && activeStop) {
-      if (arrivalSpeechTimerRef.current) clearTimeout(arrivalSpeechTimerRef.current);
-      arrivalSpeechTimerRef.current = setTimeout(() => {
-        void speakStopNow(activeStop);
-      }, 1550);
-    }
   };
 
   const handleTrainArrived = useCallback(
-    (arrivedStop: FlattenedStop) => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    (_arrivedStop: FlattenedStop) => {
       void playArrivalBell(soundEnabled);
-      if (voiceEnabled && !showSplash) {
-        if (arrivalSpeechTimerRef.current) clearTimeout(arrivalSpeechTimerRef.current);
-        arrivalSpeechTimerRef.current = setTimeout(() => {
-          void speakStopNow(arrivedStop);
-        }, 650);
-      }
     },
-    [soundEnabled, voiceEnabled, showSplash, speakStopNow]
+    [soundEnabled]
   );
 
-  // Auto-Tour timer: waits until train stops AND Sarvam narration completes!
+  // Auto-Tour timer: waits until the golf car stops and any narration completes
   useEffect(() => {
     if (!autoTour || showSplash || isTrainMoving || isSpeaking || stops.length <= 1) return;
     const timer = setTimeout(() => {
@@ -314,15 +292,12 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
         >
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <div className="w-8 h-8 sm:w-9 sm:h-9 2xl:w-11 2xl:h-11 rounded-xl bg-gradient-to-br from-amber-500 to-orange-700 flex items-center justify-center text-white shadow-md shrink-0">
-              <TrainFront className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
+              <CarFront className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
             </div>
             <div className="min-w-0">
               <h1 className="text-xs sm:text-base 2xl:text-xl font-extrabold tracking-tight truncate">
                 {isGu ? dataset.config.siteTitleGu : dataset.config.siteTitleEn}
               </h1>
-              <p className="hidden sm:block text-[11px] 2xl:text-xs opacity-80 truncate [@media(max-height:500px)]:hidden">
-                {isGu ? dataset.config.subtitleGu : dataset.config.subtitleEn}
-              </p>
             </div>
           </div>
 
@@ -374,15 +349,6 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
               ) : (
                 <Moon className="w-3.5 h-3.5 text-indigo-800" />
               )}
-              <span className="hidden md:inline">
-                {isEvening
-                  ? isGu
-                    ? "દિવસ"
-                    : "Day"
-                  : isGu
-                  ? "રાત્રિ"
-                  : "Evening"}
-              </span>
             </button>
 
             <button
@@ -398,32 +364,23 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
                   ? "border-amber-500/30 bg-[#251a2e] text-amber-100"
                   : "border-amber-800/25 bg-white text-stone-800"
               }`}
-              title="Toggle Bells & Sarvam AI Voice"
+              title={isGu ? "અવાજ" : "Sound"}
             >
               {soundEnabled || voiceEnabled ? (
                 <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
               ) : (
                 <VolumeX className="w-3.5 h-3.5 text-rose-400" />
               )}
-              <span className="hidden lg:inline">
-                {soundEnabled || voiceEnabled
-                  ? isGu
-                    ? "અવાજ ચાલુ"
-                    : "Voice On"
-                  : isGu
-                  ? "મ્યૂટ"
-                  : "Muted"}
-              </span>
             </button>
 
             <button
               type="button"
               onClick={() => setShowQr(true)}
               className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 2xl:px-3 2xl:py-2 rounded-xl text-[11px] sm:text-xs 2xl:text-sm font-bold bg-amber-500 text-stone-950 hover:bg-amber-400 transition cursor-pointer"
-              title="Share QR & WhatsApp Link"
+              title={isGu ? "શેર" : "Share"}
             >
               <QrCode className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">{isGu ? "શેર / QR" : "Share QR"}</span>
+              <span className="hidden md:inline">{isGu ? "શેર" : "Share"}</span>
             </button>
 
             <button
@@ -434,10 +391,10 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
                   ? "border-amber-500/30 bg-[#251a2e] text-amber-100"
                   : "border-amber-800/25 bg-white text-stone-800"
               }`}
-              title="Full Big LED Screen Mode"
+              title={isGu ? "LED સ્ક્રીન" : "LED screen"}
             >
               <Maximize2 className="w-3.5 h-3.5" />
-              <span className="hidden lg:inline">{isGu ? "LED મોડ" : "LED Kiosk"}</span>
+              <span className="hidden lg:inline">LED</span>
             </button>
           </div>
         </header>
@@ -529,11 +486,9 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
 
           {isTrainMoving && activeStop && (
             <div className="pointer-events-none absolute top-3 left-3 max-w-[calc(100%-10rem)] sm:left-1/2 sm:-translate-x-1/2 z-20 px-4 py-1.5 rounded-full bg-amber-500 text-stone-950 text-xs font-extrabold shadow-xl flex items-center gap-2">
-              <TrainFront className="w-4 h-4" />
+              <CarFront className="w-4 h-4" />
               <span>
-                {isGu
-                  ? `ઉત્સવ ટ્રેન જઈ રહી છે: ${activeStop.venue.shortGu}...`
-                  : `Utsav Express heading to ${activeStop.venue.shortEn}...`}
+                {isGu ? `${activeStop.venue.shortGu} તરફ…` : `To ${activeStop.venue.shortEn}…`}
               </span>
             </div>
           )}
@@ -562,11 +517,6 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
                 <div className="text-xs sm:text-sm xl:text-base 2xl:text-lg opacity-90 line-clamp-2">
                   {isGu ? activeStop.session.descriptionGu : activeStop.session.descriptionEn}
                 </div>
-                {(isGu ? activeStop.session.mainLessonsGu[0] : activeStop.session.mainLessonsEn[0]) && (
-                  <div className="text-xs sm:text-sm 2xl:text-base font-semibold text-emerald-300 pt-0.5">
-                    ✦ {isGu ? activeStop.session.mainLessonsGu[0] : activeStop.session.mainLessonsEn[0]}
-                  </div>
-                )}
               </div>
               <div className="shrink-0 flex sm:flex-col items-center sm:items-end justify-between gap-2 text-right">
                 <div className="text-xs sm:text-base 2xl:text-xl font-extrabold text-amber-300">
@@ -602,7 +552,6 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
               language={language}
               theme={theme}
               isSpeaking={isSpeaking}
-              voiceProvider={voiceProvider}
               onSpeakStop={() => void speakStopNow(activeStop)}
               onStopSpeaking={handleStopSpeaking}
               mobileExpanded={mobilePanelExpanded}
@@ -652,8 +601,8 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
                       ? "થોભાવો"
                       : "Pause"
                     : isGu
-                    ? "ઓટો-ટૂર ચલાવો"
-                    : "Auto-Tour"}
+                    ? "ઓટો"
+                    : "Auto"}
                 </span>
               </button>
 
@@ -679,20 +628,14 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
                     : "bg-white border-amber-800/25 text-stone-800"
                 }`}
               >
-                <option value={8}>8s / stop</option>
-                <option value={12}>12s / stop</option>
-                <option value={20}>20s / stop</option>
+                <option value={8}>8s</option>
+                <option value={12}>12s</option>
+                <option value={20}>20s</option>
               </select>
             </div>
 
             {activeDay && (
               <div className="flex items-center gap-1.5 overflow-x-auto max-w-full py-0.5 [@media(max-height:500px)]:hidden">
-                <span className="hidden sm:flex text-[11px] 2xl:text-xs font-bold opacity-75 shrink-0 items-center gap-1">
-                  <Compass className="w-3.5 h-3.5 text-amber-500" />
-                  {isGu
-                    ? `દિવસ ${toGujaratiDigits(activeDay.dayNumber)} ના સ્થળો:`
-                    : `Day ${activeDay.dayNumber} Venues:`}
-                </span>
                 {stopsInCurrentDay.map((st, idx) => {
                   const isCurrent = st.globalIndex === safeIdx;
                   return (
@@ -771,7 +714,7 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
         <div className="fixed inset-0 z-50 flex overflow-y-auto bg-[#120c18]/88 p-4 backdrop-blur-md">
           <div className="m-auto w-full max-w-xl rounded-3xl border border-amber-400/40 bg-gradient-to-b from-[#251829] via-[#19111f] to-[#2c191a] p-6 sm:p-8 text-center text-[#fdf6ea] shadow-2xl space-y-5">
             <div className="mx-auto w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-stone-950 shadow-xl">
-              <TrainFront className="w-9 h-9" />
+              <CarFront className="w-9 h-9" />
             </div>
 
             <div className="space-y-1.5">
@@ -784,9 +727,7 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
                   : "Mahant Swami Maharaj Rajkot Vicharan"}
               </h2>
               <p className="text-sm text-amber-100/85">
-                {isGu
-                  ? "૩૧ ડિસેમ્બર થી ૧૮ જાન્યુઆરી • ૫-શિખરબદ્ધ રાજકોટ મંદિર ૩D ઉત્સવ ટ્રેન યાત્રા"
-                  : "31 December – 18 January • 5-Shikhar Rajkot Mandir 3D Utsav Express Journey"}
+                {isGu ? "૩૧ ડિસેમ્બર – ૧૮ જાન્યુઆરી" : "31 December – 18 January"}
               </p>
             </div>
 
@@ -822,7 +763,7 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
                 className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 px-5 py-3.5 text-sm font-extrabold text-stone-950 shadow-lg hover:brightness-105 transition cursor-pointer"
               >
                 <Play className="w-4 h-4" />
-                {isGu ? "ઓટો-ટૂર પ્રારંભ (૩ ઘંટડી)" : "Start Auto-Tour (3 Bells)"}
+                {isGu ? "ઓટો ટૂર" : "Auto Tour"}
               </button>
 
               <button
@@ -831,15 +772,9 @@ export function UtsavExperience({ initialDataset, today }: UtsavExperienceProps)
                 className="flex items-center justify-center gap-2 rounded-2xl border border-amber-400/40 bg-[#1e1526] px-5 py-3.5 text-sm font-bold text-amber-100 hover:bg-[#2a1d36] transition cursor-pointer"
               >
                 <Compass className="w-4 h-4 text-amber-400" />
-                {isGu ? "જાતે નિહાળો" : "Explore Manually"}
+                {isGu ? "જાતે નિહાળો" : "Explore"}
               </button>
             </div>
-
-            <p className="text-[11px] text-amber-200/75">
-              {isGu
-                ? "પ્રારંભમાં ૩ મંગળ ઘંટડી વાગશે અને દરેક સ્થળ પર Sarvam AI અવાજ આપોઆપ વર્ણન કરશે."
-                : "Rings 3 auspicious bells at start and auto-narrates each stop with Sarvam AI Voice."}
-            </p>
           </div>
         </div>
       )}

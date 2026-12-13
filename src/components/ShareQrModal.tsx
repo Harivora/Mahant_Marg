@@ -40,8 +40,8 @@ export function ShareQrModal({ open, onClose, domain, language }: ShareQrModalPr
   if (!open) return null;
 
   const whatsappText = isGu
-    ? `જય સ્વામિનારાયણ! પરમ પૂજ્ય મહંત સ્વામી મહારાજના રાજકોટ વિચરણ (૩૧ ડિસે. – ૧૮ જાન્યુ.)ની અનોખી 2D ઉત્સવ ટ્રેન યાત્રા અહીં નિહાળો: ${shareUrl}`
-    : `Jay Swaminarayan! Experience Param Pujya Mahant Swami Maharaj's Rajkot Vicharan (31 Dec – 18 Jan) on our interactive 2D BAPS Rajkot Utsav Train Map: ${shareUrl}`;
+    ? `જય સ્વામિનારાયણ! પરમ પૂજ્ય મહંત સ્વામી મહારાજના રાજકોટ વિચરણ (૩૧ ડિસે. – ૧૮ જાન્યુ.) અહીં નિહાળો: ${shareUrl}`
+    : `Jay Swaminarayan! Experience Param Pujya Mahant Swami Maharaj's Rajkot Vicharan (31 Dec – 18 Jan) on the BAPS Rajkot live map: ${shareUrl}`;
 
   const handleCopy = async () => {
     try {

@@ -225,7 +225,7 @@ export default function VolunteerPortalPage() {
       if (json.backend) setStorageInfo({ backend: json.backend, persistent: Boolean(json.persistent) });
       setNotice({
         type: "ok",
-        text: "Saved! Post-session lessons, sources & notes are now live on the 2D Train Map.",
+        text: "Saved! Post-session lessons, sources & notes are now live on the map.",
       });
     } catch {
       setNotice({ type: "err", text: "Network error while saving." });
@@ -262,7 +262,7 @@ export default function VolunteerPortalPage() {
             className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/30 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-slate-800"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            View Live Train Map
+            View Live Map
           </Link>
           <button
             type="button"

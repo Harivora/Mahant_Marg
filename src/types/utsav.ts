@@ -19,10 +19,10 @@ export interface CampusVenue {
   /** Position of the landmark building on the 1600x900 SVG canvas */
   x: number;
   y: number;
-  /** Position of the railway station platform along the track */
+  /** Position of the golf-car stop on the campus path */
   stationX: number;
   stationY: number;
-  /** Normalized position [0..1) along the closed campus railway loop */
+  /** Normalized position [0..1) along the closed campus path loop */
   trackFraction: number;
   iconType: VenueIconType;
   accentColor: string;
