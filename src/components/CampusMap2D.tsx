@@ -6,6 +6,7 @@ import type { CampusVenue, FlattenedStop, UtsavDay } from "@/types/utsav";
 import { buildClosedTrackSegments, buildFullClosedPathD } from "@/lib/track-geometry";
 import { CampusLandmarkArt } from "@/components/CampusLandmarkArt";
 import { GolfCartSvg, type CarTransform } from "@/components/GolfCartSvg";
+import { locate, poseOf, type LiveSource } from "@/lib/schedule";
 
 const CANVAS_W = 1800;
 const CANVAS_H = 1050;
@@ -20,6 +21,8 @@ interface CampusMap2DProps {
   onSelectVenue: (venueId: string) => void;
   onTrainMoveStateChange?: (moving: boolean) => void;
   onTrainArrivedAtTarget?: (stop: FlattenedStop) => void;
+  /** When set, the cart follows this schedule and ignores activeStop for movement */
+  live?: LiveSource | null;
 }
 
 function getTransformAtDist(pathEl: SVGPathElement, totalLen: number, dist: number): CarTransform {
@@ -103,6 +106,7 @@ export function CampusMap2D({
   onSelectVenue,
   onTrainMoveStateChange,
   onTrainArrivedAtTarget,
+  live = null,
 }: CampusMap2DProps) {
   const isEvening = theme === "evening";
 
@@ -195,10 +199,67 @@ export function CampusMap2D({
   }, [fullPathD, venues.length]);
 
   // Latest props, read by the animation without restarting it
-  const latestRef = useRef({ activeStop, onTrainArrivedAtTarget, onTrainMoveStateChange });
+  const latestRef = useRef({ activeStop, onTrainArrivedAtTarget, onTrainMoveStateChange, live });
   useEffect(() => {
-    latestRef.current = { activeStop, onTrainArrivedAtTarget, onTrainMoveStateChange };
+    latestRef.current = { activeStop, onTrainArrivedAtTarget, onTrainMoveStateChange, live };
   });
+  const isLive = live !== null;
+
+  // Live mode: the cart is placed from the schedule clock every frame and chases it smoothly
+  useEffect(() => {
+    if (!isLive) return;
+    let raf = 0;
+    let last = performance.now();
+    let first = true;
+    let prevTarget = 0;
+    let movingNow = false;
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      const src = latestRef.current.live;
+      const pathEl = fullPathRef.current;
+      const total = totalLengthRef.current;
+      if (!src || !pathEl || !total) return;
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      const pose = poseOf(locate(src.schedule, src.getNow()));
+      const a = stationDistancesRef.current.get(pose.fromVenueId);
+      const b = stationDistancesRef.current.get(pose.toVenueId);
+      if (a === undefined || b === undefined) return;
+      const fwd = (((b - a) % total) + total) % total;
+      const p = pose.progress;
+      const eased = p * p * (3 - 2 * p);
+      const target = (a + fwd * eased) % total;
+      const cur = currentDistRef.current;
+      let delta = (((target - cur) % total) + total) % total;
+      let step: number;
+      if (first || (delta > total * 0.5 && delta < total - 3)) {
+        // First frame, or the clock jumped backwards: place the cart directly
+        step = delta;
+        first = false;
+      } else {
+        const trackSpeed = dt > 0 ? ((((target - prevTarget) % total) + total) % total) / dt : 0;
+        step = Math.min(delta * (1 - Math.exp(-6 * dt)), Math.max(420, trackSpeed * 1.6) * dt);
+      }
+      prevTarget = target;
+      delta = step;
+      const nextDist = (cur + step) % total;
+      currentDistRef.current = nextDist;
+      setWalkPhase((w) => w + step);
+      updateCart(pathEl, total, nextDist);
+      const speed = dt > 0 ? step / dt : 0;
+      const moving = movingNow ? speed > 3 : speed > 9;
+      if (moving !== movingNow) {
+        movingNow = moving;
+        isMovingRef.current = moving;
+        setIsMoving(moving);
+        latestRef.current.onTrainMoveStateChange?.(moving);
+        const stopNow = latestRef.current.activeStop;
+        if (!moving && stopNow) latestRef.current.onTrainArrivedAtTarget?.(stopNow);
+      }
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [isLive]);
 
   const targetKey = activeStop
     ? `${activeStop.day.id}:${activeStop.session.id}:${activeStop.venue.id}`
@@ -213,6 +274,7 @@ export function CampusMap2D({
 
     const isInitialMount = lastTargetStopIdRef.current === null;
     lastTargetStopIdRef.current = targetKey;
+    if (latestRef.current.live) return;
 
     const setMoving = (moving: boolean) => {
       isMovingRef.current = moving;

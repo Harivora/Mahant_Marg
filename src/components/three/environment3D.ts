@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /** Deterministic PRNG (mulberry32) so the scene looks identical on every load and device. */
 export function seededRandom(seed: number): () => number {
@@ -148,12 +148,11 @@ function paint(geo: THREE.BufferGeometry, base: RGB, top: RGB, rnd: () => number
   const h = Math.max(0.001, bb.max.y - bb.min.y);
   const pos = g.getAttribute("position");
   const col = new Float32Array(pos.count * 3);
-  // Same colour for the 3 corners of a triangle gives a crisp low-poly facet look.
+  // Colour follows height per vertex (smooth), with a faint per-facet variation for a hand-painted feel.
   for (let i = 0; i < pos.count; i += 3) {
-    const y = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
-    const t = THREE.MathUtils.clamp((y - bb.min.y) / h, 0, 1);
-    const n = (rnd() - 0.5) * noise;
+    const n = (rnd() - 0.5) * noise * 0.55;
     for (let k = 0; k < 3; k++) {
+      const t = THREE.MathUtils.clamp((pos.getY(i + k) - bb.min.y) / h, 0, 1);
       for (let c = 0; c < 3; c++) {
         col[(i + k) * 3 + c] = THREE.MathUtils.clamp(base[c] + (top[c] - base[c]) * t + n, 0, 1);
       }
@@ -177,8 +176,13 @@ function lumpy(radius: number, rnd: () => number, detail = 1, squash = 1): THREE
     }
     pos.setXYZ(i, pos.getX(i) * k, pos.getY(i) * k * squash, pos.getZ(i) * k);
   }
-  g.computeVertexNormals();
-  return g;
+  // Weld coincident vertices so the normals average across faces and the foliage shades smoothly
+  g.deleteAttribute("normal");
+  g.deleteAttribute("uv");
+  const welded = mergeVertices(g, 1e-3);
+  g.dispose();
+  welded.computeVertexNormals();
+  return welded;
 }
 
 function cyl(rTop: number, rBot: number, h: number, seg = 7): THREE.BufferGeometry {
@@ -188,7 +192,7 @@ function cyl(rTop: number, rBot: number, h: number, seg = 7): THREE.BufferGeomet
 function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const merged = mergeGeometries(parts, false)!;
   parts.forEach((p) => p.dispose());
-  merged.computeVertexNormals();
+  // keep the smooth per-part normals so foliage shades as soft masses, not hard facets
   return merged;
 }
 
@@ -219,7 +223,7 @@ function makeNeem(seed: number): THREE.BufferGeometry {
     [0.9, 6.0, -0.6, 1.4],
   ];
   blobs.forEach(([x, y, z, r], i) => {
-    const b = lumpy(r, rnd, 1, 0.78);
+    const b = lumpy(r, rnd, 2, 0.78);
     b.translate(x, y, z);
     const warm = rnd() * 0.05;
     parts.push(paint(b, [0.1 + warm, 0.27 + i * 0.01, 0.12], [0.28 + warm, 0.52, 0.2], rnd, 0.07));
@@ -235,7 +239,7 @@ function makeAshoka(seed: number): THREE.BufferGeometry {
   trunk.translate(0, 0.8, 0);
   parts.push(paint(trunk, [0.2, 0.14, 0.09], [0.3, 0.22, 0.14], rnd, 0.03));
   [[1.5, 1.35], [2.5, 1.2], [3.6, 1.0], [4.7, 0.78], [5.7, 0.5]].forEach(([y, r], i) => {
-    const b = lumpy(r * 1.0, rnd, 1, 1.5);
+    const b = lumpy(r * 1.0, rnd, 2, 1.5);
     b.translate(0, y + 0.4, 0);
     parts.push(paint(b, [0.07, 0.24 + i * 0.01, 0.1], [0.17, 0.44, 0.16], rnd, 0.06));
   });
@@ -288,7 +292,7 @@ function makeShrub(seed: number, flowers: boolean): THREE.BufferGeometry {
   const rnd = seededRandom(seed);
   const parts: THREE.BufferGeometry[] = [];
   [[0, 0.5, 0, 0.8], [0.7, 0.4, 0.3, 0.6], [-0.6, 0.4, -0.3, 0.65]].forEach(([x, y, z, r]) => {
-    const b = lumpy(r, rnd, 1, 0.8);
+    const b = lumpy(r, rnd, 2, 0.8);
     b.translate(x, y, z);
     parts.push(paint(b, [0.1, 0.3, 0.12], [0.22, 0.5, 0.2], rnd, 0.06));
   });
@@ -326,9 +330,28 @@ export function buildVegetation(placements: PlantPlacement[], isEvening: boolean
     vertexColors: true,
     roughness: 0.88,
     metalness: 0,
-    color: isEvening ? 0x7f98a0 : 0xffffff,
-    flatShading: true,
+    color: isEvening ? 0x8aa0a4 : 0xffffff,
   });
+  // Gentle wind: foliage sways more the higher it is, each tree out of step with its neighbours
+  const wind = { value: 0 };
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWind = wind;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uWind;")
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        float swayAmt = smoothstep(0.8, 9.0, position.y);
+        #ifdef USE_INSTANCING
+          vec2 ip = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
+        #else
+          vec2 ip = vec2(0.0);
+        #endif
+        transformed.x += sin(uWind * 1.25 + ip.x * 0.37 + position.y * 0.55) * 0.16 * swayAmt;
+        transformed.z += cos(uWind * 1.05 + ip.y * 0.31 + position.y * 0.45) * 0.11 * swayAmt;`
+      );
+  };
+  group.userData.wind = wind;
   const makers: Record<PlantKind, () => THREE.BufferGeometry> = {
     neem: () => makeNeem(101),
     ashoka: () => makeAshoka(202),

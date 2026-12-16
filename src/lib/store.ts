@@ -1,6 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import { createInitialDataset, DEFAULT_VENUES, LAYOUT_VERSION, LEGACY_SITE_TITLES } from "@/lib/seed-data";
+import { sessionClockTimes } from "@/lib/schedule";
 import type { UtsavDataset } from "@/types/utsav";
 
 /** Data that already has the current venue ids: take the new positions once, keep everything else. */
@@ -41,6 +42,31 @@ function withCurrentTitles(dataset: UtsavDataset): UtsavDataset {
       siteTitleEn: c.siteTitleEn === LEGACY_SITE_TITLES.en ? fresh.siteTitleEn : c.siteTitleEn,
       siteTitleGu: c.siteTitleGu === LEGACY_SITE_TITLES.gu ? fresh.siteTitleGu : c.siteTitleGu,
     },
+  };
+}
+
+/**
+ * Layout 4: sessions get explicit clock times, the site opens in daytime, and the live schedule
+ * rests at Sant Ashram. Everything an admin typed (texts, photos, lessons) is kept.
+ */
+function withCurrentDefaults(dataset: UtsavDataset): UtsavDataset {
+  const c = dataset.config;
+  return {
+    ...dataset,
+    config: {
+      ...c,
+      defaultTheme: c.defaultTheme === "evening" ? "sandstone" : c.defaultTheme,
+      domain: c.domain === "baphrajkot.org" ? "bapsrajkot.org" : c.domain,
+      restVenueId: c.restVenueId || "sant-ashram",
+    },
+    days: dataset.days.map((d) => ({
+      ...d,
+      sessions: d.sessions.map((s) => {
+        if (s.startTime && s.endTime) return s;
+        const t = sessionClockTimes(s);
+        return { ...s, startTime: t.start, endTime: t.end };
+      }),
+    })),
   };
 }
 
@@ -130,7 +156,7 @@ async function upgradeLayout(stored: UtsavDataset, target: DataSource): Promise<
     const ids = new Set(stored.venues.map((v) => v.id));
     const hasCurrentVenues = DEFAULT_VENUES.every((v) => ids.has(v.id));
     const upgraded: UtsavDataset = {
-      ...withCurrentTitles(hasCurrentVenues ? withCurrentGeometry(stored) : rebuildFromSeed(stored)),
+      ...withCurrentDefaults(withCurrentTitles(hasCurrentVenues ? withCurrentGeometry(stored) : rebuildFromSeed(stored))),
       version: (stored.version || 0) + 1,
       updatedAt: new Date().toISOString(),
     };

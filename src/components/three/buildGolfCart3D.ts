@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { createDevoteeFigure3D } from "@/components/three/buildCampusDevotees3D";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { createDevoteeFigure3D, type WalkLimbs } from "@/components/three/buildCampusDevotees3D";
 
 /**
  * Swamishri's decorated electric golf car, modelled on the BAPS vicharan car:
@@ -10,11 +11,7 @@ import { createDevoteeFigure3D } from "@/components/three/buildCampusDevotees3D"
  * Life size (1 unit ≈ 1 m). Local +Z is forward, ground is y = 0.
  */
 
-export interface CartEscort3D {
-  leftLeg: THREE.Mesh;
-  rightLeg: THREE.Mesh;
-  leftArm: THREE.Object3D;
-  rightArm: THREE.Object3D;
+export interface CartEscort3D extends WalkLimbs {
   phase: number;
 }
 
@@ -23,8 +20,11 @@ export interface BuiltGolfCart3D {
   /** Rotate about local X to roll */
   wheels: THREE.Object3D[];
   escorts: CartEscort3D[];
+  /** The car body, so it can pitch, roll and bob on its suspension */
+  body: THREE.Group;
   /** Swamishri's raised blessing arm, animated gently */
   blessingArm: THREE.Object3D;
+  blessingElbow: THREE.Object3D;
   /** Emissive string-light material (evening glow) */
   lightMat: THREE.MeshStandardMaterial;
 }
@@ -170,7 +170,13 @@ export function buildGolfCart3D(isEvening: boolean): BuiltGolfCart3D {
   const W = 1.5;
   const halfW = W / 2;
 
-  const paintMat = new THREE.MeshStandardMaterial({ color: 0xf7f7f5, roughness: 0.28, metalness: 0.15 });
+  const paintMat = new THREE.MeshPhysicalMaterial({
+    color: 0xfaf8f2,
+    roughness: 0.3,
+    metalness: 0.12,
+    clearcoat: 1,
+    clearcoatRoughness: 0.1,
+  });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x1f2329, roughness: 0.6, metalness: 0.2 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.18, metalness: 0.95 });
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.9 });
@@ -295,8 +301,8 @@ export function buildGolfCart3D(isEvening: boolean): BuiltGolfCart3D {
       rodBetween(new THREE.Vector3(x, 0.86, rearPostZ), new THREE.Vector3(x, roofY, rearPostZ), pillarR, paintMat)
     );
   }
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(W + 0.1, 0.07, 2.72), paintMat);
-  roof.position.set(0, roofY + 0.035, -0.4);
+  const roof = new THREE.Mesh(new RoundedBoxGeometry(W + 0.1, 0.09, 2.72, 3, 0.04), paintMat);
+  roof.position.set(0, roofY + 0.04, -0.4);
   const roofLip = new THREE.Mesh(new THREE.BoxGeometry(W + 0.14, 0.035, 2.76), trimMat);
   roofLip.position.set(0, roofY - 0.005, -0.4);
   cart.add(roof, roofLip);
@@ -333,30 +339,27 @@ export function buildGolfCart3D(isEvening: boolean): BuiltGolfCart3D {
   cart.add(steering, column);
 
   // ---- people in the car
-  const driver = createDevoteeFigure3D("man", "darshan-sitting", 4);
-  driver.group.scale.setScalar(0.8);
-  driver.group.position.set(driverX, 0.93, 0.24);
-  driver.leftArm.rotation.set(-1.25, 0, -0.1);
-  driver.rightArm.rotation.set(-1.25, 0, 0.1);
+  const driver = createDevoteeFigure3D("man", "seated", 4);
+  driver.group.scale.multiplyScalar(0.9);
+  driver.group.position.set(driverX, 0.5, 0.17);
+  driver.leftArm.rotation.set(-0.95, 0, 0.1);
+  driver.rightArm.rotation.set(-0.95, 0, -0.1);
+  driver.leftElbow!.rotation.set(-0.7, 0, 0);
+  driver.rightElbow!.rotation.set(-0.7, 0, 0);
   driver.head.rotation.x = 0;
-  driver.torso.rotation.x = 0;
+  driver.torso.rotation.x = 0.04;
   cart.add(driver.group);
 
-  const swamishri = createDevoteeFigure3D("sant", "darshan-sitting", 0);
-  swamishri.group.scale.setScalar(0.8);
-  swamishri.group.position.set(0, 1.0, -0.86);
-  swamishri.head.rotation.x = 0.05;
+  // Swamishri sits cross-legged on the raised saffron gaddi, right hand raised in blessing
+  const swamishri = createDevoteeFigure3D("swami", "darshan-sitting", 0);
+  swamishri.group.scale.multiplyScalar(0.92);
+  swamishri.group.position.set(0, 1.0, -0.9);
+  swamishri.head.rotation.x = 0.04;
   swamishri.torso.rotation.x = 0;
-  swamishri.leftArm.rotation.set(-0.7, 0, -0.25);
-  swamishri.rightArm.rotation.set(-2.15, 0, 0.3);
-  // marigold garland
-  const garland = new THREE.Mesh(
-    new THREE.TorusGeometry(0.2, 0.045, 8, 20),
-    new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.85 })
-  );
-  garland.position.set(0, 0.56, 0.05);
-  garland.rotation.x = Math.PI / 2 - 0.35;
-  swamishri.torso.add(garland);
+  swamishri.leftArm.rotation.set(-0.45, 0, 0.12);
+  swamishri.leftElbow!.rotation.set(-0.85, 0, 0);
+  swamishri.rightArm.rotation.set(-0.15, 0, 0.95);
+  swamishri.rightElbow!.rotation.set(-1.45, 0, 0);
   cart.add(swamishri.group);
 
   // ---- flower garlands outlining the canopy (white & pink), plus string lights
@@ -444,6 +447,73 @@ export function buildGolfCart3D(isEvening: boolean): BuiltGolfCart3D {
     cart.add(f);
   }
 
+  // pink-and-white cloth valance with gold tassels hanging from the canopy edge
+  const valanceGeo = new THREE.BoxGeometry(0.1, 0.12, 0.012);
+  const valanceMat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
+  const edge: THREE.Vector3[] = [];
+  const zFront = 0.78;
+  const zBack = -1.74;
+  for (const side of [-1, 1]) {
+    edge.push(...samplePolyline([new THREE.Vector3(side * (halfW + 0.05), roofY - 0.02, zFront), new THREE.Vector3(side * (halfW + 0.05), roofY - 0.02, zBack)], 0.11));
+  }
+  edge.push(...samplePolyline([new THREE.Vector3(-halfW - 0.05, roofY - 0.02, zBack), new THREE.Vector3(halfW + 0.05, roofY - 0.02, zBack)], 0.11));
+  const valance = new THREE.InstancedMesh(valanceGeo, valanceMat, edge.length);
+  const tasselGeo = new THREE.ConeGeometry(0.018, 0.07, 6);
+  tasselGeo.rotateX(Math.PI);
+  const tassels = new THREE.InstancedMesh(tasselGeo, goldMat, edge.length);
+  const vColA = new THREE.Color(0xf3a0c4);
+  const vColB = new THREE.Color(0xfdf6ee);
+  edge.forEach((p, i) => {
+    const alongX = Math.abs(p.z - zBack) < 0.001;
+    tmp.position.set(p.x, p.y - 0.06, p.z);
+    tmp.rotation.set(0, alongX ? 0 : Math.PI / 2, 0);
+    tmp.updateMatrix();
+    valance.setMatrixAt(i, tmp.matrix);
+    valance.setColorAt(i, i % 2 === 0 ? vColA : vColB);
+    tmp.position.y -= 0.1;
+    tmp.updateMatrix();
+    tassels.setMatrixAt(i, tmp.matrix);
+  });
+  tmp.rotation.set(0, 0, 0);
+  cart.add(valance, tassels);
+
+  // wing mirrors
+  for (const side of [-1, 1]) {
+    const arm = rodBetween(new THREE.Vector3(side * (halfW - 0.02), 1.0, 0.86), new THREE.Vector3(side * (halfW + 0.12), 1.08, 0.8), 0.012, trimMat);
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.1, 0.15), chromeMat);
+    mirror.position.set(side * (halfW + 0.14), 1.1, 0.78);
+    cart.add(arm, mirror);
+  }
+
+  // soft contact shadow so the car sits on the ground even without real shadows
+  const shadowCanvas = document.createElement("canvas");
+  shadowCanvas.width = shadowCanvas.height = 128;
+  const sctx = shadowCanvas.getContext("2d")!;
+  const grad = sctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+  grad.addColorStop(0, "rgba(0,0,0,0.55)");
+  grad.addColorStop(1, "rgba(0,0,0,0)");
+  sctx.fillStyle = grad;
+  sctx.fillRect(0, 0, 128, 128);
+  const blob = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.3, 4.6),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shadowCanvas), transparent: true, depthWrite: false })
+  );
+  blob.rotation.x = -Math.PI / 2;
+  blob.position.set(0, 0.02, 0);
+  blob.renderOrder = 1;
+  root.add(blob);
+
+  // headlights glow after dusk
+  if (isEvening) {
+    const beam = new THREE.SpotLight(0xfff0d0, 38, 26, 0.55, 0.65, 1.4);
+    beam.position.set(0, 0.8, 1.7);
+    beam.target.position.set(0, 0.2, 9);
+    cart.add(beam, beam.target);
+    const warm = new THREE.PointLight(0xffc477, 3.2, 6, 2);
+    warm.position.set(0, 1.9, -0.3);
+    cart.add(warm);
+  }
+
   cart.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
       o.castShadow = true;
@@ -470,11 +540,16 @@ export function buildGolfCart3D(isEvening: boolean): BuiltGolfCart3D {
     escorts.push({
       leftLeg: rig.leftLeg,
       rightLeg: rig.rightLeg,
+      leftKnee: rig.leftKnee,
+      rightKnee: rig.rightKnee,
       leftArm: rig.leftArm,
       rightArm: rig.rightArm,
+      leftElbow: rig.leftElbow,
+      rightElbow: rig.rightElbow,
+      skirted: rig.skirted,
       phase: i * 1.7,
     });
   });
 
-  return { root, wheels, escorts, blessingArm: swamishri.rightArm, lightMat };
+  return { root, body: cart, wheels, escorts, blessingArm: swamishri.rightArm, blessingElbow: swamishri.rightElbow!, lightMat };
 }

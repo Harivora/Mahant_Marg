@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { buildGlowSprites } from "./vfx3D";
 import { applyWorldScaleUVs, createMarbleMap, createStoneMaps } from "./materials3D";
 import type { CampusVenue } from "@/types/utsav";
 import {
@@ -350,7 +351,7 @@ function createTrueNagaraShikhar3D(
   const crossbar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.05, 6), poleMat);
   crossbar.rotation.z = Math.PI / 2;
   crossbar.position.y = height + 3.75;
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.88, 4, 1), flagMat);
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.88, 10, 3), flagMat);
   flag.position.set(0.88, height + 3.35, 0);
   group.add(pole, crossbar, flag);
   animatedFlags.push(flag);
@@ -716,6 +717,10 @@ export interface BuiltCampus3D {
   animatedFlags: THREE.Mesh[];
   animatedWalkers: AnimatedWalker3D[];
   animatedDarshans: AnimatedDarshan3D[];
+  /** Time value that drives the foliage wind; set it every frame */
+  windUniform: { value: number };
+  /** Tree trunks and canopies the camera must keep out of */
+  obstacles: Array<{ x: number; z: number; r: number }>;
 }
 
 export function buildMandirCampus3D(
@@ -728,26 +733,28 @@ export function buildMandirCampus3D(
   const animatedFlags: THREE.Mesh[] = [];
   const animatedWalkers: AnimatedWalker3D[] = [];
   const animatedDarshans: AnimatedDarshan3D[] = [];
+  let windUniform: { value: number } = { value: 0 };
+  let obstacles: Array<{ x: number; z: number; r: number }> = [];
 
   // Authentic Rajkot Mandir Sandstone & Evening Pink-Gold Floodlight Materials
   const mandirStoneMat = new THREE.MeshStandardMaterial({
-    color: isEvening ? 0xe8a878 : 0xdf9e6b,
-    roughness: 0.56,
-    metalness: 0.04,
-    emissive: isEvening ? 0x5a2408 : 0x000000,
-    emissiveIntensity: isEvening ? 0.3 : 0,
+    color: isEvening ? 0xf0bfa5 : 0xe9b496,
+    roughness: 0.62,
+    metalness: 0.0,
+    emissive: isEvening ? 0x6b2a18 : 0x000000,
+    emissiveIntensity: isEvening ? 0.28 : 0,
   });
   const mandirShadeMat = new THREE.MeshStandardMaterial({
-    color: isEvening ? 0xa8603c : 0xb56d40,
-    roughness: 0.64,
+    color: isEvening ? 0xcf9279 : 0xd99f84,
+    roughness: 0.68,
   });
   const haveliStoneMat = new THREE.MeshStandardMaterial({
-    color: isEvening ? 0xd9906a : 0xe9bc95,
-    roughness: 0.62,
+    color: isEvening ? 0xeab49a : 0xe5b094,
+    roughness: 0.66,
   });
   const haveliDarkMat = new THREE.MeshStandardMaterial({
-    color: isEvening ? 0x8a3d2a : 0xac5e3e,
-    roughness: 0.68,
+    color: isEvening ? 0xb56b53 : 0xc87c62,
+    roughness: 0.72,
   });
   const marbleMat = new THREE.MeshStandardMaterial({
     color: isEvening ? 0xfce7f3 : 0xf7efe4,
@@ -760,10 +767,11 @@ export function buildMandirCampus3D(
     metalness: 0.85,
   });
   const jaliGlowMat = new THREE.MeshStandardMaterial({
-    color: isEvening ? 0xfde047 : 0x733f25,
+    color: isEvening ? 0xfde047 : 0x5a3a26,
     emissive: isEvening ? 0xfbbf24 : 0x000000,
     emissiveIntensity: isEvening ? 1.35 : 0,
-    roughness: 0.4,
+    roughness: isEvening ? 0.4 : 0.85,
+    metalness: 0,
   });
   const flagMat = new THREE.MeshStandardMaterial({
     color: 0xf97316,
@@ -797,6 +805,15 @@ export function buildMandirCampus3D(
   outerEarth.position.set(0, -0.06, 0);
   outerEarth.receiveShadow = true;
   root.add(outerEarth);
+
+  // Endless ground beyond the campus so the horizon dissolves into the haze instead of ending in an edge
+  const farGround = new THREE.Mesh(
+    new THREE.PlaneGeometry(6000, 6000),
+    new THREE.MeshBasicMaterial({ color: isEvening ? 0x6a5560 : 0xd5c7a8 })
+  );
+  farGround.rotation.x = -Math.PI / 2;
+  farGround.position.y = -0.3;
+  root.add(farGround);
 
   const plazaTex = createSubtleMarblePlazaTexture(isEvening);
   const courtyardFloor = new THREE.Mesh(
@@ -900,7 +917,13 @@ export function buildMandirCampus3D(
       });
     }
   }
-  root.add(buildVegetation(plants, isEvening));
+  const treeRadius: Record<string, number> = { neem: 3.6, ashoka: 1.5, palm: 1.4, shrub: 0, flowerShrub: 0 };
+  obstacles = plants
+    .filter((p) => treeRadius[p.kind] > 0)
+    .map((p) => ({ x: p.x, z: p.z, r: treeRadius[p.kind] * (p.scale ?? 1) * 1.1 }));
+  const vegetation = buildVegetation(plants, isEvening);
+  windUniform = vegetation.userData.wind as { value: number };
+  root.add(vegetation);
 
   // Street lamps along both footpaths of Kalawad Rd and the east footpath of Sahakar Nagar Rd
   {
@@ -927,6 +950,18 @@ export function buildMandirCampus3D(
       }
     }
     root.add(buildStreetLamps(lamps, isEvening));
+    if (isEvening) {
+      // soft halos around each lamp head
+      root.add(
+        buildGlowSprites(
+          lamps.map(
+            (l) => new THREE.Vector3(l.x + Math.cos(l.rotY) * 1.35, 5.0, l.z - Math.sin(l.rotY) * 1.35)
+          ),
+          "255,214,140",
+          9
+        )
+      );
+    }
   }
   if (!isEvening) root.add(buildClouds());
 
@@ -1109,7 +1144,7 @@ export function buildMandirCampus3D(
   const ashramGroup = createSantAshramQuadrangle3D(
     36,
     15,
-    marbleMat,
+    haveliStoneMat,
     haveliDarkMat,
     goldMat,
     jaliGlowMat,
@@ -1137,6 +1172,21 @@ export function buildMandirCampus3D(
   const mandirGroup = new THREE.Group();
   mandirGroup.position.set(22, 0, 8);
   mandirGroup.rotation.y = 0.62;
+
+  if (isEvening) {
+    // Pink and gold floodlights washing the shikhars, as at the real mandir after dark
+    const floods: Array<[number, number, number, number]> = [
+      [-14, 1.2, 25, 0xff8fb8],
+      [0, 1.2, 27, 0xffc27a],
+      [14, 1.2, 25, 0xff8fb8],
+    ];
+    floods.forEach(([fx, fy, fz, col]) => {
+      const spot = new THREE.SpotLight(col, 520, 70, 0.62, 0.95, 1.5);
+      spot.position.set(fx, fy, fz);
+      spot.target.position.set(fx * 0.35, 17, -4);
+      mandirGroup.add(spot, spot.target);
+    });
+  }
 
   // Multi-Tiered Carved Jagati & Adhishthana Terrace Plinth (40x25 Grand Footprint)
   const plinthBase = new THREE.Mesh(new THREE.BoxGeometry(40.8, 0.75, 25.8), mandirShadeMat);
@@ -1873,5 +1923,7 @@ export function buildMandirCampus3D(
     animatedFlags,
     animatedWalkers,
     animatedDarshans,
+    windUniform,
+    obstacles,
   };
 }
