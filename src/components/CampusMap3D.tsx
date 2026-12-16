@@ -26,6 +26,9 @@ import {
   type BuiltCampus3D,
 } from "@/components/three/buildMandirCampus3D";
 import { buildGolfCart3D, type BuiltGolfCart3D } from "@/components/three/buildGolfCart3D";
+import { applyWalkPose } from "@/components/three/buildCampusDevotees3D";
+import { buildSky3D } from "@/components/three/sky3D";
+import { buildAmbientVfx, waveFlag } from "@/components/three/vfx3D";
 import { locate, poseOf, type LiveSource } from "@/lib/schedule";
 
 const WHEEL_RADIUS = 0.3;
@@ -64,30 +67,6 @@ function createRenderer(lowQuality: boolean): THREE.WebGLRenderer | null {
 
 function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-}
-
-function createSkyDomeTexture(isEvening: boolean): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 256;
-  const ctx = canvas.getContext("2d")!;
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  if (isEvening) {
-    grad.addColorStop(0, "#192038");
-    grad.addColorStop(0.45, "#2d2c42");
-    grad.addColorStop(0.75, "#784950");
-    grad.addColorStop(1, "#c47d59");
-  } else {
-    grad.addColorStop(0, "#6ba5d9");
-    grad.addColorStop(0.55, "#bdd8eb");
-    grad.addColorStop(0.85, "#f2e1c9");
-    grad.addColorStop(1, "#edd0ab");
-  }
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 64, 256);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
 }
 
 export function CampusMap3D({
@@ -176,13 +155,9 @@ export function CampusMap3D({
     const height = container.clientHeight || 600;
 
     const scene = new THREE.Scene();
-    const skyTex = createSkyDomeTexture(isEvening);
-    const skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(360, 24, 16),
-      new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide })
-    );
-    scene.add(skyDome);
-    scene.fog = new THREE.FogExp2(isEvening ? 0x261d2e : 0xf1dbc0, isEvening ? 0.0018 : 0.0011);
+    const sky = buildSky3D(isEvening);
+    scene.add(sky.mesh);
+    scene.fog = new THREE.FogExp2(sky.horizonColor, isEvening ? 0.0021 : 0.0013);
 
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 650);
     camera.position.set(-28, 38, 92);
@@ -190,18 +165,17 @@ export function CampusMap3D({
 
     const renderer = createRenderer(lowQuality);
     if (!renderer) {
-      skyDome.geometry.dispose();
-      (skyDome.material as THREE.Material).dispose();
-      skyTex.dispose();
+      sky.mesh.geometry.dispose();
+      (sky.mesh.material as THREE.Material).dispose();
       onUnavailableRef.current?.();
       return;
     }
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowQuality ? 1 : 2));
     renderer.shadowMap.enabled = !lowQuality;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = isEvening ? 1.12 : 1.04;
+    renderer.toneMappingExposure = isEvening ? 1.0 : 0.98;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
 
@@ -269,7 +243,7 @@ export function CampusMap3D({
           envTarget = pmrem.fromEquirectangular(hdr);
           pmrem.dispose();
           scene.environment = envTarget.texture;
-          scene.environmentIntensity = isEvening ? 0.35 : 0.55;
+          scene.environmentIntensity = isEvening ? 0.35 : 0.3;
           // The environment now supplies most of the ambient light
           hemi.intensity *= 0.55;
         }
@@ -277,39 +251,29 @@ export function CampusMap3D({
       });
     }
 
-    // Clean Sun / Twilight Illumination
+    // Sun (or low evening sun) and sky light, matched to the sky shader's sun position
     const hemi = new THREE.HemisphereLight(
-      isEvening ? 0x818cf8 : 0xfff7ed,
-      isEvening ? 0x2e1a29 : 0xc27849,
-      isEvening ? 0.68 : 0.95
+      isEvening ? 0x8b7fd0 : 0xeef1f5,
+      isEvening ? 0x3a2430 : 0xdab48a,
+      isEvening ? 0.7 : 0.9
     );
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(isEvening ? 0xc7d2fe : 0xfff1d6, isEvening ? 0.95 : 2.1);
-    sun.position.set(85, 110, 72);
+    const sun = new THREE.DirectionalLight(isEvening ? 0xffa763 : 0xfff0d2, isEvening ? 2.7 : 2.15);
+    sun.position.copy(sky.sunDirection).multiplyScalar(170);
     sun.castShadow = !lowQuality;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = 360;
+    sun.shadow.camera.near = 20;
+    sun.shadow.camera.far = 420;
     const d = 165;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
-    sun.shadow.bias = -0.0005;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.35;
+    sun.shadow.radius = 2.5;
     scene.add(sun);
-
-    if (isEvening) {
-      const starGeo = new THREE.BufferGeometry();
-      const starPts: number[] = [];
-      for (let i = 0; i < 200; i++) {
-        const theta = Math.random() * Math.PI * 2;
-        const r = 210 + Math.random() * 80;
-        starPts.push(Math.cos(theta) * r, 45 + Math.random() * 110, Math.sin(theta) * r);
-      }
-      starGeo.setAttribute("position", new THREE.Float32BufferAttribute(starPts, 3));
-      scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xfef3c7, size: 1.05 })));
-    }
 
     const campus = buildMandirCampus3D(venues, isEvening);
     scene.add(campus.root);
@@ -318,6 +282,9 @@ export function CampusMap3D({
     const cart = buildGolfCart3D(isEvening);
     scene.add(cart.root);
     cartRef.current = cart;
+
+    const vfx = buildAmbientVfx({ isEvening, lowQuality, center: new THREE.Vector3(22, 0, 8) });
+    scene.add(vfx.group);
 
     const initVenueId = activeStopRef.current?.venue.id || venues[0]?.id || "entry-gate";
     const initU = campus.stationUByVenueId.get(initVenueId) ?? 0;
@@ -389,6 +356,12 @@ export function CampusMap3D({
 
     let rafId = 0;
     let liveFirst = true;
+    let prevMode: CameraViewMode = cameraModeRef.current;
+    const prevCartPos = new THREE.Vector3();
+    const cartForwardNow = new THREE.Vector3(0, 0, 1);
+    let prevCartSpeed = 0;
+    let suspPitch = 0;
+    let suspRoll = 0;
     let prevLiveTarget = 0;
     let prevNow = performance.now();
     const desiredCamPos = new THREE.Vector3();
@@ -462,17 +435,39 @@ export function CampusMap3D({
       const walking = isMovingRef.current;
       cart.escorts.forEach((e) => {
         const stride = walking ? Math.sin(wheelSpinRef.current * 0.55 + e.phase) * 0.36 : 0;
-        e.leftLeg.rotation.x = THREE.MathUtils.lerp(e.leftLeg.rotation.x, stride, 0.25);
-        e.rightLeg.rotation.x = THREE.MathUtils.lerp(e.rightLeg.rotation.x, -stride, 0.25);
-        e.leftArm.rotation.x = THREE.MathUtils.lerp(e.leftArm.rotation.x, -stride * 0.6, 0.25);
-        e.rightArm.rotation.x = THREE.MathUtils.lerp(e.rightArm.rotation.x, stride * 0.6, 0.25);
+        applyWalkPose(e, stride, 0.25);
       });
       // Swamishri's gentle blessing
-      cart.blessingArm.rotation.z = 0.3 + Math.sin(tSec * 1.3) * 0.12;
+      cart.blessingArm.rotation.z = 0.95 + Math.sin(tSec * 1.3) * 0.05;
+      cart.blessingElbow.rotation.x = -1.45 + Math.sin(tSec * 1.3 + 0.8) * 0.12;
 
-      campus.animatedFlags.forEach((flag, idx) => {
-        flag.rotation.y = Math.sin(tSec * 3.2 + idx) * 0.22;
-      });
+      campus.animatedFlags.forEach((flag, idx) => waveFlag(flag, tSec, idx * 1.3));
+      sky.update(tSec);
+      campus.windUniform.value = tSec;
+      vfx.update(tSec, dt);
+
+      // Suspension: the body bobs over bumps, noses down when braking and leans into curves
+      {
+        const pos = cart.root.position;
+        const moved = Math.hypot(pos.x - prevCartPos.x, pos.z - prevCartPos.z);
+        const speed = dt > 0 ? moved / dt : 0;
+        const heading = Math.atan2(cartForwardNow.x, cartForwardNow.z);
+        cart.root.getWorldDirection(cartForwardNow);
+        const newHeading = Math.atan2(cartForwardNow.x, cartForwardNow.z);
+        let dHead = newHeading - heading;
+        dHead = Math.atan2(Math.sin(dHead), Math.cos(dHead));
+        const yawRate = dt > 0 ? dHead / dt : 0;
+        const accel = dt > 0 ? (speed - prevCartSpeed) / dt : 0;
+        prevCartSpeed = THREE.MathUtils.lerp(prevCartSpeed, speed, 0.2);
+        const k = 1 - Math.exp(-6 * dt);
+        suspPitch = THREE.MathUtils.lerp(suspPitch, THREE.MathUtils.clamp(-accel * 0.012, -0.045, 0.045), k);
+        suspRoll = THREE.MathUtils.lerp(suspRoll, THREE.MathUtils.clamp(-yawRate * Math.min(speed, 6) * 0.008, -0.05, 0.05), k);
+        const bob = Math.min(speed, 5) * 0.0045 * Math.sin(wheelSpinRef.current * 2.3);
+        cart.body.rotation.x = suspPitch;
+        cart.body.rotation.z = suspRoll;
+        cart.body.position.y = bob;
+        prevCartPos.copy(pos);
+      }
 
       // Living Haribhaktos & Sants: gentle darshan pranam bow + smooth courtyard stroll
       campus.animatedDarshans.forEach((d) => {
@@ -488,15 +483,19 @@ export function CampusMap3D({
         const headingDx = forward ? w.end.x - w.start.x : w.start.x - w.end.x;
         const headingDz = forward ? w.end.z - w.start.z : w.start.z - w.end.z;
         w.group.rotation.y = Math.atan2(headingDx, headingDz);
-        const stride = Math.sin(tSec * w.speed * 7.2 + w.phase) * 0.38;
-        w.leftLeg.rotation.x = stride;
-        w.rightLeg.rotation.x = -stride;
-        w.leftArm.rotation.x = -stride * 0.7;
-        w.rightArm.rotation.x = stride * 0.7;
+        applyWalkPose(w, Math.sin(tSec * w.speed * 7.2 + w.phase) * 0.42);
       });
 
       // ALL 5 CAMERA VIEWS
       const mode = cameraModeRef.current;
+      if (mode !== prevMode) {
+        // Entering free orbit: start from a clear three-quarter view of the whole campus
+        if (mode === "orbit") {
+          camera.position.set(52, 40, 96);
+          controls.target.set(10, 5, 2);
+        }
+        prevMode = mode;
+      }
       if (mode === "orbit") {
         controls.enabled = true;
         // Apply 6-DOF Free-Roam movement (WASD / Arrows / Q-E Up-Down / Touch D-Pad)
@@ -592,21 +591,41 @@ export function CampusMap3D({
               .addScaledVector(cartForward, 5)
               .add(new THREE.Vector3(0, 1.4, 0));
           } else {
+            // Parked: a slow documentary orbit around the car, with the venue as the backdrop
             const { wx, wz } = toWorldXZ(stop.venue.x, stop.venue.y);
-            const midX = cartPos.x * 0.35 + wx * 0.65;
-            const midZ = cartPos.z * 0.35 + wz * 0.65;
-            const orbitAng = tSec * 0.2;
-            const dist = (stop.venue.iconType === "mandir" ? 44 : 36) * fit;
-            desiredCamPos.set(
-              midX + Math.sin(orbitAng) * 16 * fit + outward.x * dist * 0.68,
-              (stop.venue.iconType === "mandir" ? 21 : 16.5) * fit,
-              midZ + Math.cos(orbitAng) * 14 * fit + outward.z * dist * 0.68
+            const toVenue = new THREE.Vector3(wx - cartPos.x, 0, wz - cartPos.z);
+            if (toVenue.lengthSq() < 4) toVenue.copy(cartForward);
+            toVenue.normalize();
+            const isMandirStop = stop.venue.iconType === "mandir";
+            const sway = Math.sin(tSec * 0.16) * 0.55;
+            const back = (isMandirStop ? 17 : 13.5) * fit;
+            const cosS = Math.cos(sway);
+            const sinS = Math.sin(sway);
+            // camera stands opposite the venue, rotated a little over time
+            const bx = -toVenue.x * cosS + toVenue.z * sinS;
+            const bz = -toVenue.z * cosS - toVenue.x * sinS;
+            desiredCamPos.set(cartPos.x + bx * back, (isMandirStop ? 5.6 : 4.4) * fit + 0.4, cartPos.z + bz * back);
+            desiredLookAt.set(
+              cartPos.x * 0.72 + wx * 0.28,
+              isMandirStop ? 4.2 : 2.6,
+              cartPos.z * 0.72 + wz * 0.28
             );
-            desiredLookAt.set(midX, stop.venue.iconType === "mandir" ? 7.5 : 4.5, midZ);
           }
 
           camera.position.lerp(desiredCamPos, 1 - Math.exp(-3.2 * dt));
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-4.0 * dt));
+          // keep the lens out of tree canopies
+          for (const o of campus.obstacles) {
+            const dx = camera.position.x - o.x;
+            const dz = camera.position.z - o.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist < o.r + 1.2 && camera.position.y < 10) {
+              const push = (o.r + 1.2 - dist) / Math.max(dist, 0.001);
+              camera.position.x += dx * push;
+              camera.position.z += dz * push;
+              camera.position.y = Math.max(camera.position.y, 3.2);
+            }
+          }
           camera.lookAt(controls.target);
         }
       }

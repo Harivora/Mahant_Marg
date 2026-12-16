@@ -3,12 +3,19 @@
 Interactive 2D campus railway timeline celebrating **Param Pujya Mahant Swami Maharaj's Rajkot Vicharan** at **BAPS Shri Swaminarayan Mandir, Kalawad Road, Rajkot**.
 
 ## Key Features
-- **2D Interactive Campus Map & Heritage Utsav Train**: Custom SVG campus featuring Main Entry Gate, Premvati & Prasad Mandap, Yogi Sabhagruh, Main Mandir & Shikhar, Abhishek Mandapam, Sant Niwas / Kutir, Pramukh Swami Sabhagruh, and Sabha Khand.
-- **Multi-Venue Days (Days 1–19, 31 Dec – 18 Jan)**: Every day supports 1 to N venue stops; the articulated steam train rides smoothly along the curved campus track from venue to venue.
-- **Presentation / LED Kiosk Mode & Auto-Tour**: Fullscreen LED mode with configurable dwell speed, **3-bell ceremonial start chime**, gentle arrival chimes, and dual visual themes (**Evening Illuminated** & **Devotional Sandstone**).
-- **Bilingual (English & ગુજરાતી)** + **Sarvam AI Voice (`/api/tts`)**: Instant language toggle + natural Gujarati/English speech via Sarvam AI (`SARVAM_API_KEY`), with browser speech fallback.
-- **Admin (`/admin`) & Volunteer (`/volunteer`) Portals**: Passcode-protected portals to edit all 19 days, add multi-venue stops, upload session photos, and publish post-session **Main Lessons** and **Main Sources**.
-- **WhatsApp & QR Sharing**: Built-in scannable QR generator for `bapsrajkot.org` + 1-click WhatsApp share.
+- **Live, clock-driven tracker**: every session has a start and end time (India time). The app works out where Swamishri's golf car is at this moment and moves it by itself:
+  parked at the venue during a session, driving to the next venue so it arrives exactly at the start time (the drive takes the whole gap, capped at 5 minutes), and resting at **Sant Ashram** overnight and in long breaks. Prev/Next and the day strip only *browse*; the app returns to live after 2 idle minutes or with **Back to live**.
+- **Demo clock**: the real schedule is not published yet, so the **Demo** button (or `?demo=1` in the address) runs the whole schedule at 1x to 900x with a day picker and a time scrubber. Presentations work at any moment.
+- **3D campus** (Three.js) with a 2D map fallback: procedural sky with moving clouds, sun-matched lighting, carved sandstone Mandir, detailed people (men, women, sants, students, children), Swamishri's decorated golf car with suspension, flags, swaying trees, doves, drifting petals. Evening mode adds floodlights, lamp glows and stars. Opens in daytime.
+- **Quiet by default**: no sound or narration until the visitor asks. Chimes are a toggle; narration plays only when **Listen** is pressed (Sarvam AI Gujarati/English, with browser-speech fallback).
+- **Compact UI**: one small "Now" card (status, event, time, venue, what is next); details, lessons and sources expand on demand. LED kiosk mode for big screens.
+- **Bilingual (English and ગુજરાતી)**, WhatsApp and QR sharing.
+- **Admin (`/admin`) and Volunteer (`/volunteer`) portals** (passcode): edit days and stops with time pickers, set the rest venue, shift a running-late day by N minutes, upload session photos, publish lessons and sources.
+
+## Tests
+```bash
+npm test   # schedule engine: where the car is at any moment
+```
 
 ## Local Development
 ```bash

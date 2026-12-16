@@ -42,52 +42,75 @@ function normalFromHeight(height: CanvasRenderingContext2D, strength: number): T
   return texture(c, false);
 }
 
-/** Coursed sandstone blocks with a carved band. Colour is near white so the material colour tints it. */
+/**
+ * Fine-grained carved sandstone: large ashlar blocks with hairline joints and softly varying tone,
+ * plus a band of carved rosettes. Colour is near white so the material colour tints it.
+ */
 export function createStoneMaps() {
   const [cc, color] = canvas();
   const [, height] = canvas();
   const rnd = seededRandom(31);
-  color.fillStyle = "#b9b2aa";
+  color.fillStyle = "#e8e2da";
   color.fillRect(0, 0, S, S);
-  height.fillStyle = "#202020";
+  height.fillStyle = "#808080";
   height.fillRect(0, 0, S, S);
-  const rows = 8;
+  const rows = 6;
   const rh = S / rows;
   for (let r = 0; r < rows; r++) {
-    const carved = r % 4 === 3;
-    const bw = carved ? S / 16 : S / 4;
+    const carved = r % 3 === 2;
+    const bw = carved ? S / 12 : S / 3;
     const offset = carved ? 0 : (r % 2) * (bw / 2);
     for (let x = -bw; x < S + bw; x += bw) {
       // Keyed to the wrapped column so the block cut by the edge matches on both sides
       const col = Math.round((((x + S) % S) / bw) * 7);
-      const tone = 222 + seededRandom(r * 97 + col)() * 30;
-      const bx = x + offset + 2;
-      const by = r * rh + 2;
-      color.fillStyle = `rgb(${tone},${tone - 4},${tone - 10})`;
-      color.fillRect(bx, by, bw - 4, rh - 4);
-      height.fillStyle = "#b0b0b0";
-      height.fillRect(bx, by, bw - 4, rh - 4);
+      const tone = 236 + seededRandom(r * 97 + col)() * 16;
+      const bx = x + offset;
+      const by = r * rh;
+      color.fillStyle = `rgb(${tone},${tone - 3},${tone - 8})`;
+      color.fillRect(bx, by, bw, rh);
+      // hairline joint
+      color.fillStyle = "rgba(110,80,60,0.22)";
+      color.fillRect(bx, by, bw, 1.5);
+      color.fillRect(bx, by, 1.5, rh);
+      height.fillStyle = "#606060";
+      height.fillRect(bx, by, bw, 1.5);
+      height.fillRect(bx, by, 1.5, rh);
       if (carved) {
-        for (const [radius, level] of [[0.4, "#f0f0f0"], [0.26, "#606060"], [0.12, "#e0e0e0"]] as const) {
+        // carved rosette in each block of the band
+        for (const [radius, level] of [[0.36, "#d8d8d8"], [0.27, "#707070"], [0.17, "#e8e8e8"], [0.07, "#a0a0a0"]] as const) {
           height.fillStyle = level;
           height.beginPath();
-          height.ellipse(bx + bw / 2 - 2, by + rh / 2 - 2, bw * radius, rh * radius, 0, 0, Math.PI * 2);
+          height.ellipse(bx + bw / 2, by + rh / 2, bw * radius, rh * radius * 0.9, 0, 0, Math.PI * 2);
           height.fill();
         }
+        color.fillStyle = "rgba(120,80,55,0.10)";
+        color.beginPath();
+        color.ellipse(bx + bw / 2, by + rh / 2, bw * 0.3, rh * 0.27, 0, 0, Math.PI * 2);
+        color.fill();
       }
     }
   }
-  // Stone grain
-  for (let i = 0; i < 9000; i++) {
+  // Stone grain: soft mottling, then fine speckle
+  for (let i = 0; i < 260; i++) {
     const x = rnd() * S;
     const y = rnd() * S;
-    const d = 1 + rnd() * 2;
-    color.fillStyle = rnd() < 0.5 ? "rgba(90,60,40,0.14)" : "rgba(255,250,240,0.16)";
+    const rad = 10 + rnd() * 34;
+    const g = color.createRadialGradient(x, y, 0, x, y, rad);
+    g.addColorStop(0, rnd() < 0.5 ? "rgba(150,100,80,0.07)" : "rgba(255,250,244,0.09)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    color.fillStyle = g;
+    color.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  for (let i = 0; i < 14000; i++) {
+    const x = rnd() * S;
+    const y = rnd() * S;
+    const d = 0.8 + rnd() * 1.4;
+    color.fillStyle = rnd() < 0.5 ? "rgba(110,80,60,0.12)" : "rgba(255,250,240,0.14)";
     color.fillRect(x, y, d, d);
-    height.fillStyle = rnd() < 0.5 ? "rgba(0,0,0,0.18)" : "rgba(255,255,255,0.14)";
+    height.fillStyle = rnd() < 0.5 ? "rgba(0,0,0,0.10)" : "rgba(255,255,255,0.09)";
     height.fillRect(x, y, d, d);
   }
-  return { map: texture(cc, true), normalMap: normalFromHeight(height, 3) };
+  return { map: texture(cc, true), normalMap: normalFromHeight(height, 2.2) };
 }
 
 /** Polished marble with soft grey veins. */

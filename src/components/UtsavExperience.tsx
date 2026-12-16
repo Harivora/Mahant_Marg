@@ -336,7 +336,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
       {/* Header */}
       {!isKioskMode ? (
         <header
-          className={`z-30 flex shrink-0 items-center justify-between gap-2 border-b px-2.5 pb-1.5 pt-[max(0.4rem,env(safe-area-inset-top))] sm:px-4 [@media(max-height:500px)]:py-1 ${
+          className={`z-30 flex shrink-0 items-center justify-between gap-x-2 gap-y-1.5 border-b px-2.5 pb-1.5 max-sm:flex-wrap pt-[max(0.4rem,env(safe-area-inset-top))] sm:px-4 [@media(max-height:500px)]:py-1 ${
             isEvening ? "bg-[#1a1222]/95 border-amber-500/20" : "bg-[#f6e4c8]/95 border-amber-800/20"
           }`}
         >
@@ -350,7 +350,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
             {liveBadge}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 max-sm:w-full max-sm:justify-between">
             <button
               type="button"
               onClick={() => setShowDemo((v) => !v)}
