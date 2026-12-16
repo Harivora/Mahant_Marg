@@ -1,4 +1,6 @@
 import type { CampusVenue, UtsavDataset, UtsavDay, VenueSession } from "@/types/utsav";
+import { toGujaratiDigits } from "@/lib/gujarati";
+import { sessionClockTimes } from "@/lib/schedule";
 
 /**
  * Exact BAPS Shri Swaminarayan Mandir, Rajkot Campus Venues
@@ -165,13 +167,7 @@ interface DayTemplate {
   sessions: Omit<VenueSession, "id" | "order">[];
 }
 
-const GUJARATI_DIGITS = ["૦", "૧", "૨", "૩", "૪", "૫", "૬", "૭", "૮", "૯"];
-export function toGujaratiDigits(value: number | string): string {
-  return String(value)
-    .split("")
-    .map((ch) => (ch >= "0" && ch <= "9" ? GUJARATI_DIGITS[Number(ch)] : ch))
-    .join("");
-}
+export { toGujaratiDigits };
 
 const RAW_DAYS: DayTemplate[] = [
   {
@@ -729,11 +725,19 @@ function buildAllDays(): UtsavDay[] {
     });
   }
 
-  return days;
+  // Every session gets explicit clock times (the live schedule runs on these) and starts as upcoming:
+  // whether a session is live or done is decided by the clock, not by a stored flag.
+  return days.map((d) => ({
+    ...d,
+    sessions: d.sessions.map((sess) => {
+      const t = sessionClockTimes(sess);
+      return { ...sess, startTime: t.start, endTime: t.end, status: "upcoming" as const };
+    }),
+  }));
 }
 
 /** Bump when venues or the seed schedule change in a way old stored data cannot follow. */
-export const LAYOUT_VERSION = 3;
+export const LAYOUT_VERSION = 4;
 
 /** Titles used before the golf-car redesign; replaced once on upgrade if an admin never changed them. */
 export const LEGACY_SITE_TITLES = {
@@ -743,7 +747,7 @@ export const LEGACY_SITE_TITLES = {
 
 export function createInitialDataset(): UtsavDataset {
   return {
-    version: 3,
+    version: 4,
     layoutVersion: LAYOUT_VERSION,
     updatedAt: new Date().toISOString(),
     config: {
@@ -751,12 +755,13 @@ export function createInitialDataset(): UtsavDataset {
       siteTitleGu: "બી.એ.પી.એસ. રાજકોટ • વિચરણ",
       subtitleEn: "Param Pujya Mahant Swami Maharaj Rajkot Vicharan (31 Dec – 18 Jan)",
       subtitleGu: "પરમ પૂજ્ય મહંત સ્વામી મહારાજ રાજકોટ વિચરણ (૩૧ ડિસે. – ૧૮ જાન્યુ.)",
-      domain: "baphrajkot.org",
-      defaultTheme: "evening",
+      domain: "bapsrajkot.org",
+      defaultTheme: "sandstone",
       defaultLanguage: "en",
       autoTourSeconds: 12,
       enableSound: true,
       enableVoice: true,
+      restVenueId: "sant-ashram",
     },
     venues: DEFAULT_VENUES,
     days: buildAllDays(),

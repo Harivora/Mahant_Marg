@@ -25,6 +25,7 @@ import type {
   VenueSession,
 } from "@/types/utsav";
 import { PortalAuthGate } from "@/components/PortalAuthGate";
+import { formatTimeSlot, sessionClockTimes } from "@/lib/schedule";
 
 export default function AdminPortalPage() {
   const [session, setSession] = useState<{ role: UserRole; name: string } | null>(null);
@@ -142,10 +143,14 @@ export default function AdminPortalPage() {
     if (!dataset) return;
     const nextNum =
       sortedDays.length > 0 ? Math.max(...sortedDays.map((d) => d.dayNumber)) + 1 : 1;
+    const lastDate = sortedDays[sortedDays.length - 1]?.dateISO;
+    const nextDate = lastDate
+      ? new Date(Date.parse(`${lastDate}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+      : "2026-12-31";
     const newDay: UtsavDay = {
       id: `day-${nextNum}-${Date.now()}`,
       dayNumber: nextNum,
-      dateISO: "2027-01-19",
+      dateISO: nextDate,
       dateLabelEn: `Day ${nextNum}`,
       dateLabelGu: `દિવસ ${nextNum}`,
       titleEn: `Day ${nextNum} Satsang`,
@@ -156,8 +161,10 @@ export default function AdminPortalPage() {
       sessions: [
         {
           id: `s-${Date.now()}`,
-          venueId: dataset.venues[0]?.id || "sabha-khand",
+          venueId: dataset.venues[0]?.id || "entry-gate",
           order: 1,
+          startTime: "18:00",
+          endTime: "20:00",
           timeSlotEn: "6:00 PM – 8:00 PM",
           timeSlotGu: "સાંજે ૬:૦૦ – ૮:૦૦",
           eventNameEn: "Evening Satsang Sabha",
@@ -200,8 +207,10 @@ export default function AdminPortalPage() {
     if (!draftDay || !dataset) return;
     const newSession: VenueSession = {
       id: `s-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      venueId: dataset.venues[7]?.id || dataset.venues[0]?.id || "sabha-khand",
+      venueId: dataset.venues[0]?.id || "entry-gate",
       order: draftDay.sessions.length + 1,
+      startTime: "17:30",
+      endTime: "19:30",
       timeSlotEn: "5:30 PM – 7:30 PM",
       timeSlotGu: "સાંજે ૫:૩૦ – ૭:૩૦",
       eventNameEn: "New Venue Session",
@@ -230,6 +239,24 @@ export default function AdminPortalPage() {
     if (!draftDay) return;
     const next = [...draftDay.sessions];
     next[sessionIdx] = { ...next[sessionIdx], [key]: value };
+    setDraftDay({ ...draftDay, sessions: next });
+  };
+
+  /** Changing a time also rewrites the English and Gujarati labels, so they never disagree. */
+  const updateSessionTime = (sessionIdx: number, which: "startTime" | "endTime", value: string) => {
+    if (!draftDay || !value) return;
+    const next = [...draftDay.sessions];
+    const cur = sessionClockTimes(next[sessionIdx]);
+    const start = which === "startTime" ? value : cur.start;
+    const end = which === "endTime" ? value : cur.end;
+    const label = formatTimeSlot(start, end);
+    next[sessionIdx] = {
+      ...next[sessionIdx],
+      startTime: start,
+      endTime: end,
+      timeSlotEn: label.en,
+      timeSlotGu: label.gu,
+    };
     setDraftDay({ ...draftDay, sessions: next });
   };
 
@@ -573,20 +600,20 @@ export default function AdminPortalPage() {
                           </select>
                         </div>
                         <div>
-                          <label className="block text-slate-400 mb-1">Time Slot (EN)</label>
+                          <label className="block text-slate-400 mb-1">Start (India time)</label>
                           <input
-                            type="text"
-                            value={sess.timeSlotEn}
-                            onChange={(e) => updateSessionField(idx, "timeSlotEn", e.target.value)}
+                            type="time"
+                            value={sessionClockTimes(sess).start}
+                            onChange={(e) => updateSessionTime(idx, "startTime", e.target.value)}
                             className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2"
                           />
                         </div>
                         <div>
-                          <label className="block text-slate-400 mb-1">Time Slot (GU)</label>
+                          <label className="block text-slate-400 mb-1">End (India time)</label>
                           <input
-                            type="text"
-                            value={sess.timeSlotGu}
-                            onChange={(e) => updateSessionField(idx, "timeSlotGu", e.target.value)}
+                            type="time"
+                            value={sessionClockTimes(sess).end}
+                            onChange={(e) => updateSessionTime(idx, "endTime", e.target.value)}
                             className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2"
                           />
                         </div>
@@ -668,18 +695,63 @@ export default function AdminPortalPage() {
               </div>
               <div>
                 <label className="block text-slate-300 font-semibold mb-1">
-                  Auto-Tour Dwell (seconds)
+                  Rest Venue (overnight and long breaks)
                 </label>
-                <input
-                  type="number"
-                  min={5}
-                  max={60}
-                  value={draftConfig.autoTourSeconds}
-                  onChange={(e) =>
-                    setDraftConfig({ ...draftConfig, autoTourSeconds: Number(e.target.value) })
-                  }
+                <select
+                  value={draftConfig.restVenueId || "sant-ashram"}
+                  onChange={(e) => setDraftConfig({ ...draftConfig, restVenueId: e.target.value })}
                   className="w-full rounded-xl border border-slate-700 bg-slate-950 p-2.5"
-                />
+                >
+                  {(dataset?.venues || []).map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.nameEn}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-2 rounded-xl border border-amber-400/20 bg-slate-950/60 p-3">
+                <label className="block text-amber-200 font-semibold mb-1">
+                  Running late? Shift one whole day
+                </label>
+                <p className="mb-2 text-slate-400">
+                  Moves every session of that day (and the golf car with it) by the minutes below. Set 0 to clear.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={draftConfig.delay?.dateISO || sortedDays[0]?.dateISO || ""}
+                    onChange={(e) =>
+                      setDraftConfig({
+                        ...draftConfig,
+                        delay: { dateISO: e.target.value, minutes: draftConfig.delay?.minutes ?? 0 },
+                      })
+                    }
+                    className="rounded-xl border border-slate-700 bg-slate-950 p-2.5"
+                  >
+                    {sortedDays.map((d) => (
+                      <option key={d.id} value={d.dateISO}>
+                        Day {d.dayNumber} · {d.dateLabelEn}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    min={-120}
+                    max={240}
+                    step={5}
+                    value={draftConfig.delay?.minutes ?? 0}
+                    onChange={(e) =>
+                      setDraftConfig({
+                        ...draftConfig,
+                        delay: {
+                          dateISO: draftConfig.delay?.dateISO || sortedDays[0]?.dateISO || "",
+                          minutes: Number(e.target.value),
+                        },
+                      })
+                    }
+                    className="w-28 rounded-xl border border-slate-700 bg-slate-950 p-2.5"
+                  />
+                  <span className="text-slate-400">minutes</span>
+                </div>
               </div>
               <div>
                 <label className="block text-slate-300 font-semibold mb-1">Site Title (EN)</label>
@@ -711,8 +783,8 @@ export default function AdminPortalPage() {
                   }
                   className="w-full rounded-xl border border-slate-700 bg-slate-950 p-2.5"
                 >
-                  <option value="evening">Evening Illuminated Utsav</option>
-                  <option value="sandstone">Devotional Sandstone Utsav</option>
+                  <option value="sandstone">Day (Devotional Sandstone)</option>
+                  <option value="evening">Evening (Illuminated)</option>
                 </select>
               </div>
               <div>

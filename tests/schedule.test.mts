@@ -1,0 +1,60 @@
+import { buildSchedule, locate, poseOf, formatTimeSlot, sessionClockTimes, istToMs, formatInstant, formatCountdown } from "../src/lib/schedule.ts";
+import assert from "node:assert/strict";
+
+const mk = (i:number, dateISO:string, venue:string, start:string, end:string):any => ({
+  globalIndex:i, dayIndex:0, sessionIndex:i,
+  day:{dateISO, id:"d"+dateISO}, venue:{id:venue},
+  session:{startTime:start,endTime:end,timeSlotEn:""},
+});
+const stops = [
+  mk(0,"2026-12-31","entry-gate","16:30","17:15"),
+  mk(1,"2026-12-31","pramukh","18:15","20:00"),
+  mk(2,"2026-12-31","mandir","20:05","20:30"),
+  mk(3,"2027-01-01","sant-ashram","06:15","06:30"),
+  mk(4,"2027-01-01","pramukh","06:30","08:00"),
+  mk(5,"2027-01-01","chhatralay","11:00","12:15"),
+];
+const sch = buildSchedule(stops, {});
+const at = (d:string, hhmm:string) => { const [h,m]=hhmm.split(":").map(Number); return istToMs(d,h*60+m); };
+
+// before event
+let s = locate(sch, at("2026-12-16","10:00"));
+assert.equal(s.phase,"before"); assert.equal(s.venueId,"sant-ashram"); assert.equal(s.nextStopIndex,0);
+// 4:20 pm: traveling ashram->gate (10 min before start, cap 5 -> starts 4:25)
+s = locate(sch, at("2026-12-31","16:24")); assert.equal(s.phase,"before");
+s = locate(sch, at("2026-12-31","16:27:00".slice(0,5))); assert.equal(s.phase,"traveling"); assert.equal(s.toVenueId,"entry-gate"); assert.equal(s.fromVenueId,"sant-ashram");
+assert.ok(s.progress>0.3 && s.progress<0.5, String(s.progress));
+// session
+s = locate(sch, at("2026-12-31","16:45")); assert.equal(s.phase,"session"); assert.equal(s.stopIndex,0); assert.equal(s.nextStopIndex,1);
+// gap 60min: waiting at gate, then traveling 6:10-6:15
+s = locate(sch, at("2026-12-31","17:30")); assert.equal(s.phase,"waiting"); assert.equal(s.venueId,"entry-gate"); assert.equal(s.focusStopIndex,1);
+s = locate(sch, at("2026-12-31","18:12")); assert.equal(s.phase,"traveling"); assert.equal(s.toVenueId,"pramukh");
+// back-to-back 5 min gap: travel whole gap
+s = locate(sch, at("2026-12-31","20:02")); assert.equal(s.phase,"traveling"); assert.equal(s.toVenueId,"mandir");
+// after last session of the day: travels to ashram, then rests overnight
+s = locate(sch, at("2026-12-31","20:32")); assert.equal(s.phase,"traveling"); assert.equal(s.toVenueId,"sant-ashram");
+s = locate(sch, at("2026-12-31","23:00")); assert.equal(s.phase,"resting"); assert.equal(s.venueId,"sant-ashram"); assert.equal(s.nextStopIndex,3);
+// next morning: ashram session at 6:15 (venue == ashram, no travel)
+s = locate(sch, at("2027-01-01","06:00")); assert.equal(s.phase,"resting"); assert.equal(s.venueId,"sant-ashram");
+s = locate(sch, at("2027-01-01","06:20")); assert.equal(s.phase,"session"); assert.equal(s.stopIndex,3);
+// 6:30 back-to-back different venue: 0 gap -> teleport (no travel)
+s = locate(sch, at("2027-01-01","06:31")); assert.equal(s.phase,"session"); assert.equal(s.stopIndex,4);
+// midday gap 8:00 -> 11:00 is 3h>90min: go to ashram, rest, then go to chhatralay
+s = locate(sch, at("2027-01-01","08:02")); assert.equal(s.phase,"traveling"); assert.equal(s.toVenueId,"sant-ashram");
+s = locate(sch, at("2027-01-01","09:30")); assert.equal(s.phase,"resting");
+s = locate(sch, at("2027-01-01","10:57")); assert.equal(s.phase,"traveling"); assert.equal(s.toVenueId,"chhatralay");
+// finished
+s = locate(sch, at("2027-01-02","09:00")); assert.equal(s.phase,"finished");
+// contiguous, sorted segments
+for (let i=1;i<sch.segments.length;i++) assert.equal(sch.segments[i].startMs, sch.segments[i-1].endMs);
+// delay shift
+const sch2 = buildSchedule(stops,{delay:{dateISO:"2026-12-31",minutes:10}});
+s = locate(sch2, at("2026-12-31","17:20")); assert.equal(s.phase,"session"); assert.equal(s.stopIndex,0);
+// labels
+assert.deepEqual(formatTimeSlot("18:15","20:00"),{en:"6:15 PM – 8:00 PM",gu:"સાંજે ૬:૧૫ – ૮:૦૦"});
+assert.deepEqual(sessionClockTimes({timeSlotEn:"11:00 AM – 12:15 PM"} as any),{start:"11:00",end:"12:15"});
+assert.deepEqual(sessionClockTimes({timeSlotEn:"12:30 AM – 1:30 AM"} as any),{start:"00:30",end:"01:30"});
+assert.equal(formatInstant(at("2026-12-31","18:15"),"en"),"6:15 PM");
+assert.equal(formatCountdown(25*60000,"en"),"25 min");
+const p = poseOf(locate(sch, at("2026-12-31","16:27"))); assert.equal(p.toVenueId,"entry-gate");
+console.log("schedule engine OK,", sch.segments.length, "segments");

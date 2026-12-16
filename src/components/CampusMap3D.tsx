@@ -26,6 +26,7 @@ import {
   type BuiltCampus3D,
 } from "@/components/three/buildMandirCampus3D";
 import { buildGolfCart3D, type BuiltGolfCart3D } from "@/components/three/buildGolfCart3D";
+import { locate, poseOf, type LiveSource } from "@/lib/schedule";
 
 const WHEEL_RADIUS = 0.3;
 const HALF_WHEELBASE = 1.15;
@@ -46,6 +47,8 @@ interface CampusMap3DProps {
   lowQuality?: boolean;
   /** Called when WebGL cannot start or the graphics context is lost for good */
   onUnavailable?: () => void;
+  /** When set, the car follows this schedule and ignores activeStop for movement */
+  live?: LiveSource | null;
 }
 
 function createRenderer(lowQuality: boolean): THREE.WebGLRenderer | null {
@@ -99,6 +102,7 @@ export function CampusMap3D({
   onTrainArrivedAtTarget,
   lowQuality = false,
   onUnavailable,
+  live = null,
 }: CampusMap3DProps) {
   const isEvening = theme === "evening";
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -110,15 +114,17 @@ export function CampusMap3D({
   const onMoveStateRef = useRef(onTrainMoveStateChange);
   const onArrivedRef = useRef(onTrainArrivedAtTarget);
   const onUnavailableRef = useRef(onUnavailable);
+  const liveRef = useRef<LiveSource | null>(live);
 
   useEffect(() => {
+    liveRef.current = live;
     cameraModeRef.current = cameraMode;
     activeStopRef.current = activeStop;
     onSelectVenueRef.current = onSelectVenue;
     onMoveStateRef.current = onTrainMoveStateChange;
     onArrivedRef.current = onTrainArrivedAtTarget;
     onUnavailableRef.current = onUnavailable;
-  }, [cameraMode, activeStop, onSelectVenue, onTrainMoveStateChange, onTrainArrivedAtTarget, onUnavailable]);
+  }, [cameraMode, activeStop, onSelectVenue, onTrainMoveStateChange, onTrainArrivedAtTarget, onUnavailable, live]);
 
   const campusRef = useRef<BuiltCampus3D | null>(null);
   const cartRef = useRef<BuiltGolfCart3D | null>(null);
@@ -382,6 +388,8 @@ export function CampusMap3D({
     ro.observe(container);
 
     let rafId = 0;
+    let liveFirst = true;
+    let prevLiveTarget = 0;
     let prevNow = performance.now();
     const desiredCamPos = new THREE.Vector3();
     const desiredLookAt = new THREE.Vector3();
@@ -396,7 +404,42 @@ export function CampusMap3D({
       const tSec = now * 0.001;
 
       const anim = animStateRef.current;
-      if (anim.active) {
+      const liveSrc = liveRef.current;
+      if (liveSrc) {
+        anim.active = false;
+        // Clock-driven: place the car from the schedule and let it chase that spot smoothly
+        const pose = poseOf(locate(liveSrc.schedule, liveSrc.getNow()));
+        const ua = campus.stationUByVenueId.get(pose.fromVenueId);
+        const ub = campus.stationUByVenueId.get(pose.toVenueId);
+        if (ua !== undefined && ub !== undefined) {
+          const p = pose.progress;
+          const target = wrapU(ua + wrapU(ub - ua) * (p * p * (3 - 2 * p)));
+          const cur = currentURef.current;
+          const delta = wrapU(target - cur);
+          let step: number;
+          // How fast the clock itself moves the target, so a sped-up demo clock is still followed
+          const trackSpeed = dt > 0 ? (wrapU(target - prevLiveTarget) * totalLen) / dt : 0;
+          prevLiveTarget = target;
+          if (liveFirst || (delta > 0.5 && delta < 0.998)) {
+            // First frame, or the clock jumped backwards: place the car directly
+            step = delta;
+            liveFirst = false;
+          } else {
+            const cap = Math.max(14, trackSpeed * 1.6);
+            step = Math.min(delta * (1 - Math.exp(-6 * dt)), (cap * dt) / totalLen);
+          }
+          currentURef.current = wrapU(cur + step);
+          wheelSpinRef.current += (step * totalLen) / WHEEL_RADIUS;
+          syncCart();
+          const speed = dt > 0 ? (step * totalLen) / dt : 0;
+          const moving = isMovingRef.current ? speed > 0.12 : speed > 0.3;
+          if (moving !== isMovingRef.current) {
+            isMovingRef.current = moving;
+            onMoveStateRef.current?.(moving);
+            if (!moving && activeStopRef.current) onArrivedRef.current?.(activeStopRef.current);
+          }
+        }
+      } else if (anim.active) {
         const progress = Math.min(1, (now - anim.startTime) / anim.durationMs);
         const eased = easeInOutCubic(progress);
         const nextUnwrapped = anim.startU + anim.forwardDelta * eased;
@@ -629,10 +672,11 @@ export function CampusMap3D({
     const campus = campusRef.current;
     if (!campus || !activeStop) return;
 
-    const stopKey = `${activeStop.day.id}:${activeStop.session.id}`;
+    const stopKey = `${activeStop.day.id}:${activeStop.session.id}:${activeStop.venue.id}`;
     if (lastTargetKeyRef.current === stopKey) return;
     const isInitial = lastTargetKeyRef.current === null;
     lastTargetKeyRef.current = stopKey;
+    if (liveRef.current) return;
 
     const targetU = campus.stationUByVenueId.get(activeStop.venue.id) ?? 0;
     if (isInitial) {

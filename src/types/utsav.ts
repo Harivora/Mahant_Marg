@@ -40,8 +40,12 @@ export interface VenueSession {
   id: string;
   venueId: string;
   order: number;
+  /** Display labels, generated from startTime and endTime */
   timeSlotEn: string;
   timeSlotGu: string;
+  /** 24h "HH:mm" in India time, on the day's dateISO. These drive the live schedule. */
+  startTime?: string;
+  endTime?: string;
   eventNameEn: string;
   eventNameGu: string;
   descriptionEn: string;
@@ -85,8 +89,13 @@ export interface UtsavConfig {
   defaultTheme: "evening" | "sandstone";
   defaultLanguage: "en" | "gu";
   autoTourSeconds: number;
+  /** Whether sound and voice buttons are offered. Both always start switched off. */
   enableSound: boolean;
   enableVoice: boolean;
+  /** Where Swamishri rests between long gaps and overnight. Defaults to "sant-ashram". */
+  restVenueId?: string;
+  /** "Running late": shifts every session of one day by some minutes */
+  delay?: { dateISO: string; minutes: number };
 }
 
 export interface UtsavDataset {
