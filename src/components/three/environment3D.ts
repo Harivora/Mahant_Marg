@@ -264,26 +264,38 @@ function makePalm(seed: number): THREE.BufferGeometry {
     x += Math.sin(0.05) * 0.95;
     y += Math.cos(0.05) * 0.95;
   }
-  const fronds = 9;
+  // Arching fronds: a thin midrib with leaflets hanging from both sides, shorter toward the tip
+  const fronds = 15;
+  const pos: number[] = [];
+  const p0 = new THREE.Vector3();
+  const p1 = new THREE.Vector3();
+  const tip = new THREE.Vector3();
   for (let f = 0; f < fronds; f++) {
-    const a = (f / fronds) * Math.PI * 2 + rnd() * 0.3;
-    const len = 3.2 + rnd() * 0.8;
-    const geo = new THREE.ConeGeometry(0.55, len, 4, 3);
-    // Bend frond downward toward its tip
-    const p = geo.getAttribute("position");
-    for (let i = 0; i < p.count; i++) {
-      const t = (p.getY(i) + len / 2) / len; // 0 base .. 1 tip (cone apex is +y)
-      p.setZ(i, p.getZ(i) * 0.35);
-      p.setY(i, p.getY(i) - 0.0);
-      p.setX(i, p.getX(i));
-      void t;
+    const a = f * 2.39996;
+    const len = 2.9 + rnd() * 0.7;
+    const lift = 0.95 - (f / fronds) * 1.0; // inner fronds stand up, outer ones droop
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const at = (t: number, out: THREE.Vector3) =>
+      out.set(x + ca * len * t * (1 - 0.12 * t), y + len * (lift * t - (0.75 + lift * 0.35) * t * t), sa * len * t * (1 - 0.12 * t));
+    const steps = 15;
+    for (let i = 0; i < steps; i++) {
+      at(i / steps, p0);
+      at((i + 1) / steps, p1);
+      const t = (i + 0.5) / steps;
+      const w = 0.78 * Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.84)) + 0.06;
+      for (const side of [-1, 1]) {
+        // leaflet: root on the midrib, tip swept outward, forward and down
+        tip.set(-sa * side * w, -w * 0.5, ca * side * w).add(p1).add(new THREE.Vector3(ca * 0.22, 0, sa * 0.22));
+        pos.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, tip.x, tip.y, tip.z);
+      }
+      pos.push(p0.x - sa * 0.03, p0.y, p0.z + ca * 0.03, p0.x + sa * 0.03, p0.y, p0.z - ca * 0.03, p1.x, p1.y, p1.z);
     }
-    geo.translate(0, len / 2, 0);
-    geo.rotateZ(-Math.PI / 2 + 0.55 + rnd() * 0.25); // lean out and slightly down
-    geo.rotateY(a);
-    geo.translate(x, y + 0.1, 0);
-    parts.push(paint(geo, [0.1, 0.34, 0.14], [0.3, 0.6, 0.22], rnd, 0.08));
   }
+  const leaves = new THREE.BufferGeometry();
+  leaves.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  leaves.computeVertexNormals();
+  parts.push(paint(leaves, [0.12, 0.3, 0.1], [0.34, 0.56, 0.2], rnd, 0.12));
   return mergeParts(parts);
 }
 
@@ -307,6 +319,24 @@ function makeShrub(seed: number, flowers: boolean): THREE.BufferGeometry {
     }
   }
   return mergeParts(parts);
+}
+
+/** Rounded bush made of small leafy clumps, for pots and terrace planters. */
+export function createBushGeometry(radius: number, seed = 3): THREE.BufferGeometry {
+  const rnd = seededRandom(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 11; i++) {
+    const a = i * 2.4;
+    const up = i / 10;
+    const out = Math.sqrt(1 - up * up) * radius * 0.62;
+    const clump = lumpy(radius * (0.42 + rnd() * 0.12), rnd, 1, 0.9);
+    clump.translate(Math.cos(a) * out, up * radius * 0.62, Math.sin(a) * out);
+    parts.push(clump);
+  }
+  const merged = mergeParts(parts);
+  const count = merged.getAttribute("position").count;
+  merged.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+  return merged;
 }
 
 export type PlantKind = "neem" | "ashoka" | "palm" | "shrub" | "flowerShrub";
@@ -334,13 +364,14 @@ export function buildVegetation(placements: PlantPlacement[], isEvening: boolean
   });
   // Gentle wind: foliage sways more the higher it is, each tree out of step with its neighbours
   const wind = { value: 0 };
-  mat.onBeforeCompile = (shader) => {
+  const sway = (leafy: boolean) => (shader: THREE.WebGLProgramParametersWithUniforms) => {
     shader.uniforms.uWind = wind;
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uWind;")
+      .replace("#include <common>", "#include <common>\nuniform float uWind;\nvarying vec3 vLeaf;")
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
+        vLeaf = position;
         float swayAmt = smoothstep(0.8, 9.0, position.y);
         #ifdef USE_INSTANCING
           vec2 ip = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
@@ -350,7 +381,41 @@ export function buildVegetation(placements: PlantPlacement[], isEvening: boolean
         transformed.x += sin(uWind * 1.25 + ip.x * 0.37 + position.y * 0.55) * 0.16 * swayAmt;
         transformed.z += cos(uWind * 1.05 + ip.y * 0.31 + position.y * 0.45) * 0.11 * swayAmt;`
       );
+    if (!leafy) return;
+    // Leaf clusters: light tips, dark gaps and a broken-up normal, so canopies do not look like balloons
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying vec3 vLeaf;
+        float leafHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float leafNoise(vec3 p) {
+          vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(mix(leafHash(i), leafHash(i + vec3(1,0,0)), f.x), mix(leafHash(i + vec3(0,1,0)), leafHash(i + vec3(1,1,0)), f.x), f.y),
+            mix(mix(leafHash(i + vec3(0,0,1)), leafHash(i + vec3(1,0,1)), f.x), mix(leafHash(i + vec3(0,1,1)), leafHash(i + vec3(1,1,1)), f.x), f.y),
+            f.z);
+        }`
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        float isLeaf = smoothstep(0.02, 0.1, vColor.g - vColor.r);
+        float leafy = leafNoise(vLeaf * 7.0) * 0.6 + leafNoise(vLeaf * 17.0) * 0.4;
+        diffuseColor.rgb *= mix(1.0, 0.42 + smoothstep(0.25, 0.75, leafy) * 0.95, isLeaf);`
+      )
+      .replace(
+        "#include <normal_fragment_maps>",
+        `#include <normal_fragment_maps>
+        normal = normalize(normal + (vec3(leafNoise(vLeaf * 9.0), leafNoise(vLeaf * 9.0 + 31.0), leafNoise(vLeaf * 9.0 + 67.0)) - 0.5) * 1.5 * isLeaf);`
+      );
   };
+  mat.onBeforeCompile = sway(true);
+  // Palm fronds are modelled leaf by leaf, so they need no leaf pattern but must show both sides
+  const palmMat = mat.clone();
+  palmMat.side = THREE.DoubleSide;
+  palmMat.onBeforeCompile = sway(false);
+  palmMat.customProgramCacheKey = () => "palm";
   group.userData.wind = wind;
   const makers: Record<PlantKind, () => THREE.BufferGeometry> = {
     neem: () => makeNeem(101),
@@ -364,7 +429,7 @@ export function buildVegetation(placements: PlantPlacement[], isEvening: boolean
   (Object.keys(makers) as PlantKind[]).forEach((kind) => {
     const list = placements.filter((p) => p.kind === kind);
     if (!list.length) return;
-    const mesh = new THREE.InstancedMesh(makers[kind](), mat, list.length);
+    const mesh = new THREE.InstancedMesh(makers[kind](), kind === "palm" ? palmMat : mat, list.length);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);

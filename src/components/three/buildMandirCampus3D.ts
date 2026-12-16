@@ -14,12 +14,26 @@ import {
   createSwaminarayanGarbhagruh3D,
 } from "./buildSanctumAndDoors3D";
 import { buildCartPath3D, createRangoliTexture } from "./buildCartPath3D";
+import { batchStatic } from "./batch3D";
+import { buildCity3D, buildParkedScooters } from "./city3D";
+import { buildCourtyard3D, createFreeSpotTest } from "./courtyard3D";
+import {
+  addWallDetail,
+  carveWindows,
+  detailAshram,
+  detailGate,
+  detailMandir,
+  detailSabhagruh,
+  handrail,
+  type FacadeMaterials,
+} from "./facade3D";
 
 import {
   addRoadsides,
   buildClouds,
   buildStreetLamps,
   buildVegetation,
+  createBushGeometry,
   createAsphaltTexture,
   createGroundTexture,
   seededRandom,
@@ -40,23 +54,29 @@ export function toWorldXZ(x: number, y: number): { wx: number; wz: number } {
   };
 }
 
-function createSignTexture(text: string, bg: string, fg: string): THREE.CanvasTexture {
+/** `aspect` is the board's width / height, so letters are never stretched; the text shrinks to fit. */
+function createSignTexture(text: string, bg: string, fg: string, aspect: number): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 112;
+  canvas.height = 256;
+  canvas.width = Math.round(256 * aspect);
   const ctx = canvas.getContext("2d")!;
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.strokeStyle = "#fbbf24";
-  ctx.lineWidth = 5;
-  ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+  ctx.lineWidth = 10;
+  ctx.strokeRect(12, 12, canvas.width - 24, canvas.height - 24);
   ctx.fillStyle = fg;
-  ctx.font = "bold 36px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+  let size = 130;
+  do {
+    ctx.font = `bold ${size}px system-ui, sans-serif`;
+    size -= 4;
+  } while (size > 20 && ctx.measureText(text).width > canvas.width - 90);
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 4);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -248,8 +268,7 @@ function createRibbedSamranDome3D(
 
 /** True Sculpted Nagara Rekha-Prasada Shikhar with Lathe curvature, Lata ribs, Urushringas, LEDs & Crossbar Dhwaja */
 /** Surface of revolution with stepped projections (rathas) and horizontal courses (bhumis) */
-function createShikharGeometry(baseRadius: number, height: number): THREE.BufferGeometry {
-  const courses = 22;
+function createShikharGeometry(baseRadius: number, height: number, courses = 22, segments = 64): THREE.BufferGeometry {
   const pts: THREE.Vector2[] = [];
   const radiusAt = (t: number) => baseRadius * (1 - Math.pow(t, 1.9) * 0.74);
   for (let i = 0; i < courses; i++) {
@@ -262,7 +281,7 @@ function createShikharGeometry(baseRadius: number, height: number): THREE.Buffer
     pts.push(new THREE.Vector2(radiusAt(t1) * 0.9, t1 * height));
   }
   pts.push(new THREE.Vector2(0, height));
-  const lathe = new THREE.LatheGeometry(pts, 64);
+  const lathe = new THREE.LatheGeometry(pts, segments);
   const pos = lathe.getAttribute("position") as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -297,7 +316,7 @@ function createTrueNagaraShikhar3D(
   group.add(new THREE.Mesh(spire, stoneMat));
 
   // Urushringas: smaller copies of the main spire clustered against its shoulders
-  const mini = createShikharGeometry(baseRadius * 0.3, height * 0.34);
+  const mini = createShikharGeometry(baseRadius * 0.3, height * 0.34, 11, 32);
   for (let tier = 0; tier < 2; tier++) {
     const scale = tier === 0 ? 1 : 0.72;
     const yBase = tier === 0 ? 0 : height * 0.3;
@@ -532,9 +551,11 @@ function createAksharBrahmSankul3D(
     color: isEvening ? 0x164e32 : 0x228b45,
     roughness: 0.8,
   });
+  const bushGeo = createBushGeometry(0.5);
   for (let sx = -width / 2 + 1.5; sx <= width / 2 - 1.5; sx += 3.2) {
-    const shrub = new THREE.Mesh(new THREE.DodecahedronGeometry(0.52, 0), bushMat);
-    shrub.position.set(sx, 3.78, depth / 2 + verandaDepth - 0.5);
+    const shrub = new THREE.Mesh(bushGeo, bushMat);
+    shrub.rotation.y = sx;
+    shrub.position.set(sx, 3.68, depth / 2 + verandaDepth - 0.5);
     g.add(shrub);
   }
 
@@ -584,7 +605,7 @@ function createAksharBrahmSankul3D(
     g.add(ch);
   });
 
-  const signTex = createSignTexture("અક્ષર બ્રહ્મ સંકુલ", "#7c2d12", "#fef3c7");
+  const signTex = createSignTexture("અક્ષર બ્રહ્મ સંકુલ", "#7c2d12", "#fef3c7", 11.5 / 2.2);
   const sankulSign = new THREE.Mesh(
     new THREE.PlaneGeometry(11.5, 2.2),
     new THREE.MeshBasicMaterial({ map: signTex })
@@ -633,7 +654,7 @@ function createSantAshramQuadrangle3D(
   const tulsiBase = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.0, 3.4), matTrim);
   tulsiBase.position.y = 0.62;
   const tulsiPlant = new THREE.Mesh(
-    new THREE.DodecahedronGeometry(1.15, 0),
+    createBushGeometry(1.1, 8),
     new THREE.MeshStandardMaterial({ color: isEvening ? 0x164e32 : 0x228b45, roughness: 0.8 })
   );
   tulsiPlant.position.y = 1.65;
@@ -658,13 +679,19 @@ function createSantAshramQuadrangle3D(
   porch.position.set(0, 2.1, outerSize / 2 + 1.8);
   const porchTop = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.4, 4.2), matTrim);
   porchTop.position.set(0, 4.35, outerSize / 2 + 1.8);
-  for (let px = -4.2; px <= 4.2; px += 2.8) {
+  const porchFace = outerSize / 2 + 3.7;
+  for (const px of [-5.3, -2.7, 2.7, 5.3]) {
     const col = createCarvedPillar3D(4.1, 0.24, matCream, matTrim);
-    col.position.set(px, 0, outerSize / 2 + 3.45);
+    col.position.set(px, 0, porchFace + 0.2);
     g.add(col);
   }
+  for (const px of [-4, 4]) {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.5, 0.25), jaliGlowMat);
+    win.position.set(px, 2.1, porchFace + 0.02);
+    g.add(win);
+  }
   const archDoor = createCarvedEntranceDoor3D(3.8, 3.1, matTrim, matGold, jaliGlowMat, true);
-  archDoor.position.set(0, 0, outerSize / 2 + 0.05);
+  archDoor.position.set(0, 0, porchFace + 0.02); // on the porch front; it used to be buried inside the porch
   const eastAshramDoor = createCarvedEntranceDoor3D(3.2, 2.8, matTrim, matGold, jaliGlowMat, true);
   eastAshramDoor.rotation.y = Math.PI / 2;
   eastAshramDoor.position.set(outerSize / 2 + 0.05, 0, 0);
@@ -719,13 +746,16 @@ export interface BuiltCampus3D {
   animatedDarshans: AnimatedDarshan3D[];
   /** Time value that drives the foliage wind; set it every frame */
   windUniform: { value: number };
+  /** Moves the Kalawad Road traffic; call every frame */
+  updateTraffic: (tSec: number) => void;
   /** Tree trunks and canopies the camera must keep out of */
   obstacles: Array<{ x: number; z: number; r: number }>;
 }
 
 export function buildMandirCampus3D(
   venues: CampusVenue[],
-  isEvening: boolean
+  isEvening: boolean,
+  lowQuality = false
 ): BuiltCampus3D {
   const root = new THREE.Group();
   const landmarkGroups = new Map<string, THREE.Group>();
@@ -793,6 +823,18 @@ export function buildMandirCampus3D(
   });
   marbleMat.map = createMarbleMap();
 
+  const facadeMats: FacadeMaterials = {
+    stone: haveliStoneMat,
+    trim: haveliDarkMat,
+    gold: goldMat,
+    opening: jaliGlowMat,
+    glass: isEvening
+      ? jaliGlowMat
+      : new THREE.MeshStandardMaterial({ color: 0x2c363c, roughness: 0.3, metalness: 0, envMapIntensity: 0.5 }),
+    wood: new THREE.MeshStandardMaterial({ color: 0x5b3317, roughness: 0.7 }),
+  };
+  const mandirMats: FacadeMaterials = { ...facadeMats, stone: mandirStoneMat, trim: mandirShadeMat };
+
   // 1. Wide Continuous Ground Plane + Spacious Open Stone Courtyard Plaza (Zero Cramped Layout!)
   const outerEarth = new THREE.Mesh(
     new THREE.PlaneGeometry(580, 580),
@@ -827,7 +869,7 @@ export function buildMandirCampus3D(
 
   // Wide Diagonal Kalawad Road (SH-23) strictly OUTSIDE Southern Campus Boundary
   const kRoadMat = new THREE.MeshStandardMaterial({ map: createAsphaltTexture(isEvening, 32, 1.4), roughness: 0.88 });
-  const sRoadMat = new THREE.MeshStandardMaterial({ map: createAsphaltTexture(isEvening, 1, 13), roughness: 0.88 });
+  const sRoadMat = new THREE.MeshStandardMaterial({ map: createAsphaltTexture(isEvening, 1, 20), roughness: 0.88 });
   const dashMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24 });
 
   const kalawadRd = new THREE.Group();
@@ -847,11 +889,11 @@ export function buildMandirCampus3D(
   const sahakarRd = new THREE.Group();
   sahakarRd.position.set(66, 0.06, -12);
   sahakarRd.rotation.y = 0.34;
-  const sSurface = new THREE.Mesh(new THREE.BoxGeometry(11, 0.16, 155), sRoadMat);
-  sSurface.position.set(0, 0, -18);
+  const sSurface = new THREE.Mesh(new THREE.BoxGeometry(11, 0.16, 235), sRoadMat);
+  sSurface.position.set(0, 0, -58); // runs on north between the neighbourhood blocks
   sahakarRd.add(sSurface);
-  addRoadsides(sahakarRd, { length: 155, width: 11, axis: "z" }, -18, isEvening, 1.2);
-  for (let rz = -90; rz <= 50; rz += 12) {
+  addRoadsides(sahakarRd, { length: 235, width: 11, axis: "z" }, -58, isEvening, 1.2);
+  for (let rz = -174; rz <= 50; rz += 12) {
     const dash = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 5.5), dashMat);
     dash.position.set(0, 0.11, rz);
     sahakarRd.add(dash);
@@ -868,6 +910,7 @@ export function buildMandirCampus3D(
     wall.rotation.y = -Math.atan2(dz, dx);
     addShadows(wall);
     root.add(wall);
+    addWallDetail(root, x1, z1, x2, z2, haveliDarkMat, haveliStoneMat);
   };
   buildCompoundWall(-108, 56, -108, -88);
   // North-East: the Sabhagruh's own East face is the boundary along Sahakar Nagar Rd, so the wall
@@ -994,12 +1037,12 @@ export function buildMandirCampus3D(
     sabhaComplex.add(merlon);
   }
 
-  const signTex = createSignTexture("શ્રી સ્વામિનારાયણ મંદિર • પ્રમુખ સ્વામી સભાગૃહ", "#7f1d1d", "#fecaca");
+  const signTex = createSignTexture("શ્રી સ્વામિનારાયણ મંદિર • પ્રમુખ સ્વામી સભાગૃહ", "#7f1d1d", "#fecaca", 18.5 / 2.6);
   const signBoard = new THREE.Mesh(
     new THREE.PlaneGeometry(18.5, 2.6),
     new THREE.MeshBasicMaterial({ map: signTex })
   );
-  signBoard.position.set(-28.5, 10.2, 17.12);
+  signBoard.position.set(-31, 10.0, 17.12); // clear of the terrace chhatri in front
   sabhaComplex.add(signBoard);
 
   for (let jx = -16; jx <= 36; jx += 3.2) {
@@ -1049,13 +1092,26 @@ export function buildMandirCampus3D(
     stepMesh.position.set(-25, st * 0.3 + 0.15, 26.8 - st * 0.42);
     sabhaComplex.add(stepMesh);
   }
-  const rampSlope = new THREE.Mesh(new THREE.BoxGeometry(14.5, 0.3, 2.2), haveliDarkMat);
-  rampSlope.position.set(-21.5, 0.9, 24.8);
-  rampSlope.rotation.z = 0.12;
-  const rampRail = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 14.5, 6), silverMat);
-  rampRail.rotation.z = Math.PI / 2 + 0.12;
-  rampRail.position.set(-21.5, 1.95, 25.8);
-  sabhaComplex.add(rampSlope, rampRail);
+  // Solid wheelchair ramp along the wall, rising to a landing beside the top step
+  const RAMP_TOP = 2.7;
+  const rampGeo = new THREE.ExtrudeGeometry(
+    new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(9, 0), new THREE.Vector2(0, RAMP_TOP)]),
+    { depth: 1.4, bevelEnabled: false }
+  );
+  const rampUv = rampGeo.getAttribute("uv") as THREE.BufferAttribute;
+  for (let i = 0; i < rampUv.count; i++) rampUv.setXY(i, rampUv.getX(i) / 4, rampUv.getY(i) / 4);
+  const ramp = new THREE.Mesh(rampGeo, haveliDarkMat);
+  ramp.position.set(-20.5, 0, 23.25);
+  const landing = new THREE.Mesh(new THREE.BoxGeometry(1.42, RAMP_TOP, 1.4), haveliDarkMat);
+  landing.position.set(-21.2, RAMP_TOP / 2, 23.95);
+  sabhaComplex.add(
+    ramp,
+    landing,
+    handrail(new THREE.Vector3(-11.7, 0.06, 24.56), new THREE.Vector3(-20.5, RAMP_TOP, 24.56), 7, silverMat),
+    ...[-27.9, -22.1].map((x) =>
+      handrail(new THREE.Vector3(x, 0.3, 26.8), new THREE.Vector3(x, 2.7, 23.44), 4, silverMat)
+    )
+  );
 
   // Ground-Floor Yogi Sabhagruh Pillared Entrance Portico + Twin Carved Double Doors & Steps
   const portico = new THREE.Mesh(new THREE.BoxGeometry(15.0, 4.4, 4.8), haveliStoneMat);
@@ -1101,6 +1157,8 @@ export function buildMandirCampus3D(
     4
   );
 
+  detailSabhagruh(sabhaComplex, facadeMats);
+  carveWindows(sabhaComplex, facadeMats);
   addShadows(sabhaComplex);
   root.add(sabhaComplex);
 
@@ -1137,6 +1195,7 @@ export function buildMandirCampus3D(
   );
   placeDarshanDevotee(sankulGroup, animatedDarshans, "man", "darshan-standing", -4, 0.08, 14.5, 0, 7);
   placeDarshanDevotee(sankulGroup, animatedDarshans, "child", "darshan-standing", -2.5, 0.08, 14.5, 0, 8);
+  carveWindows(sankulGroup, facadeMats);
   addShadows(sankulGroup);
   root.add(sankulGroup);
 
@@ -1155,7 +1214,7 @@ export function buildMandirCampus3D(
   // Pujya Sants inside Sant Ashram inner quadrangle & entrance portico
   placeDarshanDevotee(ashramGroup, animatedDarshans, "sant", "darshan-sitting", -3.8, 0.24, 3.2, 0.8, 9);
   placeDarshanDevotee(ashramGroup, animatedDarshans, "sant", "darshan-sitting", 3.8, 0.24, -3.2, -2.2, 10);
-  placeDarshanDevotee(ashramGroup, animatedDarshans, "sant", "darshan-standing", -2.2, 0.08, 22.8, 0.1, 11);
+  placeDarshanDevotee(ashramGroup, animatedDarshans, "sant", "darshan-standing", -4, 0.08, 23.4, 0.1, 11);
   placeWalkingDevotee(
     ashramGroup,
     animatedWalkers,
@@ -1165,6 +1224,8 @@ export function buildMandirCampus3D(
     0.42,
     12
   );
+  detailAshram(ashramGroup, facadeMats);
+  carveWindows(ashramGroup, facadeMats);
   addShadows(ashramGroup);
   root.add(ashramGroup);
 
@@ -1207,7 +1268,7 @@ export function buildMandirCampus3D(
   mandirGroup.add(parisarSub, apron);
 
   // Festive Brahmavakyam / Mandir Parisar Welcome Stage Board & Potted Shrubs (Photo 2!)
-  const parisarSignTex = createSignTexture("બ્રહ્મવાક્યમ્ • BAPS રાજકોટ મંદિર", "#7c2d12", "#fef3c7");
+  const parisarSignTex = createSignTexture("બ્રહ્મવાક્યમ્ • BAPS રાજકોટ મંદિર", "#7c2d12", "#fef3c7", 4);
   const parisarBoard = new THREE.Mesh(
     new THREE.PlaneGeometry(7.2, 1.8),
     new THREE.MeshBasicMaterial({ map: parisarSignTex })
@@ -1222,13 +1283,13 @@ export function buildMandirCampus3D(
     roughness: 0.8,
   });
   [
-    [-12.8, 21.2], [-9.2, 21.8], [6.8, 21.2], [14.4, 20.8],
+    [-12.8, 21.2], [-9.2, 21.8], [6.2, 20.5], [15.6, 20.5],
     [-21.2, 11.5], [-21.2, -3.5], [21.2, 11.5], [21.2, -3.5],
   ].forEach(([px, pz]) => {
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.35, 0.65, 8), mandirShadeMat);
     pot.position.set(px, 0.32, pz);
-    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 0), parisarShrubMat);
-    bush.position.set(px, 0.95, pz);
+    const bush = new THREE.Mesh(createBushGeometry(0.62, 5), parisarShrubMat);
+    bush.position.set(px, 0.78, pz);
     mandirGroup.add(pot, bush);
   });
 
@@ -1308,11 +1369,15 @@ export function buildMandirCampus3D(
     wing.position.set(wx, 1.35, 16.5);
     mandirGroup.add(wing);
   });
-  [-2.6, 2.6].forEach((rx) => {
-    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 9.8, 8), silverMat);
-    rail.position.set(rx, 3.45, 16.3);
-    rail.rotation.x = Math.PI * 0.33;
-    mandirGroup.add(rail);
+  [-2.2, 2.2].forEach((rx) => {
+    mandirGroup.add(
+      handrail(
+        new THREE.Vector3(rx, stepH, 12.5 + (stepsCount - 1) * stepD),
+        new THREE.Vector3(rx, stepsCount * stepH, 12.5),
+        7,
+        silverMat
+      )
+    );
   });
 
   // Open Airy Pillared Sabhamandap + Sacred 3-Shrine Garbhagruh with Bhagwan Swaminarayan Inside!
@@ -1575,6 +1640,8 @@ export function buildMandirCampus3D(
     warmLight.position.set(0, 9, 12);
     mandirGroup.add(pinkLight, warmLight);
   }
+  detailMandir(mandirGroup, mandirMats, isEvening);
+  carveWindows(mandirGroup, mandirMats);
   addShadows(mandirGroup);
   root.add(mandirGroup);
 
@@ -1603,6 +1670,15 @@ export function buildMandirCampus3D(
   });
   gateGroup.add(createMarigoldToran3D(9.4, 5.4, 1.9));
   gateGroup.add(createMarigoldToran3D(9.4, 5.4, -1.9));
+  const gateSignTex = createSignTexture("બી.એ.પી.એસ. શ્રી સ્વામિનારાયણ મંદિર • રાજકોટ", "#7f1d1d", "#fde9c8", 9 / 1.8);
+  [1, -1].forEach((face) => {
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.8), new THREE.MeshBasicMaterial({ map: gateSignTex }));
+    sign.position.set(0, 7.4, face * 1.96);
+    if (face < 0) sign.rotation.y = Math.PI;
+    gateGroup.add(sign);
+  });
+  detailGate(gateGroup, facadeMats, (w) => createToranArch3D(w, haveliStoneMat));
+  carveWindows(gateGroup, facadeMats);
   addShadows(gateGroup);
   root.add(gateGroup);
 
@@ -1655,7 +1731,7 @@ export function buildMandirCampus3D(
   const premvatiDoorW = createCarvedEntranceDoor3D(3.2, 2.8, haveliDarkMat, goldMat, jaliGlowMat, true);
   premvatiDoorW.rotation.y = -Math.PI / 2;
   premvatiDoorW.position.set(-13.28, 0, 10.5);
-  const premSignTex = createSignTexture("પ્રેમવતી પ્રસાદ • PREMVATI", "#9a3412", "#fef3c7");
+  const premSignTex = createSignTexture("પ્રેમવતી પ્રસાદ • PREMVATI", "#9a3412", "#fef3c7", 8.2 / 1.4);
   const premSign = new THREE.Mesh(
     new THREE.PlaneGeometry(8.2, 1.4),
     new THREE.MeshBasicMaterial({ map: premSignTex })
@@ -1737,6 +1813,7 @@ export function buildMandirCampus3D(
   placeDarshanDevotee(chhatralayGroup, animatedDarshans, "man", "darshan-standing", -3.5, 0.08, 4.2, 0, 83);
   placeDarshanDevotee(chhatralayGroup, animatedDarshans, "woman", "darshan-standing", -2.0, 0.08, 4.2, -0.2, 84);
   placeDarshanDevotee(chhatralayGroup, animatedDarshans, "student", "darshan-standing", -7.5, 0.08, 4.0, 0.1, 327);
+  carveWindows(chhatralayGroup, facadeMats);
   addShadows(chhatralayGroup);
   root.add(chhatralayGroup);
 
@@ -1754,7 +1831,9 @@ export function buildMandirCampus3D(
       pil.position.set(0, 2.3, oz);
       const cap = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 8), goldMat);
       cap.position.set(0, 4.9, oz);
-      entryPillars.add(pil, cap);
+      const cornice = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.24, 1.95), haveliStoneMat);
+      cornice.position.set(0, 4.35, oz);
+      entryPillars.add(pil, cap, cornice);
     });
     addShadows(entryPillars);
     root.add(entryPillars);
@@ -1871,6 +1950,7 @@ export function buildMandirCampus3D(
     polygonOffsetFactor: -3,
   });
   const rangoliGeo = new THREE.CircleGeometry(1.25, 40);
+  const stations: Array<{ u: number; rangoli: THREE.Vector3 }> = [];
 
   venues.forEach((venue) => {
     const { wx, wz } = toWorldXZ(venue.x, venue.y);
@@ -1887,6 +1967,7 @@ export function buildMandirCampus3D(
     rangoli.position.set(markPos.x, 0.1, markPos.z);
     rangoli.receiveShadow = true;
     root.add(rangoli);
+    stations.push({ u, rangoli: markPos });
 
     const spriteMat = new THREE.SpriteMaterial({
       map: createLabelSpriteTexture(venue.shortEn, "", false, isEvening),
@@ -1911,7 +1992,40 @@ export function buildMandirCampus3D(
     labelSprites.set(venue.id, sprite);
   });
 
+  // Courtyard dressing goes only where nothing else stands
+  const onRoad = (x: number, z: number) => {
+    const across = (x - KALAWAD_X) * Math.sin(0.343) + (z - KALAWAD_Z) * Math.cos(0.343);
+    return Math.abs(across) < 11.5 || Math.abs(toSahakarLocal(x, z).lx) < 8.6;
+  };
+  const campusTrees = treeCoords.map(([x, z]) => ({ x, z }));
+  const spot = createFreeSpotTest({ root, walkers: animatedWalkers, curve: trackCurve, trees: campusTrees, onRoad });
+  root.add(buildCourtyard3D({ curve: trackCurve, stations, trees: campusTrees, spot, wind: windUniform }));
+  const scooters: Array<{ x: number; y: number; z: number; rotY: number; color: number }> = [];
+  const paints = [0xffffff, 0xe7c3c3, 0xb9cfe6, 0xd8d8d8, 0xf0dfae];
+  for (let i = 0; i < 46; i++) {
+    const z = -46 + i * 1.05;
+    if (!spot.isFree(-105.4, z, 0.45, 4) || i % 9 === 8) continue;
+    scooters.push({ x: -105.4, y: 0.08, z, rotY: Math.PI + 0.25, color: paints[(i * 7) % paints.length] });
+  }
+  if (scooters.length) root.add(buildParkedScooters(scooters));
+
   applyWorldScaleUVs(root, [...stoneMats, marbleMat]);
+
+  // Merge everything that never moves: one draw call per material instead of one per stone
+  const landmarks = new Set<THREE.Object3D>(landmarkGroups.values());
+  const keep = new Set<THREE.Object3D>([...animatedFlags, ...animatedWalkers.map((w) => w.group)]);
+  animatedDarshans.forEach((d) => {
+    const figure = d.torso.parent!;
+    batchStatic(d.head);
+    batchStatic(d.torso, new Set([d.head]));
+    batchStatic(figure, new Set([d.torso]));
+    keep.add(figure);
+  });
+  landmarks.forEach((g) => batchStatic(g, keep));
+  batchStatic(root, new Set([...keep, ...landmarks]));
+
+  const city = buildCity3D({ isEvening, lowQuality, road: { x: KALAWAD_X, z: KALAWAD_Z, rot: 0.343 } });
+  root.add(city.group);
 
   return {
     root,
@@ -1924,6 +2038,7 @@ export function buildMandirCampus3D(
     animatedWalkers,
     animatedDarshans,
     windUniform,
+    updateTraffic: city.update,
     obstacles,
   };
 }

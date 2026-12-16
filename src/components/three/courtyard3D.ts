@@ -1,0 +1,288 @@
+import * as THREE from "three";
+import { batchStatic, instances, mergeTinted, tinted, type Placement3D } from "./batch3D";
+import { createDevoteeFigure3D, type AnimatedWalker3D, type DevoteeRole } from "./buildCampusDevotees3D";
+import { seededRandom } from "./environment3D";
+
+/** Answers "can something of radius r stand here?" against everything already built. */
+export function createFreeSpotTest(opts: {
+  root: THREE.Object3D;
+  walkers: AnimatedWalker3D[];
+  curve: THREE.Curve<THREE.Vector3>;
+  trees: Array<{ x: number; z: number }>;
+  onRoad: (x: number, z: number) => boolean;
+}) {
+  const { root, walkers, curve, trees, onRoad } = opts;
+  root.updateMatrixWorld(true);
+  const walkerGroups = new Set<THREE.Object3D>(walkers.map((w) => w.group));
+  const solids: Array<{ inv: THREE.Matrix4; local: THREE.Box3; world: THREE.Box3 }> = [];
+  const size = new THREE.Vector3();
+  const visit = (o: THREE.Object3D) => {
+    if (walkerGroups.has(o) || o.name === "vegetation" || o.name === "clouds") return;
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh) {
+      const geo = mesh.geometry;
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      const local = geo.boundingBox!;
+      local.getSize(size);
+      if (size.x < 120 && size.z < 120) {
+        const add = (mw: THREE.Matrix4) => {
+          const world = local.clone().applyMatrix4(mw);
+          if (world.max.y < 0.3 || world.min.y > 3) return;
+          solids.push({ inv: mw.clone().invert(), local, world });
+        };
+        if (o instanceof THREE.InstancedMesh) {
+          const im = new THREE.Matrix4();
+          for (let i = 0; i < o.count; i++) {
+            o.getMatrixAt(i, im);
+            add(new THREE.Matrix4().multiplyMatrices(o.matrixWorld, im));
+          }
+        } else add(o.matrixWorld);
+      }
+    }
+    o.children.forEach(visit);
+  };
+  visit(root);
+
+  const lanes = walkers.map((w) => {
+    const m = w.group.parent!.matrixWorld;
+    return { line: new THREE.Line3(w.start.clone().applyMatrix4(m), w.end.clone().applyMatrix4(m)) };
+  });
+  const path = curve.getSpacedPoints(700);
+  const taken: Array<{ x: number; z: number; r: number }> = [];
+  const p = new THREE.Vector3();
+  const q = new THREE.Vector3();
+
+  const isFree = (x: number, z: number, r: number, pathGap: number, ignoreTree = false): boolean => {
+    if (onRoad(x, z)) return false;
+    if (taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + r)) return false;
+    if (path.some((c) => Math.hypot(c.x - x, c.z - z) < pathGap)) return false;
+    if (!ignoreTree && trees.some((t) => Math.hypot(t.x - x, t.z - z) < r + 0.9)) return false;
+    for (const { line } of lanes) {
+      p.set(x, line.start.y, z);
+      line.closestPointToPoint(p, true, q);
+      if (q.distanceTo(p) < r + 0.5) return false;
+    }
+    for (const s of solids) {
+      if (s.world.max.x < x - r || s.world.min.x > x + r || s.world.max.z < z - r || s.world.min.z > z + r) continue;
+      for (let a = 0; a < 9; a++) {
+        const ox = a === 8 ? 0 : Math.cos((a * Math.PI) / 4) * r;
+        const oz = a === 8 ? 0 : Math.sin((a * Math.PI) / 4) * r;
+        for (const y of [0.35, 0.9, 1.6]) {
+          p.set(x + ox, y, z + oz).applyMatrix4(s.inv);
+          if (s.local.containsPoint(p)) return false;
+        }
+      }
+    }
+    return true;
+  };
+  const claim = (x: number, z: number, r: number) => taken.push({ x, z, r });
+  return { isFree, claim };
+}
+
+const vertexMat = (roughness = 0.8) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness });
+
+/** Terracotta pot with a marigold bush. */
+function potGeometry(): THREE.BufferGeometry {
+  const rnd = seededRandom(61);
+  const parts = [
+    tinted(new THREE.CylinderGeometry(0.3, 0.2, 0.42, 10).translate(0, 0.21, 0), 0xa8532c),
+    tinted(new THREE.CylinderGeometry(0.34, 0.34, 0.07, 10).translate(0, 0.42, 0), 0xb96236),
+    tinted(new THREE.IcosahedronGeometry(0.34, 1).scale(1, 0.75, 1).translate(0, 0.62, 0), 0x2f6b2c),
+  ];
+  for (let i = 0; i < 12; i++) {
+    const a = rnd() * Math.PI * 2;
+    const e = 0.15 + rnd() * 1.25;
+    parts.push(
+      tinted(
+        new THREE.IcosahedronGeometry(0.075, 0).translate(
+          Math.cos(a) * Math.cos(e) * 0.34,
+          0.62 + Math.sin(e) * 0.27,
+          Math.sin(a) * Math.cos(e) * 0.34
+        ),
+        i % 3 === 0 ? 0xfbbf24 : 0xf97316
+      )
+    );
+  }
+  return mergeTinted(parts);
+}
+
+function benchGeometry(): THREE.BufferGeometry {
+  const parts = [
+    tinted(new THREE.BoxGeometry(1.9, 0.1, 0.55).translate(0, 0.46, 0), 0xd9c3a5),
+    tinted(new THREE.BoxGeometry(1.9, 0.42, 0.08).translate(0, 0.78, -0.25), 0xcdb492),
+  ];
+  for (const x of [-0.72, 0.72]) parts.push(tinted(new THREE.BoxGeometry(0.18, 0.42, 0.5).translate(x, 0.21, 0), 0xb08a6a));
+  return mergeTinted(parts);
+}
+
+/** Round stone kerb with soil and flowers, so courtyard trees grow from a bed and not from paving. */
+function treeBedGeometry(): THREE.BufferGeometry {
+  const rnd = seededRandom(88);
+  const parts = [
+    tinted(new THREE.CylinderGeometry(1.5, 1.55, 0.36, 20, 1, true).translate(0, 0.18, 0), 0xc98d6f),
+    tinted(new THREE.RingGeometry(1.24, 1.5, 20).rotateX(-Math.PI / 2).translate(0, 0.36, 0), 0xe0ad8f),
+    tinted(new THREE.CircleGeometry(1.26, 18).rotateX(-Math.PI / 2).translate(0, 0.28, 0), 0x5c4330),
+  ];
+  for (let i = 0; i < 26; i++) {
+    const a = rnd() * Math.PI * 2;
+    const r = 0.75 + rnd() * 0.42;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    parts.push(tinted(new THREE.IcosahedronGeometry(0.15 + rnd() * 0.06, 0).translate(x, 0.36, z), 0x3c7a35));
+    parts.push(
+      tinted(new THREE.IcosahedronGeometry(0.065, 0).translate(x, 0.54, z), [0xf97316, 0xfacc15, 0xf472b6, 0xffffff][i % 4])
+    );
+  }
+  return mergeTinted(parts);
+}
+
+/** Saffron pennants that ripple in the vertex shader: one draw call for all of them. */
+function pennants(places: Placement3D[], wind: { value: number }): THREE.Object3D[] {
+  const pole = mergeTinted([
+    tinted(new THREE.CylinderGeometry(0.035, 0.05, 4.4, 6).translate(0, 2.2, 0), 0xd8cbb0),
+    tinted(new THREE.SphereGeometry(0.085, 8, 6).translate(0, 4.45, 0), 0xf0b429),
+    tinted(new THREE.CylinderGeometry(0.2, 0.26, 0.16, 8).translate(0, 0.08, 0), 0xb08a6a),
+  ]);
+  const cloth = new THREE.PlaneGeometry(1.1, 0.62, 8, 2);
+  const pos = cloth.getAttribute("position") as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const u = (pos.getX(i) + 0.55) / 1.1;
+    pos.setXY(i, pos.getX(i) + 0.58, 4.0 + pos.getY(i) * (1 - u * 0.8)); // taper to a point
+  }
+  cloth.computeVertexNormals();
+  const clothMat = new THREE.MeshStandardMaterial({ color: 0xf97316, side: THREE.DoubleSide, roughness: 0.6 });
+  clothMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWind = wind;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uWind;")
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        float ph = instanceMatrix[3][0] * 0.7 + instanceMatrix[3][2] * 0.4;
+        transformed.z += sin(uWind * 4.0 - position.x * 5.5 + ph) * 0.13 * position.x;`
+      );
+  };
+  return [instances(pole, vertexMat(0.5), places), instances(cloth, clothMat, places)];
+}
+
+const CROWD: Array<[DevoteeRole, number]> = [
+  ["man", 401], ["woman", 402], ["man", 405], ["woman", 407], ["child", 409], ["man", 412], ["woman", 415], ["sant", 418],
+];
+
+/**
+ * One frozen namaste figure per look, baked to a single geometry. Each stop gets its own instanced
+ * set so stops out of view are skipped, and a simple stand-in body casts the shadows.
+ */
+function crowdMeshes(stops: Placement3D[][]): THREE.Object3D[] {
+  const all = stops.flat();
+  if (!all.length) return [];
+  const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const proxy = instances(new THREE.CapsuleGeometry(0.2, 1.15, 2, 6).translate(0, 0.8, 0), proxyMat, all);
+  proxy.receiveShadow = false;
+  const figures = CROWD.flatMap(([role, seed], k) => {
+    const rig = createDevoteeFigure3D(role, "darshan-standing", seed);
+    const holder = new THREE.Group();
+    holder.add(rig.group);
+    batchStatic(holder);
+    const baked = holder.children.find((c): c is THREE.Mesh => (c as THREE.Mesh).isMesh);
+    if (!baked) return [];
+    return stops.flatMap((places) => {
+      const mine = places.filter((_, i) => i % CROWD.length === k);
+      if (!mine.length) return [];
+      const mesh = instances(baked.geometry, baked.material as THREE.Material, mine);
+      mesh.castShadow = false;
+      mesh.frustumCulled = true;
+      return [mesh];
+    });
+  });
+  return [proxy, ...figures];
+}
+
+export interface CourtyardOptions {
+  curve: THREE.Curve<THREE.Vector3>;
+  stations: Array<{ u: number; rangoli: THREE.Vector3 }>;
+  trees: Array<{ x: number; z: number }>;
+  spot: ReturnType<typeof createFreeSpotTest>;
+  wind: { value: number };
+}
+
+/** Everything that dresses the courtyard for Swamishri's visit. Each item is placed only on a free spot. */
+export function buildCourtyard3D({ curve, stations, trees, spot, wind }: CourtyardOptions): THREE.Group {
+  const group = new THREE.Group();
+  group.name = "courtyardDressing";
+  const rnd = seededRandom(1933);
+  const length = curve.getLength();
+  stations.forEach((s) => spot.claim(s.rangoli.x, s.rangoli.z, 1.35));
+
+  const beds: Placement3D[] = [];
+  trees.forEach((t) => {
+    if (!spot.isFree(t.x, t.z, 1.6, 4.1, true)) return;
+    beds.push({ x: t.x, y: 0.08, z: t.z, rotY: rnd() * 6 });
+    spot.claim(t.x, t.z, 1.6);
+  });
+
+  // Haribhaktos lining both sides of the path at every stop, hands folded, facing the car
+  const crowd: Placement3D[][] = [];
+  stations.forEach(({ u, rangoli }) => {
+    const here: Placement3D[] = [];
+    crowd.push(here);
+    for (const side of [-1, 1]) {
+      for (let k = -6; k <= 6; k++) {
+        // The camera films from the side away from the building: leave it a clear view of Swamishri
+        const stop = curve.getPointAt(u);
+        const st = curve.getTangentAt(u);
+        const buildingSide = Math.sign(-st.z * (rangoli.x - stop.x) + st.x * (rangoli.z - stop.z));
+        if (side !== buildingSide && Math.abs(k) < 5) continue;
+        const uu = (((u + (k * 1.15 + (rnd() - 0.5) * 0.35) / length) % 1) + 1) % 1;
+        const c = curve.getPointAt(uu);
+        const t = curve.getTangentAt(uu);
+        const off = side * (3.5 + rnd() * 0.5 + (Math.abs(k) % 2) * 0.55);
+        const x = c.x - t.z * off;
+        const z = c.z + t.x * off;
+        if (!spot.isFree(x, z, 0.36, 3.2)) continue;
+        spot.claim(x, z, 0.36);
+        here.push({ x, y: 0.08, z, rotY: Math.atan2(c.x - x, c.z - z) + (rnd() - 0.5) * 0.3, scale: 0.97 + rnd() * 0.07 });
+      }
+    }
+  });
+
+  const flags: Placement3D[] = [];
+  const pots: Placement3D[] = [];
+  const step = 2.5 / length;
+  for (let i = 0; i * step < 1; i++) {
+    const c = curve.getPointAt(i * step);
+    const t = curve.getTangentAt(i * step);
+    for (const side of [-1, 1]) {
+      const isFlag = i % 8 === (side === 1 ? 2 : 6);
+      if (!isFlag && i % 2 === 1) continue;
+      if (stations.some((s) => Math.hypot(s.rangoli.x - c.x, s.rangoli.z - c.z) < (isFlag ? 15 : 6))) continue;
+      const off = side * 2.85;
+      const x = c.x - t.z * off;
+      const z = c.z + t.x * off;
+      if (!spot.isFree(x, z, 0.36, 2.65)) continue;
+      spot.claim(x, z, 0.36);
+      if (isFlag) flags.push({ x, y: 0.08, z, rotY: 0.5 });
+      else pots.push({ x, y: 0.08, z, rotY: rnd() * 6, scale: 0.95 + rnd() * 0.2 });
+    }
+  }
+
+  const benches: Placement3D[] = [];
+  beds.forEach((b) => {
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      const x = b.x + Math.sin(a) * 2.75;
+      const z = b.z + Math.cos(a) * 2.75;
+      if (!spot.isFree(x, z, 1.05, 4)) continue;
+      spot.claim(x, z, 1.05);
+      benches.push({ x, y: 0.08, z, rotY: a });
+      break;
+    }
+  });
+
+  if (beds.length) group.add(instances(treeBedGeometry(), vertexMat(), beds));
+  if (pots.length) group.add(instances(potGeometry(), vertexMat(), pots));
+  if (benches.length) group.add(instances(benchGeometry(), vertexMat(0.6), benches));
+  if (flags.length) group.add(...pennants(flags, wind));
+  group.add(...crowdMeshes(crowd));
+  return group;
+}

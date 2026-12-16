@@ -500,7 +500,14 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
       {/* Bottom stack: demo clock, now card and day strip. Static on portrait phones, floating over the map elsewhere. */}
       {!isKioskMode && (
         <div className="pointer-events-none z-30 flex shrink-0 flex-col gap-2 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-3 landscape:absolute landscape:inset-x-0 landscape:bottom-0 lg:absolute lg:inset-x-0 lg:bottom-0 lg:pb-3">
-          <div className="pointer-events-none flex w-full max-w-md flex-col gap-2 landscape:max-w-sm lg:max-w-[26rem]">
+          {/* Phones held sideways are too short to stack the demo clock on the card, so they sit side by side */}
+          <div
+            className={`pointer-events-none flex w-full max-w-md flex-col gap-2 landscape:max-w-sm lg:max-w-[26rem] ${
+              showDemo
+                ? "[@media(max-height:500px)]:max-w-[46rem]! [@media(max-height:500px)]:flex-row-reverse [@media(max-height:500px)]:items-end [@media(max-height:500px)]:*:min-w-0 [@media(max-height:500px)]:*:flex-1"
+                : ""
+            }`}
+          >
             {showDemoPrompt && (
               <button
                 type="button"

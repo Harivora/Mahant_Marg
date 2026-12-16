@@ -192,7 +192,8 @@ export function buildCartPath3D(curve: THREE.Curve<THREE.Vector3>, opts: CartPat
         const a = i * cols;
         const b = (i + 1) * cols;
         for (let c = 0; c < cols - 1; c++) {
-          indices.push(a + c, b + c, a + c + 1, a + c + 1, b + c, b + c + 1);
+          // wound so the top faces the sky; the pavers are single-sided
+          indices.push(a + c, a + c + 1, b + c, a + c + 1, b + c + 1, b + c);
         }
       }
     }

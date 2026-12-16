@@ -1,3 +1,4 @@
+import { batchStatic } from "./batch3D";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { createDevoteeFigure3D, type WalkLimbs } from "@/components/three/buildCampusDevotees3D";
@@ -551,5 +552,6 @@ export function buildGolfCart3D(isEvening: boolean): BuiltGolfCart3D {
     });
   });
 
+  batchStatic(cart, new Set<THREE.Object3D>([...wheels, swamishri.rightArm]));
   return { root, body: cart, wheels, escorts, blessingArm: swamishri.rightArm, blessingElbow: swamishri.rightElbow!, lightMat };
 }

@@ -173,7 +173,8 @@ export function CampusMap3D({
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowQuality ? 1 : 2));
     renderer.shadowMap.enabled = !lowQuality;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false; // redrawn every other frame in animate()
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = isEvening ? 1.0 : 0.98;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -275,7 +276,7 @@ export function CampusMap3D({
     sun.shadow.radius = 2.5;
     scene.add(sun);
 
-    const campus = buildMandirCampus3D(venues, isEvening);
+    const campus = buildMandirCampus3D(venues, isEvening, lowQuality);
     scene.add(campus.root);
     campusRef.current = campus;
 
@@ -356,6 +357,7 @@ export function CampusMap3D({
 
     let rafId = 0;
     let liveFirst = true;
+    let frame = 0;
     let prevMode: CameraViewMode = cameraModeRef.current;
     const prevCartPos = new THREE.Vector3();
     const cartForwardNow = new THREE.Vector3(0, 0, 1);
@@ -444,6 +446,7 @@ export function CampusMap3D({
       campus.animatedFlags.forEach((flag, idx) => waveFlag(flag, tSec, idx * 1.3));
       sky.update(tSec);
       campus.windUniform.value = tSec;
+      campus.updateTraffic(tSec);
       vfx.update(tSec, dt);
 
       // Suspension: the body bobs over bumps, noses down when braking and leans into curves
@@ -636,6 +639,7 @@ export function CampusMap3D({
         sprite.scale.set(14.5 * k, 3.6 * k, 1);
       });
 
+      renderer.shadowMap.needsUpdate = frame++ % 2 === 0;
       renderer.render(scene, camera);
       rafId = requestAnimationFrame(animate);
     };
@@ -788,8 +792,8 @@ export function CampusMap3D({
 
       {!isKioskMode && cameraMode === "orbit" && (
         <>
-          {/* Compact On-Screen 360° Free-Roam Controls (Forward / Back / Left / Right / Up / Down) */}
-          <div className="absolute bottom-[3.75rem] pointer-coarse:bottom-16 sm:bottom-11 sm:pointer-coarse:bottom-3 left-2 sm:left-3 z-20 flex items-center gap-1.5 rounded-2xl border border-amber-400/30 bg-stone-950/80 p-1.5 backdrop-blur-md shadow-xl select-none">
+          {/* 360° free-roam pad. Bottom right, because the Now card covers the bottom left on wide screens */}
+          <div className="absolute bottom-[3.75rem] pointer-coarse:bottom-16 right-2 sm:right-3 landscape:sm:bottom-24 lg:bottom-24 [@media(max-height:500px)]:bottom-auto [@media(max-height:500px)]:top-3 [@media(max-height:500px)]:right-20 z-20 flex items-center gap-1.5 rounded-2xl border border-amber-400/30 bg-stone-950/80 p-1.5 backdrop-blur-md shadow-xl select-none">
             <div className="grid grid-cols-3 gap-0.5">
               <div />
               <button
@@ -873,7 +877,7 @@ export function CampusMap3D({
             </div>
           </div>
 
-          <div className="hidden sm:block pointer-coarse:hidden pointer-events-none absolute bottom-3 left-3 z-20 rounded-full bg-stone-950/75 border border-amber-400/25 px-3 py-1 text-[11px] 2xl:text-xs text-amber-200 backdrop-blur-md">
+          <div className="hidden sm:block pointer-coarse:hidden pointer-events-none absolute top-3 left-3 z-20 rounded-full bg-stone-950/75 border border-amber-400/25 px-3 py-1 text-[11px] 2xl:text-xs text-amber-200 backdrop-blur-md">
             {language === "gu"
               ? "ડ્રેગ: ૩૬૦° • રાઇટ-ડ્રેગ / WASD: હરો-ફરો • E/Q: ઉપર-નીચે • સ્ક્રોલ: ઝૂમ"
               : "Drag: 360° Look • Right-Drag / WASD: Roam • E / Q: Up / Down • Scroll: Zoom"}
