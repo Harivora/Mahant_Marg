@@ -6,7 +6,7 @@ import type { CampusVenue, FlattenedStop, UtsavDay } from "@/types/utsav";
 import { buildClosedTrackSegments, buildFullClosedPathD } from "@/lib/track-geometry";
 import { CampusLandmarkArt } from "@/components/CampusLandmarkArt";
 import { GolfCartSvg, type CarTransform } from "@/components/GolfCartSvg";
-import { locate, poseOf, type LiveSource } from "@/lib/schedule";
+import { driveEase, driveSeconds, locate, poseOf, type LiveSource } from "@/lib/schedule";
 
 const CANVAS_W = 1800;
 const CANVAS_H = 1050;
@@ -33,10 +33,6 @@ function getTransformAtDist(pathEl: SVGPathElement, totalLen: number, dist: numb
   const pNext = pathEl.getPointAtLength((wrapped + delta) % totalLen);
   const angleDeg = (Math.atan2(pNext.y - pPrev.y, pNext.x - pPrev.x) * 180) / Math.PI;
   return { x: pt.x, y: pt.y, angleDeg };
-}
-
-function easeInOutCubic(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
 function PalmTree({ x, y, scale = 1, isEvening }: { x: number; y: number; scale?: number; isEvening: boolean }) {
@@ -226,8 +222,7 @@ export function CampusMap2D({
       const b = stationDistancesRef.current.get(pose.toVenueId);
       if (a === undefined || b === undefined) return;
       const fwd = (((b - a) % total) + total) % total;
-      const p = pose.progress;
-      const eased = p * p * (3 - 2 * p);
+      const eased = driveEase(pose.progress);
       const target = (a + fwd * eased) % total;
       const cur = currentDistRef.current;
       let delta = (((target - cur) % total) + total) % total;
@@ -238,7 +233,7 @@ export function CampusMap2D({
         first = false;
       } else {
         const trackSpeed = dt > 0 ? ((((target - prevTarget) % total) + total) % total) / dt : 0;
-        step = Math.min(delta * (1 - Math.exp(-6 * dt)), Math.max(420, trackSpeed * 1.6) * dt);
+        step = Math.min(delta * (1 - Math.exp(-6 * dt)), Math.max((total / driveSeconds(1)) * 1.3, trackSpeed * 1.3) * dt);
       }
       prevTarget = target;
       delta = step;
@@ -306,7 +301,7 @@ export function CampusMap2D({
 
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
 
-    const durationMs = Math.min(11000, Math.max(5000, forwardDelta * 2.8));
+    const durationMs = driveSeconds(forwardDelta / total) * 1000;
     const startTime = performance.now();
 
     setMoving(true);
@@ -314,7 +309,7 @@ export function CampusMap2D({
     const step = (now: number) => {
       const elapsed = now - startTime;
       const progress = Math.min(1, elapsed / durationMs);
-      const eased = easeInOutCubic(progress);
+      const eased = driveEase(progress);
       const traveled = forwardDelta * eased;
       const d = startDist + traveled;
       currentDistRef.current = ((d % total) + total) % total;
@@ -357,8 +352,8 @@ export function CampusMap2D({
     let camW: number;
     let camH: number;
     if (aspect < 1) {
-      camW = 620;
-      camH = Math.min(CANVAS_H, camW / aspect);
+      camW = 460;
+      camH = camW / aspect;
     } else {
       camH = Math.max(450, Math.min(665, 1140 / aspect));
       camW = Math.min(CANVAS_W, camH * aspect);
@@ -370,7 +365,11 @@ export function CampusMap2D({
       ? cart.y * 0.5 + activeStop.venue.y * 0.5
       : cart.y;
     const vx = Math.max(0, Math.min(CANVAS_W - camW, focusX - camW / 2));
-    const vy = Math.max(0, Math.min(CANVAS_H - camH, focusY - camH / 2));
+    // Portrait: the cards cover the lower part, so the car sits higher and the map may scroll past its edge
+    const vy =
+      aspect < 1
+        ? Math.max(0, Math.min(CANVAS_H - camH * 0.66, focusY - camH * 0.4))
+        : Math.max(0, Math.min(CANVAS_H - camH, focusY - camH / 2));
     return `${vx.toFixed(1)} ${vy.toFixed(1)} ${camW.toFixed(1)} ${camH.toFixed(1)}`;
   }, [cameraMode, activeStop, isMoving, aspect, cart.x, cart.y]);
 
@@ -445,6 +444,7 @@ export function CampusMap2D({
     <div
       ref={rootRef}
       className="relative w-full h-full overflow-hidden select-none touch-none"
+      style={{ background: isEvening ? "#3b1d28" : "#f3cfa2" }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -462,27 +462,19 @@ export function CampusMap2D({
               setZoom(1);
               setPan({ x: 0, y: 0 });
             }}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+            aria-label={cameraMode === "follow" ? (language === "gu" ? "સંપૂર્ણ પરિસર" : "Full map") : language === "gu" ? "ગોલ્ફ કાર" : "Follow car"}
+            title={cameraMode === "follow" ? (language === "gu" ? "સંપૂર્ણ પરિસર" : "Full map") : language === "gu" ? "ગોલ્ફ કાર" : "Follow car"}
+            className={`flex h-9 items-center justify-center px-2.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
               cameraMode === "follow"
                 ? "bg-amber-500 text-stone-950"
                 : "text-amber-100 hover:bg-amber-500/20"
             }`}
           >
-            {cameraMode === "follow" ? (
-              <>
-                <Maximize className="w-3.5 h-3.5" />
-                <span>{language === "gu" ? "સંપૂર્ણ પરિસર" : "Full Map"}</span>
-              </>
-            ) : (
-              <>
-                <Focus className="w-3.5 h-3.5" />
-                <span>{language === "gu" ? "ગોલ્ફ કાર" : "Follow Car"}</span>
-              </>
-            )}
+            {cameraMode === "follow" ? <Maximize className="w-4 h-4" /> : <Focus className="w-4 h-4" />}
           </button>
 
           {cameraMode === "full" && (
-            <div className="flex items-center justify-around border-t border-amber-400/20 pt-1">
+            <div className="flex flex-col items-center border-t border-amber-400/20 pt-1">
               <button
                 type="button"
                 onClick={() => setZoom((z) => clampZoom(z + 0.2))}

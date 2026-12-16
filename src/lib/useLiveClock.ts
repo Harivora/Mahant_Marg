@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { advanceDemo, type ClockLimit } from "@/lib/schedule";
 
 export type ClockMode = "live" | "demo";
 
@@ -17,7 +18,11 @@ export interface LiveClock {
   setSpeed: (speed: number) => void;
   setPaused: (paused: boolean) => void;
   backToLive: () => void;
+  /** Lets the schedule slow the demo clock, so the golf car never races between stops */
+  setLimit: (limitAt: (ms: number) => ClockLimit) => void;
 }
+
+const noLimit = (): ClockLimit => ({ maxSpeed: Infinity, untilMs: Infinity });
 
 /**
  * The app's clock. In live mode it is the real clock; in demo mode it starts at a chosen moment
@@ -36,10 +41,18 @@ export function useLiveClock(serverNowMs: number): LiveClock {
   const anchorRealRef = useRef(0);
   const anchorSimRef = useRef(0);
 
+  const limitRef = useRef<(ms: number) => ClockLimit>(noLimit);
+  const setLimit = useCallback((limitAt: (ms: number) => ClockLimit) => {
+    limitRef.current = limitAt;
+  }, []);
+
   const getNow = useCallback(() => {
     if (modeRef.current === "live") return Date.now();
     if (pausedRef.current) return anchorSimRef.current;
-    return anchorSimRef.current + (Date.now() - anchorRealRef.current) * speedRef.current;
+    const real = Date.now();
+    anchorSimRef.current = advanceDemo(anchorSimRef.current, real - anchorRealRef.current, speedRef.current, limitRef.current);
+    anchorRealRef.current = real;
+    return anchorSimRef.current;
   }, []);
 
   const rebase = useCallback((simMs: number) => {
@@ -102,5 +115,5 @@ export function useLiveClock(serverNowMs: number): LiveClock {
     setNowMs(Date.now());
   }, []);
 
-  return { mode, speed, paused, nowMs, getNow, startDemo, seek, setSpeed, setPaused, backToLive };
+  return { mode, speed, paused, nowMs, getNow, startDemo, seek, setSpeed, setPaused, backToLive, setLimit };
 }

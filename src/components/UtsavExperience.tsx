@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import {
   Box,
   CarFront,
+  EllipsisVertical,
   Maximize2,
   Minimize2,
   Moon,
@@ -18,7 +19,7 @@ import {
 import type { CampusVenue, FlattenedStop, UtsavDataset } from "@/types/utsav";
 import { flattenUtsavStops } from "@/lib/flatten";
 import { toGujaratiDigits } from "@/lib/gujarati";
-import { buildSchedule, formatInstant, istDateISO, locate, type LiveSource } from "@/lib/schedule";
+import { buildSchedule, demoLimitAt, formatInstant, istDateISO, locate, loopShareBetween, type LiveSource } from "@/lib/schedule";
 import { useLiveClock } from "@/lib/useLiveClock";
 import {
   playArrivalBell,
@@ -117,6 +118,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
   const viewDimension: "3d" | "2d" = !webglOk || deviceProfile[2] === "1" ? "2d" : viewChoice;
   const [showQr, setShowQr] = useState<boolean>(false);
   const [showDemo, setShowDemo] = useState<boolean>(false);
+  const [menuOpen, setMenuOpen] = useState<boolean>(false);
   const [detailsOpen, setDetailsOpen] = useState<boolean>(false);
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
   // null = follow the clock. A number = the visitor is browsing another stop.
@@ -144,6 +146,11 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
       }),
     [stops, dataset.config.restVenueId, dataset.config.delay, dataset.venues]
   );
+  // The demo clock slows while the car drives, by the share of the loop between the two venues
+  const setClockLimit = clock.setLimit;
+  useEffect(() => {
+    setClockLimit((ms) => demoLimitAt(schedule, ms, loopShareBetween));
+  }, [schedule, setClockLimit]);
   const liveState = useMemo(() => locate(schedule, clock.nowMs), [schedule, clock.nowMs]);
   const liveSource = useMemo<LiveSource | null>(
     () => (stops.length > 0 ? { schedule, getNow: clock.getNow } : null),
@@ -182,10 +189,6 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
     return v && v.id !== shownStop.venue.id ? { ...shownStop, venue: v } : shownStop;
   }, [shownStop, browsing, venueById, liveVenueId]);
 
-  const dayStops = useMemo(
-    () => (activeDay ? stops.filter((s) => s.day.id === activeDay.id) : []),
-    [stops, activeDay]
-  );
   const daysSorted = useMemo(
     () => [...dataset.days].filter((d) => d.published).sort((a, b) => a.dayNumber - b.dayNumber),
     [dataset.days]
@@ -299,7 +302,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
   const todayISO = istDateISO(clock.nowMs);
   const showDemoPrompt = !browsing && liveState.phase === "before" && clock.mode === "live" && !showDemo;
 
-  const iconBtn = `inline-flex items-center justify-center gap-1 rounded-xl border px-2 py-1.5 text-[11px] sm:text-xs font-bold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${ui.chip}`;
+  const iconBtn = `inline-flex items-center justify-center gap-1 rounded-xl border h-9 min-w-9 px-2 text-xs font-bold max-sm:h-14 max-sm:flex-col max-sm:text-[10px] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${ui.chip}`;
 
   const liveBadge =
     clock.mode === "demo" ? (
@@ -336,7 +339,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
       {/* Header */}
       {!isKioskMode ? (
         <header
-          className={`z-30 flex shrink-0 items-center justify-between gap-x-2 gap-y-1.5 border-b px-2.5 pb-1.5 max-sm:flex-wrap pt-[max(0.4rem,env(safe-area-inset-top))] sm:px-4 [@media(max-height:500px)]:py-1 ${
+          className={`relative z-40 flex shrink-0 items-center justify-between gap-2 border-b px-3 pb-1.5 pt-[max(0.4rem,env(safe-area-inset-top))] sm:px-4 [@media(max-height:500px)]:py-1 ${
             isEvening ? "bg-[#1a1222]/95 border-amber-500/20" : "bg-[#f6e4c8]/95 border-amber-800/20"
           }`}
         >
@@ -344,13 +347,40 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
             <div className="hidden min-[420px]:flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-700 text-white shadow">
               <CarFront className="w-4 h-4" />
             </div>
-            <h1 className="min-w-0 text-[13px] font-extrabold leading-tight tracking-tight line-clamp-2 sm:line-clamp-1 sm:text-base">
+            <h1 className="min-w-0 text-[13px] font-extrabold leading-tight tracking-tight truncate sm:text-base">
               {isGu ? dataset.config.siteTitleGu : dataset.config.siteTitleEn}
             </h1>
-            {liveBadge}
+            {clock.mode === "demo" && !showDemo && liveBadge}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 max-sm:w-full max-sm:justify-between">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              handleStopSpeaking();
+              setLanguage((l) => (l === "en" ? "gu" : "en"));
+            }}
+            className={`h-9 min-w-9 rounded-xl border px-2 text-xs font-bold cursor-pointer ${ui.chip}`}
+            aria-label={language === "en" ? "ગુજરાતી" : "English"}
+          >
+            {language === "en" ? "ગુજ" : "EN"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            className={`inline-flex h-9 min-w-9 items-center justify-center rounded-xl border cursor-pointer sm:hidden ${menuOpen ? ui.chipActive : ui.chip}`}
+            aria-label={t("Menu", "મેનુ")}
+            aria-expanded={menuOpen}
+          >
+            <EllipsisVertical className="h-4 w-4" />
+          </button>
+          {/* On phones these live in a small menu; from tablets up they sit in the header as icons */}
+          <div
+            onClick={() => setMenuOpen(false)}
+            className={`flex items-center gap-1 sm:gap-1.5 max-sm:absolute max-sm:right-2 max-sm:top-[calc(100%+0.4rem)] max-sm:grid-cols-3 max-sm:gap-1.5 max-sm:rounded-2xl max-sm:border max-sm:p-2 max-sm:shadow-2xl ${
+              menuOpen ? "max-sm:grid" : "max-sm:hidden"
+            } ${isEvening ? "max-sm:border-amber-400/25 max-sm:bg-[#17111e]" : "max-sm:border-amber-800/20 max-sm:bg-[#fffaf0]"}`}
+          >
             <button
               type="button"
               onClick={() => setShowDemo((v) => !v)}
@@ -360,7 +390,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
               title={t("Demo clock", "ડેમો ઘડિયાળ")}
             >
               <Timer className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">{t("Demo", "ડેમો")}</span>
+              <span className="sm:hidden">{t("Demo", "ડેમો")}</span>
             </button>
             <button
               type="button"
@@ -374,22 +404,13 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
             </button>
             <button
               type="button"
-              onClick={() => {
-                handleStopSpeaking();
-                setLanguage((l) => (l === "en" ? "gu" : "en"));
-              }}
-              className={iconBtn}
-            >
-              {language === "en" ? "ગુજ" : "EN"}
-            </button>
-            <button
-              type="button"
               onClick={() => setTheme((v) => (v === "evening" ? "sandstone" : "evening"))}
               className={iconBtn}
               title={isEvening ? t("Day view", "દિવસ") : t("Evening view", "સાંજ")}
               aria-label={isEvening ? t("Day view", "દિવસ") : t("Evening view", "સાંજ")}
             >
               {isEvening ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-indigo-800" />}
+              <span className="sm:hidden">{isEvening ? t("Day", "દિવસ") : t("Evening", "સાંજ")}</span>
             </button>
             {dataset.config.enableSound && (
               <button
@@ -401,6 +422,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
                 aria-pressed={soundOn}
               >
                 {soundOn ? <Volume2 className="w-3.5 h-3.5 text-emerald-500" /> : <VolumeX className="w-3.5 h-3.5 text-rose-500" />}
+                <span className="sm:hidden">{t("Bells", "ઘંટ")}</span>
               </button>
             )}
             <button
@@ -411,18 +433,19 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
               aria-label={t("Share", "શેર")}
             >
               <QrCode className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">{t("Share", "શેર")}</span>
+              <span className="sm:hidden">{t("Share", "શેર")}</span>
             </button>
             <button
               type="button"
               onClick={toggleKioskMode}
-              className={`hidden md:inline-flex ${iconBtn}`}
+              className={iconBtn}
               title={t("LED screen", "LED સ્ક્રીન")}
               aria-label={t("LED screen", "LED સ્ક્રીન")}
             >
               <Maximize2 className="w-3.5 h-3.5" />
-              <span className="hidden lg:inline">LED</span>
+              <span className="sm:hidden">{t("Full", "ફુલ")}</span>
             </button>
+          </div>
           </div>
         </header>
       ) : (
@@ -497,12 +520,16 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
         </div>
       )}
 
-      {/* Bottom stack: demo clock, now card and day strip. Static on portrait phones, floating over the map elsewhere. */}
+      {menuOpen && (
+        <button type="button" tabIndex={-1} aria-hidden onClick={() => setMenuOpen(false)} className="fixed inset-0 z-[35] sm:hidden" />
+      )}
+
+      {/* Bottom stack: demo clock, card and day strip, floating over a map that fills the screen */}
       {!isKioskMode && (
-        <div className="pointer-events-none z-30 flex shrink-0 flex-col gap-2 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-3 landscape:absolute landscape:inset-x-0 landscape:bottom-0 lg:absolute lg:inset-x-0 lg:bottom-0 lg:pb-3">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col gap-2 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-3 sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {/* Phones held sideways are too short to stack the demo clock on the card, so they sit side by side */}
           <div
-            className={`pointer-events-none flex w-full max-w-md flex-col gap-2 landscape:max-w-sm lg:max-w-[26rem] ${
+            className={`pointer-events-none flex w-full max-w-md flex-col gap-2 landscape:max-w-[22rem] ${
               showDemo
                 ? "[@media(max-height:500px)]:max-w-[46rem]! [@media(max-height:500px)]:flex-row-reverse [@media(max-height:500px)]:items-end [@media(max-height:500px)]:*:min-w-0 [@media(max-height:500px)]:*:flex-1"
                 : ""
@@ -512,10 +539,10 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
               <button
                 type="button"
                 onClick={enterDemo}
-                className="pointer-events-auto inline-flex items-center justify-center gap-2 rounded-full bg-amber-500 px-4 py-2 text-xs font-extrabold text-stone-950 shadow-xl cursor-pointer hover:bg-amber-400"
+                className="pointer-events-auto inline-flex items-center justify-center gap-1.5 self-start rounded-full bg-amber-500 px-3.5 py-2 text-xs font-extrabold text-stone-950 shadow-xl cursor-pointer hover:bg-amber-400"
               >
                 <Play className="w-3.5 h-3.5" />
-                {t("Watch a demo day", "ડેમો દિવસ જુઓ")}
+                {t("Demo", "ડેમો")}
               </button>
             )}
             {showDemo && (
@@ -534,8 +561,6 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
               nowMs={clock.nowMs}
               language={language}
               theme={theme}
-              venueById={venueById}
-              dayStops={dayStops}
               nextStop={nextStop}
               isSpeaking={isSpeaking}
               expanded={detailsOpen}
@@ -545,7 +570,6 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
               onPrev={() => goToStop(baseIdx - 1)}
               onNext={() => goToStop(baseIdx + 1)}
               onBackToLive={() => setBrowseIdx(null)}
-              onSelectStop={goToStop}
             />
           </div>
           <DayStrip

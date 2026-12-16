@@ -380,6 +380,83 @@ export function statusAt(schedule: Schedule, stopIndex: number, nowMs: number): 
   return "completed";
 }
 
+/* ---------- how fast the golf car drives on screen ---------- */
+
+/** Length of the 3D campus loop. */
+export const LOOP_METRES = 446;
+/** Where each stop lies on that loop (0..1), measured on the 3D path. */
+const STOP_ON_LOOP: Record<string, number> = {
+  "entry-gate": 0,
+  "akshar-brahm-sankul": 0.08,
+  "sant-ashram": 0.156,
+  "yogi-sabhagruh": 0.231,
+  "pramukh-swami-sabhagruh": 0.316,
+  "chhatralay-premvati": 0.504,
+  "main-mandir": 0.838,
+  "abhishek-mandapam": 0.929,
+};
+
+/** Share of the loop the car covers going forward from one venue to the next. */
+export function loopShareBetween(fromVenueId: string, toVenueId: string): number {
+  const from = STOP_ON_LOOP[fromVenueId] ?? 0;
+  const to = STOP_ON_LOOP[toVenueId] ?? 0.5;
+  return (((to - from) % 1) + 1) % 1;
+}
+/** An unhurried golf car, in metres per second (18 km/h). */
+export const CAR_SPEED = 5;
+
+/** Seconds a drive should take on screen, for a share (0..1) of the campus loop. */
+export function driveSeconds(loopShare: number): number {
+  return Math.max(6, (loopShare * LOOP_METRES) / CAR_SPEED);
+}
+
+/** Pulls away gently, holds a steady speed, then brakes gently. Maps 0..1 to 0..1. */
+export function driveEase(p: number): number {
+  const r = 0.12;
+  const v = 1 / (1 - r);
+  const x = Math.min(1, Math.max(0, p));
+  if (x < r) return (v * x * x) / (2 * r);
+  if (x > 1 - r) return 1 - (v * (1 - x) * (1 - x)) / (2 * r);
+  return v * (x - r / 2);
+}
+
+/** How fast a demo clock may run at a moment, and until when that limit holds. */
+export interface ClockLimit {
+  maxSpeed: number;
+  untilMs: number;
+}
+
+/**
+ * While the car is driving, a sped-up demo clock slows down so that the drive takes a natural
+ * time on screen. `loopShare` gives the part of the loop between two venues.
+ */
+export function demoLimitAt(
+  schedule: Schedule,
+  nowMs: number,
+  loopShare: (fromVenueId: string, toVenueId: string) => number
+): ClockLimit {
+  const seg = findSegment(schedule, nowMs);
+  // The first segment reaches back to -Infinity, so a lookup always lands inside a segment
+  if (seg.kind !== "travel" || !seg.fromVenueId) return { maxSpeed: Infinity, untilMs: seg.endMs };
+  const seconds = driveSeconds(loopShare(seg.fromVenueId, seg.venueId));
+  return { maxSpeed: Math.max(1, (seg.endMs - seg.startMs) / 1000 / seconds), untilMs: seg.endMs };
+}
+
+/** Moves a demo clock forward by `realMs` of real time, obeying the limit in each segment. */
+export function advanceDemo(simMs: number, realMs: number, speed: number, limitAt: (ms: number) => ClockLimit): number {
+  let sim = simMs;
+  let left = realMs;
+  for (let guard = 0; left > 0 && guard < 200; guard++) {
+    const { maxSpeed, untilMs } = limitAt(sim);
+    const rate = Math.min(speed, maxSpeed);
+    const toEdge = (untilMs - sim) / rate;
+    if (toEdge >= left) return sim + left * rate;
+    sim = untilMs;
+    left -= toEdge;
+  }
+  return sim;
+}
+
 /** What a map needs to follow the clock: the timeline and a function for the exact current time. */
 export interface LiveSource {
   schedule: Schedule;

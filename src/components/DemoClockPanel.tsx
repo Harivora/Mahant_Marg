@@ -17,7 +17,7 @@ interface DemoClockPanelProps {
   onClose: () => void;
 }
 
-/** Lets anyone run the schedule at any moment: pick a day, drag the time, speed it up. */
+/** Runs the schedule at any moment: pick a day, drag the time, tap the speed to change it. */
 export function DemoClockPanel({ clock, days, language, theme, onClose }: DemoClockPanelProps) {
   const ui = getUi(theme);
   const isGu = language === "gu";
@@ -27,61 +27,66 @@ export function DemoClockPanel({ clock, days, language, theme, onClose }: DemoCl
   const minutes = Math.floor(istMinutesOfDay(clock.nowMs));
   const dayValue = days.some((d) => d.dateISO === dateISO) ? dateISO : days[0]?.dateISO ?? dateISO;
 
-  const seekMinutes = (min: number) => {
-    const ms = istToMs(dayValue, min);
+  const seekTo = (ms: number) => {
     if (!isDemo) clock.startDemo(ms, 60);
     else clock.seek(ms);
   };
-  const seekDay = (iso: string) => {
-    const ms = istToMs(iso, Math.max(5 * 60, minutes));
-    if (!isDemo) clock.startDemo(ms, 60);
-    else clock.seek(ms);
+  const nextSpeed = () => {
+    const sp = SPEEDS[(SPEEDS.indexOf(clock.speed) + 1) % SPEEDS.length];
+    if (isDemo) clock.setSpeed(sp);
+    else clock.startDemo(clock.nowMs, sp);
   };
+  const iconBtn = `inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border cursor-pointer ${ui.chip}`;
 
   return (
-    <section className={`pointer-events-auto w-full rounded-2xl border px-3.5 py-3 shadow-2xl backdrop-blur-xl ${ui.panel}`}>
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className={`text-[11px] font-bold uppercase tracking-wider ${ui.accent}`}>
-            {isDemo ? t("Demo clock", "ડેમો ઘડિયાળ") : t("Live clock", "લાઈવ ઘડિયાળ")}
-          </div>
-          <div className="text-lg font-extrabold leading-tight tabular-nums">
-            {formatInstant(clock.nowMs, language)}
-            <span className={`ml-2 text-xs font-semibold ${ui.muted}`}>{dateISO}</span>
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5">
-          {isDemo && (
-            <button
-              type="button"
-              onClick={clock.backToLive}
-              className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-1.5 text-[11px] font-extrabold text-stone-950 cursor-pointer hover:bg-amber-400"
-            >
-              <Radio className="w-3 h-3" />
-              {t("Real time", "વાસ્તવિક સમય")}
-            </button>
-          )}
+    <section
+      aria-label={t("Demo clock", "ડેમો ઘડિયાળ")}
+      className={`pointer-events-auto w-full rounded-2xl border px-3 py-2 shadow-2xl backdrop-blur-xl ${ui.panel}`}
+    >
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => (isDemo ? clock.setPaused(!clock.paused) : clock.startDemo(clock.nowMs, 60))}
+          aria-label={clock.paused || !isDemo ? t("Play", "ચલાવો") : t("Pause", "થોભો")}
+          className={`${iconBtn} !border-amber-300 !bg-amber-500 !text-stone-950`}
+        >
+          {isDemo && !clock.paused ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+        </button>
+        <span className="min-w-0 flex-1 truncate text-base font-extrabold tabular-nums">{formatInstant(clock.nowMs, language)}</span>
+        <button
+          type="button"
+          onClick={nextSpeed}
+          aria-label={t(`Speed ${clock.speed} times, tap to change`, `ઝડપ ${clock.speed} ગણી, બદલવા દબાવો`)}
+          className={`h-8 shrink-0 rounded-full border px-2.5 text-xs font-extrabold tabular-nums cursor-pointer ${ui.chip}`}
+        >
+          {clock.speed}×
+        </button>
+        {isDemo && (
           <button
             type="button"
-            onClick={onClose}
-            aria-label={t("Close", "બંધ")}
-            className={`inline-flex h-7 w-7 items-center justify-center rounded-full border cursor-pointer ${ui.chip}`}
+            onClick={clock.backToLive}
+            aria-label={t("Real time", "વાસ્તવિક સમય")}
+            title={t("Real time", "વાસ્તવિક સમય")}
+            className={iconBtn}
           >
-            <X className="w-4 h-4" />
+            <Radio className="h-4 w-4" />
           </button>
-        </div>
+        )}
+        <button type="button" onClick={onClose} aria-label={t("Close", "બંધ")} className={iconBtn}>
+          <X className="h-4 w-4" />
+        </button>
       </div>
 
-      <div className="mt-2.5 flex items-center gap-2">
+      <div className="mt-1.5 flex items-center gap-2">
         <select
           value={dayValue}
-          onChange={(e) => seekDay(e.target.value)}
+          onChange={(e) => seekTo(istToMs(e.target.value, Math.max(5 * 60, minutes)))}
           aria-label={t("Day", "દિવસ")}
-          className={`rounded-lg border px-2 py-1.5 text-xs font-bold cursor-pointer ${ui.chip}`}
+          className={`shrink-0 rounded-lg border px-1.5 py-1 text-xs font-bold cursor-pointer ${ui.chip}`}
         >
           {days.map((d) => (
             <option key={d.id} value={d.dateISO}>
-              {t(`Day ${d.dayNumber} · ${d.dateLabelEn.replace(/ 20\d\d/, "")}`, `દિવસ ${d.dayNumber} · ${d.dateLabelGu.replace(/ ૨૦૨\d/, "")}`)}
+              {t(d.dateLabelEn.replace(/ 20\d\d/, ""), d.dateLabelGu.replace(/ ૨૦૨./, ""))}
             </option>
           ))}
         </select>
@@ -91,33 +96,10 @@ export function DemoClockPanel({ clock, days, language, theme, onClose }: DemoCl
           max={1439}
           step={1}
           value={minutes}
-          onChange={(e) => seekMinutes(Number(e.target.value))}
+          onChange={(e) => seekTo(istToMs(dayValue, Number(e.target.value)))}
           aria-label={t("Time of day", "સમય")}
-          className="min-w-0 flex-1 accent-amber-500"
+          className="h-8 min-w-0 flex-1 accent-amber-500"
         />
-      </div>
-
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          onClick={() => (isDemo ? clock.setPaused(!clock.paused) : clock.startDemo(clock.nowMs, 60))}
-          aria-label={clock.paused || !isDemo ? t("Play", "ચલાવો") : t("Pause", "થોભો")}
-          className={`inline-flex h-7 w-7 items-center justify-center rounded-full border cursor-pointer ${ui.chipActive}`}
-        >
-          {isDemo && !clock.paused ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-        </button>
-        {SPEEDS.map((sp) => (
-          <button
-            key={sp}
-            type="button"
-            onClick={() => (isDemo ? clock.setSpeed(sp) : clock.startDemo(clock.nowMs, sp))}
-            className={`rounded-full border px-2 py-1 text-[11px] font-bold cursor-pointer transition ${
-              isDemo && clock.speed === sp ? ui.chipActive : ui.chip
-            }`}
-          >
-            {sp}×
-          </button>
-        ))}
       </div>
     </section>
   );

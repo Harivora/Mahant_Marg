@@ -1,4 +1,4 @@
-import { buildSchedule, locate, poseOf, formatTimeSlot, sessionClockTimes, istToMs, formatInstant, formatCountdown } from "../src/lib/schedule.ts";
+import { buildSchedule, locate, poseOf, formatTimeSlot, sessionClockTimes, istToMs, formatInstant, formatCountdown, demoLimitAt, advanceDemo, driveEase, driveSeconds } from "../src/lib/schedule.ts";
 import assert from "node:assert/strict";
 
 const mk = (i:number, dateISO:string, venue:string, start:string, end:string):any => ({
@@ -57,4 +57,19 @@ assert.deepEqual(sessionClockTimes({timeSlotEn:"12:30 AM – 1:30 AM"} as any),{
 assert.equal(formatInstant(at("2026-12-31","18:15"),"en"),"6:15 PM");
 assert.equal(formatCountdown(25*60000,"en"),"25 min");
 const p = poseOf(locate(sch, at("2026-12-31","16:27"))); assert.equal(p.toVenueId,"entry-gate");
+// demo clock: 60x while parked, but a drive takes its natural time on screen at any speed
+const share = () => 0.5;
+const limit = (ms: number) => demoLimitAt(sch, ms, share);
+assert.equal(advanceDemo(at("2026-12-31","16:40"), 1000, 60, limit), at("2026-12-31","16:41"));
+for (const speed of [60, 900]) {
+  const end = at("2026-12-31","18:15");
+  const secs = driveSeconds(0.5);
+  assert.ok(advanceDemo(at("2026-12-31","18:10"), secs * 1000 - 50, speed, limit) < end);
+  assert.ok(advanceDemo(at("2026-12-31","18:10"), secs * 1000 + 50, speed, limit) >= end);
+}
+// many small steps land in the same place as one big step
+let stepped = at("2026-12-31","18:05");
+for (let i = 0; i < 400; i++) stepped = advanceDemo(stepped, 100, 120, limit);
+assert.ok(Math.abs(stepped - advanceDemo(at("2026-12-31","18:05"), 40000, 120, limit)) < 5);
+assert.equal(driveEase(0), 0); assert.equal(driveEase(1), 1); assert.ok(Math.abs(driveEase(0.5) - 0.5) < 1e-9);
 console.log("schedule engine OK,", sch.segments.length, "segments");

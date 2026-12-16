@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { EXRLoader } from "three/examples/jsm/loaders/EXRLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -29,7 +29,7 @@ import { buildGolfCart3D, type BuiltGolfCart3D } from "@/components/three/buildG
 import { applyWalkPose } from "@/components/three/buildCampusDevotees3D";
 import { buildSky3D } from "@/components/three/sky3D";
 import { buildAmbientVfx, waveFlag } from "@/components/three/vfx3D";
-import { locate, poseOf, type LiveSource } from "@/lib/schedule";
+import { CAR_SPEED, driveEase, driveSeconds, locate, poseOf, type LiveSource } from "@/lib/schedule";
 
 const WHEEL_RADIUS = 0.3;
 const HALF_WHEELBASE = 1.15;
@@ -65,13 +65,8 @@ function createRenderer(lowQuality: boolean): THREE.WebGLRenderer | null {
   }
 }
 
-function easeInOutCubic(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-}
-
 export function CampusMap3D({
   venues,
-  currentDay,
   activeStop,
   theme,
   language,
@@ -135,17 +130,6 @@ export function CampusMap3D({
     durationMs: 0,
     stop: null,
   });
-
-  const badgesByVenue = useMemo(() => {
-    const map = new Map<string, number[]>();
-    if (!currentDay) return map;
-    currentDay.sessions.forEach((s, idx) => {
-      const arr = map.get(s.venueId) || [];
-      arr.push(idx + 1);
-      map.set(s.venueId, arr);
-    });
-    return map;
-  }, [currentDay]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -350,6 +334,10 @@ export function CampusMap3D({
       const w = container.clientWidth || 800;
       const h = container.clientHeight || 600;
       camera.aspect = w / h;
+      // Keep the subject in the part of the screen the cards leave free
+      if (w < h) camera.setViewOffset(w, h, 0, h * 0.15, w, h);
+      else if (h < 460) camera.setViewOffset(w, h, -w * 0.16, 0, w, h);
+      else camera.clearViewOffset();
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     });
@@ -387,12 +375,11 @@ export function CampusMap3D({
         const ua = campus.stationUByVenueId.get(pose.fromVenueId);
         const ub = campus.stationUByVenueId.get(pose.toVenueId);
         if (ua !== undefined && ub !== undefined) {
-          const p = pose.progress;
-          const target = wrapU(ua + wrapU(ub - ua) * (p * p * (3 - 2 * p)));
+          const target = wrapU(ua + wrapU(ub - ua) * driveEase(pose.progress));
           const cur = currentURef.current;
           const delta = wrapU(target - cur);
           let step: number;
-          // How fast the clock itself moves the target, so a sped-up demo clock is still followed
+          // How fast the clock itself moves the target; the car may go a little quicker to catch up
           const trackSpeed = dt > 0 ? (wrapU(target - prevLiveTarget) * totalLen) / dt : 0;
           prevLiveTarget = target;
           if (liveFirst || (delta > 0.5 && delta < 0.998)) {
@@ -400,7 +387,7 @@ export function CampusMap3D({
             step = delta;
             liveFirst = false;
           } else {
-            const cap = Math.max(14, trackSpeed * 1.6);
+            const cap = Math.max(CAR_SPEED * 1.3, trackSpeed * 1.3);
             step = Math.min(delta * (1 - Math.exp(-6 * dt)), (cap * dt) / totalLen);
           }
           currentURef.current = wrapU(cur + step);
@@ -416,7 +403,7 @@ export function CampusMap3D({
         }
       } else if (anim.active) {
         const progress = Math.min(1, (now - anim.startTime) / anim.durationMs);
-        const eased = easeInOutCubic(progress);
+        const eased = driveEase(progress);
         const nextUnwrapped = anim.startU + anim.forwardDelta * eased;
         currentURef.current = wrapU(nextUnwrapped);
         wheelSpinRef.current = (nextUnwrapped * totalLen) / WHEEL_RADIUS;
@@ -634,7 +621,9 @@ export function CampusMap3D({
       }
 
       // Shrink venue labels up close so they never cover the buildings
-      campus.labelSprites.forEach((sprite) => {
+      const overview = cameraModeRef.current === "top" || cameraModeRef.current === "orbit";
+      campus.labelSprites.forEach((sprite, venueId) => {
+        sprite.visible = overview || venueId === activeStopRef.current?.venue.id;
         const k = THREE.MathUtils.clamp(camera.position.distanceTo(sprite.position) / 110, 0.2, 1);
         sprite.scale.set(14.5 * k, 3.6 * k, 1);
       });
@@ -681,15 +670,13 @@ export function CampusMap3D({
       const sprite = campus.labelSprites.get(v.id);
       if (!sprite) return;
       const isActive = activeStop?.venue.id === v.id;
-      const badges = badgesByVenue.get(v.id) || [];
-      const badgeStr = badges.length > 0 ? `#${badges.join(",")}` : "";
       const label = language === "gu" ? v.shortGu : v.shortEn;
       const oldTex = sprite.material.map;
-      sprite.material.map = createLabelSpriteTexture(label, badgeStr, isActive, isEvening);
+      sprite.material.map = createLabelSpriteTexture(label, "", isActive, isEvening);
       sprite.material.needsUpdate = true;
       oldTex?.dispose();
     });
-  }, [venues, activeStop, badgesByVenue, language, isEvening]);
+  }, [venues, activeStop, language, isEvening]);
 
   useEffect(() => {
     const campus = campusRef.current;
@@ -715,7 +702,7 @@ export function CampusMap3D({
       return;
     }
 
-    const durationMs = Math.min(11500, Math.max(5200, forwardDelta * 19500));
+    const durationMs = driveSeconds(forwardDelta) * 1000;
     animStateRef.current = {
       active: true,
       startU,
@@ -734,11 +721,11 @@ export function CampusMap3D({
     labelGu: string;
     icon: React.ReactNode;
   }> = [
-    { id: "follow", labelEn: "Follow", labelGu: "ફોલો", icon: <Focus className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> },
-    { id: "cab", labelEn: "1st Person", labelGu: "કારમાંથી", icon: <Eye className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> },
-    { id: "orbit", labelEn: "360° Orbit", labelGu: "૩૬૦° ડ્રોન", icon: <Globe2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> },
-    { id: "top", labelEn: "Satellite", labelGu: "સેટેલાઇટ", icon: <MapIcon className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> },
-    { id: "mandir", labelEn: "Mandir", labelGu: "મંદિર", icon: <Landmark className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> },
+    { id: "follow", labelEn: "Follow", labelGu: "ફોલો", icon: <Focus className="w-4 h-4 2xl:w-5 2xl:h-5" /> },
+    { id: "cab", labelEn: "1st Person", labelGu: "કારમાંથી", icon: <Eye className="w-4 h-4 2xl:w-5 2xl:h-5" /> },
+    { id: "orbit", labelEn: "360° Orbit", labelGu: "૩૬૦° ડ્રોન", icon: <Globe2 className="w-4 h-4 2xl:w-5 2xl:h-5" /> },
+    { id: "top", labelEn: "Satellite", labelGu: "સેટેલાઇટ", icon: <MapIcon className="w-4 h-4 2xl:w-5 2xl:h-5" /> },
+    { id: "mandir", labelEn: "Mandir", labelGu: "મંદિર", icon: <Landmark className="w-4 h-4 2xl:w-5 2xl:h-5" /> },
   ];
 
   const resetOrbitView = () => {
@@ -754,9 +741,9 @@ export function CampusMap3D({
     <div className="relative w-full h-full overflow-hidden">
       <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
 
-      {/* Camera views: icon strip across the bottom on phones, vertical dock on tablets, desktop & LED (icon-only on short landscape screens) */}
+      {/* Camera views: a slim icon dock; names show on hover and to screen readers */}
       {!isKioskMode && (
-        <div className="absolute bottom-2 left-2 right-2 sm:left-auto sm:bottom-auto sm:right-3 sm:top-3 z-20 flex flex-row sm:flex-col items-center sm:items-stretch justify-between sm:justify-start gap-1 2xl:gap-1.5 rounded-xl border border-amber-400/30 bg-stone-950/82 p-1 sm:p-1.5 2xl:p-2 backdrop-blur-md shadow-xl">
+        <div className="absolute right-2 top-2 sm:right-3 sm:top-3 z-20 flex flex-col [@media(max-height:460px)]:flex-row gap-1 2xl:gap-1.5 rounded-xl border border-amber-400/30 bg-stone-950/82 p-1 sm:p-1.5 2xl:p-2 backdrop-blur-md shadow-xl">
           {cameraButtons.map((btn) => (
             <button
               key={btn.id}
@@ -765,14 +752,13 @@ export function CampusMap3D({
               title={language === "gu" ? btn.labelGu : btn.labelEn}
               aria-label={language === "gu" ? btn.labelGu : btn.labelEn}
               aria-pressed={cameraMode === btn.id}
-              className={`flex-1 sm:flex-none min-w-0 flex items-center justify-center sm:justify-start gap-1.5 px-2.5 py-1.5 2xl:px-3 2xl:py-2 rounded-lg text-[11px] 2xl:text-xs font-bold transition cursor-pointer ${
+              className={`flex h-9 w-9 2xl:h-11 2xl:w-11 items-center justify-center rounded-lg text-[11px] 2xl:text-xs font-bold transition cursor-pointer ${
                 cameraMode === btn.id
                   ? "bg-amber-500 text-stone-950 shadow"
                   : "text-amber-100 hover:bg-amber-500/20"
               }`}
             >
               {btn.icon}
-              <span className="hidden sm:inline whitespace-nowrap [@media(max-height:500px)]:hidden">{language === "gu" ? btn.labelGu : btn.labelEn}</span>
             </button>
           ))}
 
@@ -781,10 +767,10 @@ export function CampusMap3D({
               type="button"
               onClick={resetOrbitView}
               title={language === "gu" ? "રીસેટ" : "Reset"}
-              className="shrink-0 flex items-center justify-center gap-1 px-2.5 py-1.5 sm:py-1 rounded-lg text-[10px] 2xl:text-xs font-semibold text-amber-200 hover:bg-amber-500/20 sm:border-t sm:border-amber-400/20 sm:pt-1.5 cursor-pointer"
+              aria-label={language === "gu" ? "રીસેટ" : "Reset"}
+              className="flex h-9 w-9 2xl:h-11 2xl:w-11 items-center justify-center rounded-lg text-amber-200 hover:bg-amber-500/20 cursor-pointer"
             >
-              <RotateCcw className="w-3 h-3" />
-              <span className="hidden sm:inline [@media(max-height:500px)]:hidden">{language === "gu" ? "રીસેટ" : "Reset"}</span>
+              <RotateCcw className="w-4 h-4" />
             </button>
           )}
         </div>
@@ -792,8 +778,8 @@ export function CampusMap3D({
 
       {!isKioskMode && cameraMode === "orbit" && (
         <>
-          {/* 360° free-roam pad. Bottom right, because the Now card covers the bottom left on wide screens */}
-          <div className="absolute bottom-[3.75rem] pointer-coarse:bottom-16 right-2 sm:right-3 landscape:sm:bottom-24 lg:bottom-24 [@media(max-height:500px)]:bottom-auto [@media(max-height:500px)]:top-3 [@media(max-height:500px)]:right-20 z-20 flex items-center gap-1.5 rounded-2xl border border-amber-400/30 bg-stone-950/80 p-1.5 backdrop-blur-md shadow-xl select-none">
+          {/* 360° free-roam pad: top left on phones and tablets, bottom right on wide screens, always clear of the cards */}
+          <div className="absolute left-2 top-2 sm:left-3 sm:top-3 lg:left-auto lg:top-auto lg:right-3 lg:bottom-20 z-20 flex items-center gap-1.5 rounded-2xl border border-amber-400/30 bg-stone-950/80 p-1.5 backdrop-blur-md shadow-xl select-none">
             <div className="grid grid-cols-3 gap-0.5">
               <div />
               <button
@@ -859,7 +845,6 @@ export function CampusMap3D({
                 title="Move Up (E / Space)"
               >
                 <ChevronUp className="w-3.5 h-3.5" />
-                <span>{language === "gu" ? "ઉપર" : "Up"}</span>
               </button>
               <button
                 type="button"
@@ -872,15 +857,8 @@ export function CampusMap3D({
                 title="Move Down (Q / C)"
               >
                 <ChevronDown className="w-3.5 h-3.5" />
-                <span>{language === "gu" ? "નીચે" : "Dn"}</span>
               </button>
             </div>
-          </div>
-
-          <div className="hidden sm:block pointer-coarse:hidden pointer-events-none absolute top-3 left-3 z-20 rounded-full bg-stone-950/75 border border-amber-400/25 px-3 py-1 text-[11px] 2xl:text-xs text-amber-200 backdrop-blur-md">
-            {language === "gu"
-              ? "ડ્રેગ: ૩૬૦° • રાઇટ-ડ્રેગ / WASD: હરો-ફરો • E/Q: ઉપર-નીચે • સ્ક્રોલ: ઝૂમ"
-              : "Drag: 360° Look • Right-Drag / WASD: Roam • E / Q: Up / Down • Scroll: Zoom"}
           </div>
         </>
       )}
