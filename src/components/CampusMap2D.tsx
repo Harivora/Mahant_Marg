@@ -6,6 +6,7 @@ import type { CampusVenue, FlattenedStop, UtsavDay } from "@/types/utsav";
 import { buildClosedTrackSegments, buildFullClosedPathD } from "@/lib/track-geometry";
 import { CampusLandmarkArt } from "@/components/CampusLandmarkArt";
 import { GolfCartSvg, type CarTransform } from "@/components/GolfCartSvg";
+import { snapToPath, type MapGps } from "@/lib/gps";
 import { driveEase, driveSeconds, locate, poseOf, type LiveSource } from "@/lib/schedule";
 
 const CANVAS_W = 1800;
@@ -23,6 +24,8 @@ interface CampusMap2DProps {
   onTrainArrivedAtTarget?: (stop: FlattenedStop) => void;
   /** When set, the cart follows this schedule and ignores activeStop for movement */
   live?: LiveSource | null;
+  /** Live GPS from the golf car; while set it moves the car instead of the timetable */
+  gps?: MapGps | null;
 }
 
 function getTransformAtDist(pathEl: SVGPathElement, totalLen: number, dist: number): CarTransform {
@@ -103,6 +106,7 @@ export function CampusMap2D({
   onTrainMoveStateChange,
   onTrainArrivedAtTarget,
   live = null,
+  gps = null,
 }: CampusMap2DProps) {
   const isEvening = theme === "evening";
 
@@ -195,9 +199,9 @@ export function CampusMap2D({
   }, [fullPathD, venues.length]);
 
   // Latest props, read by the animation without restarting it
-  const latestRef = useRef({ activeStop, onTrainArrivedAtTarget, onTrainMoveStateChange, live });
+  const latestRef = useRef({ activeStop, onTrainArrivedAtTarget, onTrainMoveStateChange, live, gps });
   useEffect(() => {
-    latestRef.current = { activeStop, onTrainArrivedAtTarget, onTrainMoveStateChange, live };
+    latestRef.current = { activeStop, onTrainArrivedAtTarget, onTrainMoveStateChange, live, gps };
   });
   const isLive = live !== null;
 
@@ -209,6 +213,8 @@ export function CampusMap2D({
     let first = true;
     let prevTarget = 0;
     let movingNow = false;
+    let lastSnap: number | null = null;
+    let samples: { total: number; pts: Array<{ x: number; y: number }> } | null = null;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       const src = latestRef.current.live;
@@ -223,11 +229,33 @@ export function CampusMap2D({
       if (a === undefined || b === undefined) return;
       const fwd = (((b - a) % total) + total) % total;
       const eased = driveEase(pose.progress);
-      const target = (a + fwd * eased) % total;
+      let target = (a + fwd * eased) % total;
+      // Live GPS, when the phone in the car is sending, wins over the timetable
+      const g = latestRef.current.gps;
+      let gpsOn = false;
+      if (g?.kind === "venue") {
+        const at = stationDistancesRef.current.get(g.venueId);
+        if (at !== undefined) {
+          target = at;
+          gpsOn = true;
+        }
+      } else if (g?.kind === "point") {
+        if (!samples || samples.total !== total) {
+          samples = { total, pts: Array.from({ length: 600 }, (_, i) => pathEl.getPointAtLength((i / 600) * total)) };
+        }
+        lastSnap = snapToPath(g, samples.pts, lastSnap, 18);
+        target = (lastSnap / 600) * total;
+        gpsOn = true;
+      } else lastSnap = null;
       const cur = currentDistRef.current;
       let delta = (((target - cur) % total) + total) % total;
       let step: number;
-      if (first || (delta > total * 0.5 && delta < total - 3)) {
+      if (gpsOn && !first) {
+        // GPS can step back a little (or the car can reverse), so move the short way round
+        if (delta > total / 2) delta -= total;
+        const cap = (total / driveSeconds(1)) * 2.5 * dt;
+        step = Math.sign(delta) * Math.min(Math.abs(delta) * (1 - Math.exp(-3 * dt)), cap);
+      } else if (first || (delta > total * 0.5 && delta < total - 3)) {
         // First frame, or the clock jumped backwards: place the cart directly
         step = delta;
         first = false;
@@ -237,11 +265,11 @@ export function CampusMap2D({
       }
       prevTarget = target;
       delta = step;
-      const nextDist = (cur + step) % total;
+      const nextDist = (((cur + step) % total) + total) % total;
       currentDistRef.current = nextDist;
-      setWalkPhase((w) => w + step);
+      setWalkPhase((w) => w + Math.abs(step));
       updateCart(pathEl, total, nextDist);
-      const speed = dt > 0 ? step / dt : 0;
+      const speed = dt > 0 ? Math.abs(step) / dt : 0;
       const moving = movingNow ? speed > 3 : speed > 9;
       if (moving !== movingNow) {
         movingNow = moving;

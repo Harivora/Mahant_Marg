@@ -47,6 +47,19 @@ export function createFreeSpotTest(opts: {
     const m = w.group.parent!.matrixWorld;
     return { line: new THREE.Line3(w.start.clone().applyMatrix4(m), w.end.clone().applyMatrix4(m)) };
   });
+  // Clear space in front of every ground-floor door, so nothing stands in an entrance or exit
+  const doorways: Array<{ x: number; z: number; r: number }> = [];
+  const fwd = new THREE.Vector3();
+  const at = new THREE.Vector3();
+  root.traverse((o) => {
+    const w = o.userData.doorWidth as number | undefined;
+    if (!w) return;
+    o.getWorldPosition(at);
+    if (at.y > 1) return;
+    fwd.set(0, 0, 1).transformDirection(o.matrixWorld);
+    const r = Math.max(1.8, w / 2 + 0.9);
+    doorways.push({ x: at.x + fwd.x * (r + 0.2), z: at.z + fwd.z * (r + 0.2), r });
+  });
   const path = curve.getSpacedPoints(700);
   const taken: Array<{ x: number; z: number; r: number }> = [];
   const p = new THREE.Vector3();
@@ -55,6 +68,7 @@ export function createFreeSpotTest(opts: {
   const isFree = (x: number, z: number, r: number, pathGap: number, ignoreTree = false): boolean => {
     if (onRoad(x, z)) return false;
     if (taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + r)) return false;
+    if (doorways.some((d) => Math.hypot(d.x - x, d.z - z) < d.r + r)) return false;
     if (path.some((c) => Math.hypot(c.x - x, c.z - z) < pathGap)) return false;
     if (!ignoreTree && trees.some((t) => Math.hypot(t.x - x, t.z - z) < r + 0.9)) return false;
     for (const { line } of lanes) {
@@ -76,7 +90,7 @@ export function createFreeSpotTest(opts: {
     return true;
   };
   const claim = (x: number, z: number, r: number) => taken.push({ x, z, r });
-  return { isFree, claim };
+  return { isFree, claim, doorways };
 }
 
 const vertexMat = (roughness = 0.8) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness });

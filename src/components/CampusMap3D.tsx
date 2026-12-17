@@ -29,6 +29,7 @@ import { buildGolfCart3D, type BuiltGolfCart3D } from "@/components/three/buildG
 import { applyWalkPose } from "@/components/three/buildCampusDevotees3D";
 import { buildSky3D } from "@/components/three/sky3D";
 import { buildAmbientVfx, waveFlag } from "@/components/three/vfx3D";
+import { snapToPath, type MapGps } from "@/lib/gps";
 import { CAR_SPEED, driveEase, driveSeconds, locate, poseOf, type LiveSource } from "@/lib/schedule";
 
 const WHEEL_RADIUS = 0.3;
@@ -52,6 +53,8 @@ interface CampusMap3DProps {
   onUnavailable?: () => void;
   /** When set, the car follows this schedule and ignores activeStop for movement */
   live?: LiveSource | null;
+  /** Live GPS from the golf car; while set it moves the car instead of the timetable */
+  gps?: MapGps | null;
 }
 
 function createRenderer(lowQuality: boolean): THREE.WebGLRenderer | null {
@@ -77,6 +80,7 @@ export function CampusMap3D({
   lowQuality = false,
   onUnavailable,
   live = null,
+  gps = null,
 }: CampusMap3DProps) {
   const isEvening = theme === "evening";
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -89,16 +93,18 @@ export function CampusMap3D({
   const onArrivedRef = useRef(onTrainArrivedAtTarget);
   const onUnavailableRef = useRef(onUnavailable);
   const liveRef = useRef<LiveSource | null>(live);
+  const gpsRef = useRef<MapGps | null>(gps);
 
   useEffect(() => {
     liveRef.current = live;
+    gpsRef.current = gps;
     cameraModeRef.current = cameraMode;
     activeStopRef.current = activeStop;
     onSelectVenueRef.current = onSelectVenue;
     onMoveStateRef.current = onTrainMoveStateChange;
     onArrivedRef.current = onTrainArrivedAtTarget;
     onUnavailableRef.current = onUnavailable;
-  }, [cameraMode, activeStop, onSelectVenue, onTrainMoveStateChange, onTrainArrivedAtTarget, onUnavailable, live]);
+  }, [cameraMode, activeStop, onSelectVenue, onTrainMoveStateChange, onTrainArrivedAtTarget, onUnavailable, live, gps]);
 
   const campusRef = useRef<BuiltCampus3D | null>(null);
   const cartRef = useRef<BuiltGolfCart3D | null>(null);
@@ -345,6 +351,12 @@ export function CampusMap3D({
 
     let rafId = 0;
     let liveFirst = true;
+    let lastSnap: number | null = null;
+    // Path points in the ground plane, for snapping GPS positions onto the path
+    const pathSamples = Array.from({ length: 900 }, (_, i) => {
+      const p = campus.trackCurve.getPointAt(i / 900);
+      return { x: p.x, y: p.z };
+    });
     let frame = 0;
     let prevMode: CameraViewMode = cameraModeRef.current;
     const prevCartPos = new THREE.Vector3();
@@ -374,7 +386,36 @@ export function CampusMap3D({
         const pose = poseOf(locate(liveSrc.schedule, liveSrc.getNow()));
         const ua = campus.stationUByVenueId.get(pose.fromVenueId);
         const ub = campus.stationUByVenueId.get(pose.toVenueId);
-        if (ua !== undefined && ub !== undefined) {
+        // Live GPS, when the phone in the car is sending, wins over the timetable
+        const g = gpsRef.current;
+        let gpsTarget: number | null = null;
+        if (g?.kind === "venue") gpsTarget = campus.stationUByVenueId.get(g.venueId) ?? null;
+        else if (g?.kind === "point") {
+          const { wx, wz } = toWorldXZ(g.x, g.y);
+          lastSnap = snapToPath({ x: wx, y: wz }, pathSamples, lastSnap, 3);
+          gpsTarget = lastSnap / pathSamples.length;
+        } else lastSnap = null;
+        if (gpsTarget !== null) {
+          // GPS can step back a little (or the car can reverse), so move the short way round
+          const cur = currentURef.current;
+          let delta = wrapU(gpsTarget - cur);
+          if (delta > 0.5) delta -= 1;
+          const step = liveFirst
+            ? delta
+            : Math.sign(delta) * Math.min(Math.abs(delta) * (1 - Math.exp(-3 * dt)), (CAR_SPEED * 2.5 * dt) / totalLen);
+          liveFirst = false;
+          prevLiveTarget = gpsTarget;
+          currentURef.current = wrapU(cur + step);
+          wheelSpinRef.current += (step * totalLen) / WHEEL_RADIUS;
+          syncCart();
+          const speed = dt > 0 ? (Math.abs(step) * totalLen) / dt : 0;
+          const moving = isMovingRef.current ? speed > 0.12 : speed > 0.3;
+          if (moving !== isMovingRef.current) {
+            isMovingRef.current = moving;
+            onMoveStateRef.current?.(moving);
+            if (!moving && activeStopRef.current) onArrivedRef.current?.(activeStopRef.current);
+          }
+        } else if (ua !== undefined && ub !== undefined) {
           const target = wrapU(ua + wrapU(ub - ua) * driveEase(pose.progress));
           const cur = currentURef.current;
           const delta = wrapU(target - cur);

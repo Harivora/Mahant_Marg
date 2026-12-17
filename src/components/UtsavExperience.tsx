@@ -21,6 +21,7 @@ import { flattenUtsavStops } from "@/lib/flatten";
 import { toGujaratiDigits } from "@/lib/gujarati";
 import { buildSchedule, demoLimitAt, formatInstant, istDateISO, locate, loopShareBetween, type LiveSource } from "@/lib/schedule";
 import { useLiveClock } from "@/lib/useLiveClock";
+import { fitGpsToCanvas, type LiveGps, type MapGps } from "@/lib/gps";
 import {
   playArrivalBell,
   playDepartureChime,
@@ -151,6 +152,44 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
   useEffect(() => {
     setClockLimit((ms) => demoLimitAt(schedule, ms, loopShareBetween));
   }, [schedule, setClockLimit]);
+  // Live GPS from the phone in the golf car. Checked every 2 seconds while this tab is visible.
+  const [liveGps, setLiveGps] = useState<LiveGps>({ mode: "off" });
+  useEffect(() => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      if (document.visibilityState === "visible") {
+        try {
+          const res = await fetch("/api/location", { cache: "no-store" });
+          if (res.ok && !stopped) setLiveGps((await res.json()) as LiveGps);
+        } catch {
+          // offline for a moment: keep the last answer; it goes stale on the server side
+        }
+      }
+      if (!stopped) timer = setTimeout(poll, 2000);
+    };
+    void poll();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, []);
+  const gpsToCanvas = useMemo(
+    () =>
+      fitGpsToCanvas(dataset.config.gpsAnchors ?? [], (id) => {
+        const v = venueById.get(id);
+        return v ? { x: v.stationX, y: v.stationY } : undefined;
+      }),
+    [dataset.config.gpsAnchors, venueById]
+  );
+  const mapGps = useMemo<MapGps | null>(() => {
+    // The demo clock replays the timetable, so real GPS is not shown during a demo
+    if (clock.mode === "demo") return null;
+    if (liveGps.mode === "venue") return liveGps.venueId ? { kind: "venue", venueId: liveGps.venueId } : null;
+    if (liveGps.mode === "exact" && gpsToCanvas) return { kind: "point", ...gpsToCanvas(liveGps.lat, liveGps.lng) };
+    return null;
+  }, [liveGps, gpsToCanvas, clock.mode]);
+
   const liveState = useMemo(() => locate(schedule, clock.nowMs), [schedule, clock.nowMs]);
   const liveSource = useMemo<LiveSource | null>(
     () => (stops.length > 0 ? { schedule, getNow: clock.getNow } : null),
@@ -327,6 +366,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
     onSelectVenue: handleSelectVenue,
     onTrainArrivedAtTarget: handleTrainArrived,
     live: browsing ? null : liveSource,
+    gps: mapGps,
   };
 
   return (

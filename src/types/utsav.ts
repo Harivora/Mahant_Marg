@@ -96,6 +96,10 @@ export interface UtsavConfig {
   restVenueId?: string;
   /** "Running late": shifts every session of one day by some minutes */
   delay?: { dateISO: string; minutes: number };
+  /** Live GPS calibration: the GPS reading taken standing at each stop */
+  gpsAnchors?: Array<{ venueId: string; lat: number; lng: number }>;
+  /** Who sees the golf car's exact live position. "venue" (default): only signed-in staff. */
+  gpsPublic?: "exact" | "venue";
 }
 
 export interface UtsavDataset {

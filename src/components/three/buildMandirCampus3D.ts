@@ -510,12 +510,25 @@ function createAksharBrahmSankul3D(
     matDark
   );
   verandaRoof.position.set(0, 3.35, depth / 2 + verandaDepth / 2);
-  const railSpan = (width + 1.8 - 6.8) / 2;
-  const verandaRailL = createBalusterWall3D(railSpan, 1.15, matDark, matLight);
-  verandaRailL.position.set(-railSpan / 2 - 3.4, 0, depth / 2 + verandaDepth - 0.15);
-  const verandaRailR = createBalusterWall3D(railSpan, 1.15, matDark, matLight);
-  verandaRailR.position.set(railSpan / 2 + 3.4, 0, depth / 2 + verandaDepth - 0.15);
-  g.add(verandaRoof, verandaRailL, verandaRailR);
+  // Railing along the veranda edge, open in front of the main door and both side doors
+  const sideDoorX = width * 0.3;
+  const railEnd = width / 2 + 0.9;
+  const gaps: Array<[number, number]> = [
+    [-sideDoorX - 1.8, -sideDoorX + 1.8],
+    [-3.4, 3.4],
+    [sideDoorX - 1.8, sideDoorX + 1.8],
+  ];
+  let from = -railEnd;
+  [...gaps, [railEnd, railEnd] as [number, number]].forEach(([gapStart, gapEnd]) => {
+    const len = gapStart - from;
+    if (len > 1) {
+      const rail = createBalusterWall3D(len, 1.15, matDark, matLight);
+      rail.position.set(from + len / 2, 0, depth / 2 + verandaDepth - 0.15);
+      g.add(rail);
+    }
+    from = gapEnd;
+  });
+  g.add(verandaRoof);
 
   // Carved Courtyard Doors & Entry Steps into Akshar Brahm Sankul (Center Grand Door + Flanking + SE Side)
   const sankulMainDoor = createCarvedEntranceDoor3D(4.2, 2.8, matDark, matGold, jaliGlowMat, true);
@@ -933,7 +946,7 @@ export function buildMandirCampus3D(
   // Real Perimeter Shade Trees, Palms & Mandir Flanking Garden Islands (Satellite Photo!)
   const treeCoords: Array<[number, number, boolean]> = [
     [-98, 45, false], [-98, 22, false], [-98, -12, false], [-98, -55, false],
-    [-4, -36, false], [11, -36, false], [24, -41, false],
+    [-4, -36, false], [24, -41, false], // none in front of the Yogi Sabhagruh doors
     [60, -2, false], [64, 16, false], [66, 30, false],
     [96, 19, false], [120, 13, false], [138, 5, false], [134, -30, false],
     [42, 42, true], [20, 48.5, true], [-4, 62, true], [-46, 68, true],
@@ -1744,8 +1757,9 @@ export function buildMandirCampus3D(
   // BAPS Chhatralay Students, Outdoor Prasad Seating & Active Devotee Flow at Premvati
   const benchMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.7 });
   [
-    [-14.5, 6.2],
-    [-14.5, 11.2],
+    // prasad tables either side of the Premvati west door, never in front of it
+    [-16, 5.6],
+    [-16, 15.2],
   ].forEach(([bx, bz]) => {
     const tbl = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.75, 1.5), benchMat);
     tbl.position.set(bx, 0.55, bz);
@@ -1999,6 +2013,7 @@ export function buildMandirCampus3D(
   };
   const campusTrees = treeCoords.map(([x, z]) => ({ x, z }));
   const spot = createFreeSpotTest({ root, walkers: animatedWalkers, curve: trackCurve, trees: campusTrees, onRoad });
+  root.userData.doorways = spot.doorways;
   root.add(buildCourtyard3D({ curve: trackCurve, stations, trees: campusTrees, spot, wind: windUniform }));
   const scooters: Array<{ x: number; y: number; z: number; rotY: number; color: number }> = [];
   const paints = [0xffffff, 0xe7c3c3, 0xb9cfe6, 0xd8d8d8, 0xf0dfae];

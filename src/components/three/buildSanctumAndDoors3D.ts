@@ -13,6 +13,8 @@ export function createCarvedEntranceDoor3D(
   withSteps = true
 ): THREE.Group {
   const g = new THREE.Group();
+  // Lets the courtyard dressing keep the way in front of every door clear (the door faces +z)
+  g.userData.doorWidth = width;
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x3b1808, roughness: 0.55 });
   const darkRecessMat = new THREE.MeshStandardMaterial({ color: 0x1c0b04, roughness: 0.75 });
 
