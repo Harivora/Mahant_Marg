@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import type { CampusVenue } from "@/types/utsav";
 
 interface LandmarkProps {
@@ -10,7 +10,18 @@ interface LandmarkProps {
   isActive: boolean;
   hasSessionOnDay: boolean;
   sessionBadges: number[];
+  /** Grows the name pill and #badge on small screens so they stay readable */
+  labelScale?: number;
+  /** Visible map area in follow mode; pills and badges near its edge are nudged inside it */
+  viewRect?: { x: number; y: number; w: number; h: number };
   onClick: () => void;
+}
+
+/** Moves a centre point inside [min, max] keeping `half` clear; gives up (0) if the move would be large */
+function nudgeInside(centre: number, half: number, min: number, max: number, limit = 120) {
+  const target = Math.min(Math.max(centre, min + half), max - half);
+  const d = target - centre;
+  return Math.abs(d) <= limit ? d : 0;
 }
 
 /**
@@ -178,10 +189,41 @@ export function CampusLandmarkArt({
   isActive,
   hasSessionOnDay,
   sessionBadges,
+  labelScale = 1,
+  viewRect,
   onClick,
 }: LandmarkProps) {
   const isEvening = theme === "evening";
   const label = language === "gu" ? venue.shortGu : venue.shortEn;
+
+  // Fit the pill to its text (a fixed 184 wide pill collides with its neighbours once scaled up)
+  const labelTextRef = useRef<SVGTextElement | null>(null);
+  const [labelTextW, setLabelTextW] = useState(156);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const w = labelTextRef.current?.getComputedTextLength() ?? 0;
+      if (w > 0) setLabelTextW(w);
+    };
+    measure();
+    // Gujarati web font may arrive after first paint; measure again once it has
+    document.fonts?.ready.then(measure);
+  }, [label]);
+  const pillW = Math.max(96, labelTextW + 28);
+
+  // Keep the pill and the #badge inside the visible map so they are never cut at the edge
+  const EDGE = 8;
+  let pillDx = 0;
+  let pillDy = 0;
+  let badgeDx = 0;
+  let badgeDy = 0;
+  if (viewRect) {
+    const right = viewRect.x + viewRect.w;
+    const bottom = viewRect.y + viewRect.h;
+    pillDx = nudgeInside(venue.x, (pillW / 2) * labelScale + EDGE, viewRect.x, right);
+    pillDy = nudgeInside(venue.y + 72, 15 * labelScale + EDGE, viewRect.y, bottom);
+    badgeDx = nudgeInside(venue.x + 82, 18 * labelScale + EDGE, viewRect.x, right);
+    badgeDy = nudgeInside(venue.y - 62, 18 * labelScale + EDGE, viewRect.y, bottom);
+  }
 
   // Real BAPS Rajkot Sandstone & Evening Magenta-Pink Floodlighting Palette (Photos 1 & 3)
   const stoneLight = isEvening ? "#f472b6" : "#eab283";
@@ -456,11 +498,11 @@ export function CampusLandmarkArt({
         {renderArchitecture()}
       </g>
 
-      <g transform="translate(0, 72)">
+      <g transform={`translate(${pillDx}, ${72 + pillDy}) scale(${labelScale})`}>
         <rect
-          x="-92"
+          x={-pillW / 2}
           y="-15"
-          width="184"
+          width={pillW}
           height="30"
           rx="15"
           fill={isActive ? "#d97706" : isEvening ? "#231a2e" : "#fffaf0"}
@@ -468,6 +510,7 @@ export function CampusLandmarkArt({
           strokeWidth={isActive ? "2.4" : "1.4"}
         />
         <text
+          ref={labelTextRef}
           x="0"
           y="4.5"
           textAnchor="middle"
@@ -480,7 +523,7 @@ export function CampusLandmarkArt({
       </g>
 
       {sessionBadges.length > 0 && (
-        <g transform="translate(82, -62)">
+        <g transform={`translate(${82 + badgeDx}, ${-62 + badgeDy}) scale(${labelScale})`}>
           <circle r="16" fill={isActive ? "#dc2626" : "#d97706"} stroke="#fffbeb" strokeWidth="2" />
           <text x="0" y="5" textAnchor="middle" fontSize="12" fontWeight="800" fill="#fff">
             #{sessionBadges.join(",")}

@@ -361,21 +361,22 @@ export function CampusMap2D({
   }, [targetKey]);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const [aspect, setAspect] = useState(1140 / 665);
+  const [size, setSize] = useState({ w: 1140, h: 665 });
+  const aspect = size.w / size.h;
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
-      if (width > 0 && height > 0) setAspect(width / height);
+      if (width > 0 && height > 0) setSize({ w: width, h: height });
     });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
-  const viewBoxStr = useMemo(() => {
+  const viewRect = useMemo(() => {
     if (cameraMode === "full") {
-      return `0 0 ${CANVAS_W} ${CANVAS_H}`;
+      return { x: 0, y: 0, w: CANVAS_W, h: CANVAS_H };
     }
     let camW: number;
     let camH: number;
@@ -398,8 +399,21 @@ export function CampusMap2D({
       aspect < 1
         ? Math.max(0, Math.min(CANVAS_H - camH * 0.66, focusY - camH * 0.4))
         : Math.max(0, Math.min(CANVAS_H - camH, focusY - camH / 2));
-    return `${vx.toFixed(1)} ${vy.toFixed(1)} ${camW.toFixed(1)} ${camH.toFixed(1)}`;
+    return { x: vx, y: vy, w: camW, h: camH };
   }, [cameraMode, activeStop, isMoving, aspect, cart.x, cart.y]);
+
+  const viewBoxStr = `${viewRect.x.toFixed(1)} ${viewRect.y.toFixed(1)} ${viewRect.w.toFixed(1)} ${viewRect.h.toFixed(1)}`;
+
+  // Screen pixels per map unit. Labels are drawn at 13 map units, which is only ~6-8px on a phone,
+  // so scale the name pills and #badges up until they read at about 11px.
+  const pxPerUnit =
+    cameraMode === "full"
+      ? Math.min(size.w / CANVAS_W, size.h / CANVAS_H) * zoom
+      : size.w / viewRect.w;
+  const labelScale = Math.min(
+    cameraMode === "full" ? 1.6 : 1.8,
+    Math.max(1, 11 / (13 * pxPerUnit))
+  );
 
   const badgesByVenue = useMemo(() => {
     const map = new Map<string, number[]>();
@@ -628,17 +642,18 @@ export function CampusMap2D({
               strokeDasharray="28 22"
               opacity="0.7"
             />
+            {/* Placed on the north stretch of the road so the Main Mandir plinth and glow never cover it */}
             <text
-              x="0"
+              x="-130"
               y="-14"
               textAnchor="middle"
               fontSize="13"
               fontWeight="700"
-              letterSpacing="2"
+              letterSpacing={language === "gu" ? 0 : 2}
               fill="#fef3c7"
               opacity="0.9"
             >
-              SAHAKAR NAGAR MAIN RD
+              {language === "gu" ? "સહકાર નગર મેઈન રોડ" : "SAHAKAR NAGAR MAIN RD"}
             </text>
           </g>
 
@@ -655,20 +670,22 @@ export function CampusMap2D({
               strokeDasharray="34 26"
               opacity="0.7"
             />
-            <text
-              x="0"
-              y="34"
-              textAnchor="middle"
-              fontSize="15"
-              fontWeight="700"
-              letterSpacing="3"
-              fill="#fef3c7"
-              opacity="0.9"
-            >
-              {language === "gu"
-                ? "કાલાવડ રોડ (SH-23) • બી.એ.પી.એસ. રાજકોટ"
-                : "KALAWAD ROAD (SH-23) • BAPS RAJKOT MANDIR"}
-            </text>
+            {/* Short name, repeated twice along the road, so one copy is always whole in the phone camera */}
+            {[-90, 380].map((tx) => (
+              <text
+                key={tx}
+                x={tx}
+                y="26"
+                textAnchor="middle"
+                fontSize="14"
+                fontWeight="700"
+                letterSpacing={language === "gu" ? 0 : 1}
+                fill="#fef3c7"
+                opacity="0.9"
+              >
+                {language === "gu" ? "કાલાવડ રોડ (SH-23)" : "KALAWAD ROAD (SH-23)"}
+              </text>
+            ))}
           </g>
 
           {/* Real Campus Perimeter Trees & Palms along Roads & Courtyards */}
@@ -781,6 +798,8 @@ export function CampusMap2D({
                 isActive={activeStop?.venue.id === venue.id}
                 hasSessionOnDay={badges.length > 0}
                 sessionBadges={badges}
+                labelScale={labelScale}
+                viewRect={cameraMode === "follow" ? viewRect : undefined}
                 onClick={() => onSelectVenue(venue.id)}
               />
             );

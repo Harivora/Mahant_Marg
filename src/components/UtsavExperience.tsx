@@ -540,7 +540,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
       {isKioskMode && shownStop && (
         <div className="absolute inset-x-3 bottom-3 z-30 flex flex-col justify-between gap-3 rounded-2xl border border-amber-400/40 bg-[#17111e]/92 px-5 py-4 text-[#fdf6ea] shadow-2xl backdrop-blur-xl sm:flex-row sm:items-center 2xl:px-10 2xl:py-6">
           <div className="min-w-0 space-y-1">
-            <div className="text-xs font-extrabold uppercase tracking-wider text-amber-400 sm:text-sm 2xl:text-base">
+            <div className={`text-xs font-extrabold text-amber-400 sm:text-sm 2xl:text-base ${isGu ? "" : "uppercase tracking-wider"}`}>
               {liveState.phase === "session"
                 ? t("Now", "અત્યારે")
                 : liveState.phase === "traveling"
