@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { bothSidesLit, innerUv, leafMaterial, leafSprays, type LeafMass } from "./foliage3D";
 
 /** Deterministic PRNG (mulberry32) so the scene looks identical on every load and device. */
 export function seededRandom(seed: number): () => number {
@@ -197,6 +198,17 @@ function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return merged;
 }
 
+/** Dark inner masses with sprays of real leaves standing over them. */
+function canopy(masses: LeafMass[], sprays: number, size: number, rnd: () => number, base: RGB, top: RGB, hang = 0) {
+  const inside = masses.map((m) => {
+    const b = lumpy(m.r * 0.86, rnd, 1, m.squash);
+    innerUv(b, new THREE.Vector3());
+    b.translate(m.x, m.y, m.z);
+    return paint(b, base, top.map((v) => v * 0.72) as RGB, rnd, 0.05);
+  });
+  return [...inside, paint(leafSprays(masses, sprays, size, rnd, hang), base.map((v) => v * 1.5) as RGB, top, rnd, 0.16)];
+}
+
 /** Broad shade tree (neem / banyan style): forked trunk plus clustered leaf masses. */
 function makeNeem(seed: number): THREE.BufferGeometry {
   const rnd = seededRandom(seed);
@@ -215,20 +227,15 @@ function makeNeem(seed: number): THREE.BufferGeometry {
   limb(0.8, 0.2);
   limb(-0.7, -0.4);
   limb(0.1, 0.9);
-  const blobs: Array<[number, number, number, number]> = [
+  const masses: LeafMass[] = [
     [0, 5.1, 0, 2.3],
     [1.9, 4.2, 0.4, 1.7],
     [-1.8, 4.3, -0.5, 1.8],
     [0.3, 4.1, 1.9, 1.6],
     [-0.4, 4.4, -1.9, 1.7],
     [0.9, 6.0, -0.6, 1.4],
-  ];
-  blobs.forEach(([x, y, z, r], i) => {
-    const b = lumpy(r, rnd, 2, 0.78);
-    b.translate(x, y, z);
-    const warm = rnd() * 0.05;
-    parts.push(paint(b, [0.1 + warm, 0.27 + i * 0.01, 0.12], [0.28 + warm, 0.52, 0.2], rnd, 0.07));
-  });
+  ].map(([x, y, z, r]) => ({ x, y, z, r, squash: 0.78 }));
+  parts.push(...canopy(masses, 74, 1.35, rnd, [0.1, 0.27, 0.09], [0.4, 0.66, 0.22]));
   return mergeParts(parts);
 }
 
@@ -239,11 +246,10 @@ function makeAshoka(seed: number): THREE.BufferGeometry {
   const trunk = cyl(0.2, 0.34, 1.6, 6);
   trunk.translate(0, 0.8, 0);
   parts.push(paint(trunk, [0.2, 0.14, 0.09], [0.3, 0.22, 0.14], rnd, 0.03));
-  [[1.5, 1.35], [2.5, 1.2], [3.6, 1.0], [4.7, 0.78], [5.7, 0.5]].forEach(([y, r], i) => {
-    const b = lumpy(r * 1.0, rnd, 2, 1.5);
-    b.translate(0, y + 0.4, 0);
-    parts.push(paint(b, [0.07, 0.24 + i * 0.01, 0.1], [0.17, 0.44, 0.16], rnd, 0.06));
-  });
+  const masses: LeafMass[] = [[1.5, 1.3], [2.5, 1.16], [3.6, 0.96], [4.7, 0.74], [5.7, 0.46]].map(([y, r]) => ({
+    x: 0, y: y + 0.4, z: 0, r, squash: 1.35,
+  }));
+  parts.push(...canopy(masses, 62, 0.72, rnd, [0.07, 0.24, 0.08], [0.24, 0.52, 0.17], 1));
   return mergeParts(parts);
 }
 
@@ -304,11 +310,10 @@ function makePalm(seed: number): THREE.BufferGeometry {
 function makeShrub(seed: number, flowers: boolean): THREE.BufferGeometry {
   const rnd = seededRandom(seed);
   const parts: THREE.BufferGeometry[] = [];
-  [[0, 0.5, 0, 0.8], [0.7, 0.4, 0.3, 0.6], [-0.6, 0.4, -0.3, 0.65]].forEach(([x, y, z, r]) => {
-    const b = lumpy(r, rnd, 2, 0.8);
-    b.translate(x, y, z);
-    parts.push(paint(b, [0.1, 0.3, 0.12], [0.22, 0.5, 0.2], rnd, 0.06));
-  });
+  const masses: LeafMass[] = [[0, 0.5, 0, 0.8], [0.7, 0.4, 0.3, 0.6], [-0.6, 0.4, -0.3, 0.65]].map(([x, y, z, r]) => ({
+    x, y, z, r, squash: 0.8,
+  }));
+  parts.push(...canopy(masses, 30, 0.52, rnd, [0.1, 0.28, 0.1], [0.32, 0.6, 0.22]));
   if (flowers) {
     for (let i = 0; i < 9; i++) {
       const f = new THREE.IcosahedronGeometry(0.14, 0);
@@ -325,20 +330,14 @@ function makeShrub(seed: number, flowers: boolean): THREE.BufferGeometry {
 /** Rounded bush made of small leafy clumps, for pots and terrace planters. */
 export function createBushGeometry(radius: number, seed = 3): THREE.BufferGeometry {
   const rnd = seededRandom(seed);
-  const parts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 11; i++) {
-    const a = i * 2.4;
-    const up = i / 10;
-    const out = Math.sqrt(1 - up * up) * radius * 0.62;
-    const clump = lumpy(radius * (0.42 + rnd() * 0.12), rnd, 1, 0.9);
-    clump.translate(Math.cos(a) * out, up * radius * 0.62, Math.sin(a) * out);
-    parts.push(clump);
-  }
-  const merged = mergeParts(parts);
-  const count = merged.getAttribute("position").count;
-  merged.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(count * 2), 2));
-  return merged;
+  const mass: LeafMass = { x: 0, y: radius * 0.45, z: 0, r: radius, squash: 0.78 };
+  const parts = canopy([mass], 42, radius * 0.72, rnd, [0.12, 0.34, 0.12], [0.36, 0.68, 0.24]);
+  return mergeParts(parts);
 }
+
+/** Material for bushes made with createBushGeometry. */
+export const bushMaterial = (isEvening: boolean) =>
+  leafMaterial({ vertexColors: true, color: isEvening ? 0x9fb0a4 : 0xffffff });
 
 export type PlantKind = "neem" | "ashoka" | "palm" | "shrub" | "flowerShrub";
 
@@ -357,22 +356,16 @@ export interface PlantPlacement {
 export function buildVegetation(placements: PlantPlacement[], isEvening: boolean): THREE.Group {
   const group = new THREE.Group();
   group.name = "vegetation";
-  const mat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.88,
-    metalness: 0,
-    color: isEvening ? 0x8aa0a4 : 0xffffff,
-  });
+  const mat = leafMaterial({ vertexColors: true, color: isEvening ? 0x8aa0a4 : 0xffffff });
   // Gentle wind: foliage sways more the higher it is, each tree out of step with its neighbours
   const wind = { value: 0 };
   const sway = (leafy: boolean) => (shader: THREE.WebGLProgramParametersWithUniforms) => {
     shader.uniforms.uWind = wind;
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uWind;\nvarying vec3 vLeaf;")
+      .replace("#include <common>", "#include <common>\nuniform float uWind;")
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
-        vLeaf = position;
         float swayAmt = smoothstep(0.8, 9.0, position.y);
         #ifdef USE_INSTANCING
           vec2 ip = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
@@ -383,38 +376,17 @@ export function buildVegetation(placements: PlantPlacement[], isEvening: boolean
         transformed.z += cos(uWind * 1.05 + ip.y * 0.31 + position.y * 0.45) * 0.11 * swayAmt;`
       );
     if (!leafy) return;
-    // Leaf clusters: light tips, dark gaps and a broken-up normal, so canopies do not look like balloons
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        "#include <common>",
-        `#include <common>
-        varying vec3 vLeaf;
-        float leafHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
-        float leafNoise(vec3 p) {
-          vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return mix(
-            mix(mix(leafHash(i), leafHash(i + vec3(1,0,0)), f.x), mix(leafHash(i + vec3(0,1,0)), leafHash(i + vec3(1,1,0)), f.x), f.y),
-            mix(mix(leafHash(i + vec3(0,0,1)), leafHash(i + vec3(1,0,1)), f.x), mix(leafHash(i + vec3(0,1,1)), leafHash(i + vec3(1,1,1)), f.x), f.y),
-            f.z);
-        }`
-      )
-      .replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
-        float isLeaf = smoothstep(0.02, 0.1, vColor.g - vColor.r);
-        float leafy = leafNoise(vLeaf * 7.0) * 0.6 + leafNoise(vLeaf * 17.0) * 0.4;
-        diffuseColor.rgb *= mix(1.0, 0.42 + smoothstep(0.25, 0.75, leafy) * 0.95, isLeaf);`
-      )
-      .replace(
-        "#include <normal_fragment_maps>",
-        `#include <normal_fragment_maps>
-        normal = normalize(normal + (vec3(leafNoise(vLeaf * 9.0), leafNoise(vLeaf * 9.0 + 31.0), leafNoise(vLeaf * 9.0 + 67.0)) - 0.5) * 1.5 * isLeaf);`
-      );
+    bothSidesLit(shader);
   };
   mat.onBeforeCompile = sway(true);
+  mat.customProgramCacheKey = () => "tree";
   // Palm fronds are modelled leaf by leaf, so they need no leaf pattern but must show both sides
-  const palmMat = mat.clone();
-  palmMat.side = THREE.DoubleSide;
+  const palmMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.88,
+    color: mat.color,
+    side: THREE.DoubleSide,
+  });
   palmMat.onBeforeCompile = sway(false);
   palmMat.customProgramCacheKey = () => "palm";
   group.userData.wind = wind;

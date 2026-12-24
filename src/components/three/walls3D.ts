@@ -8,7 +8,7 @@ const NZ = 900;
 const NY = 110;
 
 /** Things a camera should pass through: people, plants, cloth, clouds and moving traffic. */
-const SOFT = new Set(["vegetation", "clouds", "courtyardDressing", "streetLamps", "traffic", "depthFirst", "people", "kalawad"]);
+const SOFT = new Set(["vegetation", "clouds", "courtyardDressing", "lawns", "streetLamps", "traffic", "depthFirst", "people", "kalawad"]);
 
 export interface Walls3D {
   /** True when a camera at this point would touch a wall */

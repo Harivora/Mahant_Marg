@@ -334,25 +334,111 @@ export function createAbhishekAlcove3D(
   goldMat: THREE.Material
 ): THREE.Group {
   const g = new THREE.Group();
-  const shrineGlow = new THREE.MeshStandardMaterial({
-    color: 0x0ea5e9,
-    emissive: 0x0284c7,
-    emissiveIntensity: 0.95,
-    roughness: 0.3,
-  });
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    g.add(m);
+    return m;
+  };
+  add(new THREE.BoxGeometry(5.4, 3.6, 1.0), mandirShadeMat, 0, 1.8, 0);
+  // Painted marble back wall with a halo behind the murti, softly lit
+  const wall = createShrineWallTexture();
+  add(
+    new THREE.PlaneGeometry(4.2, 2.8),
+    new THREE.MeshStandardMaterial({ map: wall, emissiveMap: wall, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.4 }),
+    0, 1.62, 0.52
+  );
+  // Floor, steps and a small pillared mandap standing out from the wall
+  add(new THREE.BoxGeometry(5.0, 0.24, 1.5), marbleMat, 0, 0.12, 1.2);
+  add(new THREE.BoxGeometry(5.6, 0.12, 0.42), marbleMat, 0, 0.06, 2.1);
+  for (const x of [-2.2, 2.2]) {
+    add(new THREE.BoxGeometry(0.46, 0.4, 0.46), mandirShadeMat, x, 0.44, 1.55);
+    add(new THREE.CylinderGeometry(0.15, 0.18, 2.1, 12), marbleMat, x, 1.65, 1.55);
+    for (const y of [0.78, 1.7, 2.6]) add(new THREE.TorusGeometry(0.18, 0.045, 6, 16).rotateX(Math.PI / 2), goldMat, x, y, 1.55);
+    add(new THREE.BoxGeometry(0.5, 0.24, 0.5), mandirShadeMat, x, 2.8, 1.55);
+    // brass lamp on a stand
+    add(new THREE.CylinderGeometry(0.03, 0.12, 0.8, 8), goldMat, x * 0.68, 0.64, 1.6);
+    add(new THREE.CylinderGeometry(0.14, 0.05, 0.08, 10), goldMat, x * 0.68, 1.06, 1.6);
+  }
+  const arch = new THREE.Shape();
+  arch.moveTo(-2.2, 0);
+  const cusps = 7;
+  for (let i = 0; i < cusps; i++) {
+    const from = Math.PI - (i / cusps) * Math.PI;
+    const to = Math.PI - ((i + 1) / cusps) * Math.PI;
+    const mid = (from + to) / 2;
+    arch.quadraticCurveTo(Math.cos(mid) * 2.42, Math.sin(mid) * 0.78, Math.cos(to) * 2.2, Math.sin(to) * 0.58);
+  }
+  arch.lineTo(2.42, 0);
+  arch.lineTo(2.42, 0.9);
+  arch.lineTo(-2.42, 0.9);
+  arch.lineTo(-2.42, 0);
+  add(new THREE.ExtrudeGeometry(arch, { depth: 0.16, bevelEnabled: false }), mandirShadeMat, 0, 2.05, 1.47);
+  add(new THREE.BoxGeometry(5.2, 0.26, 1.75), mandirShadeMat, 0, 3.06, 1.15);
+  add(new THREE.BoxGeometry(5.5, 0.1, 1.95), marbleMat, 0, 3.24, 1.15);
+  for (const x of [-2.2, 0, 2.2]) add(new THREE.SphereGeometry(0.14, 10, 8), goldMat, x, 3.42, 1.55);
 
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(5.4, 3.6, 1.0), mandirShadeMat);
-  frame.position.y = 1.8;
-  const chamber = new THREE.Mesh(new THREE.BoxGeometry(4.0, 2.8, 1.15), shrineGlow);
-  chamber.position.y = 1.5;
-  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.55, 10), marbleMat);
-  pedestal.position.set(0, 0.35, 0.35);
+  add(new THREE.CylinderGeometry(0.62, 0.72, 0.42, 24), marbleMat, 0, 0.45, 1.1);
+  add(new THREE.TorusGeometry(0.64, 0.035, 6, 28).rotateX(Math.PI / 2), goldMat, 0, 0.62, 1.1);
   const nilkanth = createSacredMurti3D(0xfef3c7, 0xfbbf24, goldMat, false, true);
-  nilkanth.position.set(0, 0.62, 0.35);
+  nilkanth.position.set(0, 0.66, 1.1);
   nilkanth.scale.setScalar(0.88);
-
-  const step1 = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.16, 0.6), marbleMat);
-  step1.position.set(0, 0.08, 0.72);
-  g.add(frame, chamber, pedestal, nilkanth, step1);
+  g.add(nilkanth);
   return g;
+}
+
+/** Cream marble panels with gold lines, and a rayed halo in the middle. */
+function createShrineWallTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 768;
+  c.height = 512;
+  const x = c.getContext("2d")!;
+  const warm = x.createRadialGradient(384, 220, 30, 384, 240, 430);
+  warm.addColorStop(0, "#fff3d6");
+  warm.addColorStop(0.55, "#f0d3a4");
+  warm.addColorStop(1, "#b9804f");
+  x.fillStyle = warm;
+  x.fillRect(0, 0, 768, 512);
+  x.strokeStyle = "#a8742a";
+  for (const [px, w] of [[18, 176], [574, 176]]) {
+    x.lineWidth = 7;
+    x.strokeRect(px, 22, w, 468);
+    x.lineWidth = 2.5;
+    x.strokeRect(px + 14, 36, w - 28, 440);
+    for (let k = 0; k < 4; k++) {
+      for (let p = 0; p < 8; p++) {
+        x.save();
+        x.translate(px + w / 2, 92 + k * 110);
+        x.rotate((p * Math.PI) / 4);
+        x.beginPath();
+        x.ellipse(24, 0, 20, 8, 0, 0, Math.PI * 2);
+        x.fillStyle = p % 2 ? "#b4552d" : "#c98a2e";
+        x.fill();
+        x.restore();
+      }
+    }
+  }
+  x.lineWidth = 9;
+  x.strokeRect(210, 14, 348, 484);
+  for (let i = 0; i < 36; i++) {
+    x.save();
+    x.translate(384, 225);
+    x.rotate((i / 36) * Math.PI * 2);
+    x.fillStyle = i % 2 ? "rgba(202,138,4,0.75)" : "rgba(234,88,12,0.5)";
+    x.beginPath();
+    x.moveTo(92, -7);
+    x.lineTo(i % 2 ? 158 : 138, 0);
+    x.lineTo(92, 7);
+    x.fill();
+    x.restore();
+  }
+  x.lineWidth = 6;
+  x.strokeStyle = "#b07a1c";
+  x.beginPath();
+  x.arc(384, 225, 90, 0, Math.PI * 2);
+  x.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
 }

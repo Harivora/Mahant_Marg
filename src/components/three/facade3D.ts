@@ -215,12 +215,14 @@ export function detailMandir(g: THREE.Group, m: FacadeMaterials, isEvening: bool
     g.add(b);
   };
   for (let x = -19.2; x <= 19.3; x += 1.2) {
+    if (Math.abs(x - Math.round(x / 3) * 3) < 0.4) continue; // a pilaster stands here
     boss(x, -12.5);
     // front: keep clear of the steps and the four doors
     const atDoor = [-16.4, -11.4, 11.4, 16.4].some((d) => Math.abs(x - d) < 1.7);
     if (Math.abs(x) > 9 && !atDoor) boss(x, 12.5);
   }
   for (let z = -11.4; z <= 11.5; z += 1.2) {
+    if (Math.abs(z - 1.5 - Math.round((z - 1.5) / 3) * 3) < 0.4) continue;
     boss(20, z);
     if (z < -0.5 || z > 9.5) boss(-20, z); // Abhishek Mandapam opening
   }

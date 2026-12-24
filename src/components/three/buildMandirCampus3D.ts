@@ -19,6 +19,19 @@ import { addDepthFirst, batchStatic, instances } from "./batch3D";
 import { buildWalls3D, type Walls3D } from "./walls3D";
 import { RAMPS } from "./kalawad3D";
 import { buildCity3D, type City3D, buildParkedScooters } from "./city3D";
+import {
+  buildGrandRangoli3D,
+  buildLanterns3D,
+  buildLawns3D,
+  buildLightStrings3D,
+  createPavingTexture,
+  GRAND_RANGOLI,
+  LAWN_TREES,
+  onLawn,
+  shoeRack3D,
+  waterStand3D,
+} from "./grounds3D";
+import { createTerraceMaterial, finishAshram, finishChhatralay, finishSabhagruh, finishSankul } from "./roofs3D";
 import { buildCourtyard3D, createFreeSpotTest } from "./courtyard3D";
 import {
   addWallDetail,
@@ -36,6 +49,7 @@ import {
   buildClouds,
   buildStreetLamps,
   buildVegetation,
+  bushMaterial,
   createBushGeometry,
   createAsphaltTexture,
   createGroundTexture,
@@ -80,33 +94,6 @@ function createSignTexture(text: string, bg: string, fg: string, aspect: number)
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  return tex;
-}
-
-/** Soft, low-contrast marble courtyard border texture matching Photos 1 & 2 */
-function createSubtleMarblePlazaTexture(isEvening: boolean): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = isEvening ? "#2f252e" : "#ede4d6";
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Subtle architectural stone border squares (very gentle contrast, never noisy)
-  ctx.strokeStyle = isEvening ? "#3d303c" : "#dfd3c1";
-  ctx.lineWidth = 3;
-  for (let y = 0; y < 512; y += 128) {
-    for (let x = 0; x < 512; x += 128) {
-      ctx.strokeRect(x + 2, y + 2, 124, 124);
-      ctx.fillStyle = isEvening ? "#352a34" : "#e6dac9";
-      ctx.fillRect(x + 26, y + 26, 76, 76);
-    }
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(16, 11);
-  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -560,9 +547,7 @@ function createAksharBrahmSankul3D(
   [-width * 0.4, -width * 0.18, width * 0.18, width * 0.4].forEach((wx) => {
     const win1 = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.4, 0.25), jaliGlowMat);
     win1.position.set(wx, 1.85, depth / 2 + 0.08);
-    const win2 = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.45, 0.25), jaliGlowMat);
-    win2.position.set(wx, 5.1, depth / 2 + 0.08);
-    g.add(win1, win2);
+    g.add(win1);
   });
 
   const pillarCount = Math.max(7, Math.floor(width / 3.8));
@@ -574,10 +559,7 @@ function createAksharBrahmSankul3D(
   }
 
   // Green Veranda Roof Planters (visible along 1st floor terrace in Photo 1)
-  const bushMat = new THREE.MeshStandardMaterial({
-    color: isEvening ? 0x164e32 : 0x228b45,
-    roughness: 0.8,
-  });
+  const bushMat = bushMaterial(isEvening);
   const bushGeo = createBushGeometry(0.5);
   for (let sx = -width / 2 + 1.5; sx <= width / 2 - 1.5; sx += 3.2) {
     const shrub = new THREE.Mesh(bushGeo, bushMat);
@@ -595,7 +577,9 @@ function createAksharBrahmSankul3D(
     const hood = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.22, 1.25), matDark);
     hood.position.set(jx, 6.2, depth / 2 + 0.62);
     hood.rotation.x = 0.25;
-    g.add(slab, rail, hood);
+    const win = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.25, 0.25), jaliGlowMat); // opens onto the balcony
+    win.position.set(jx, 5.2, depth / 2 + 0.08);
+    g.add(slab, rail, hood, win);
   });
 
   // End Jharokha on SE Side facing Main Gate & Kalawad Rd
@@ -682,7 +666,7 @@ function createSantAshramQuadrangle3D(
   tulsiBase.position.y = 0.62;
   const tulsiPlant = new THREE.Mesh(
     createBushGeometry(1.1, 8),
-    new THREE.MeshStandardMaterial({ color: isEvening ? 0x164e32 : 0x228b45, roughness: 0.8 })
+    bushMaterial(isEvening)
   );
   tulsiPlant.position.y = 1.65;
   g.add(innerFloor, tulsiBase, tulsiPlant);
@@ -904,7 +888,7 @@ export function buildMandirCampus3D(
   farGround.name = "farGround";
   root.add(farGround);
 
-  const plazaTex = createSubtleMarblePlazaTexture(isEvening);
+  const plazaTex = createPavingTexture(isEvening, 310, 200, lowQuality);
   const courtyardFloor = new THREE.Mesh(
     new THREE.PlaneGeometry(310, 200),
     new THREE.MeshStandardMaterial({ map: plazaTex, roughness: 0.65, metalness: 0.03 })
@@ -994,12 +978,13 @@ export function buildMandirCampus3D(
   const treeCoords: Array<[number, number, boolean]> = [
     [-98, 45, false], [-98, 22, false], [-98, -12, false], [-98, -55, false],
     [-4, -36, false], [24, -41, false], // none in front of the Yogi Sabhagruh doors
-    [60, -2, false], [64, 16, false], [66, 30, false],
+    [60, -2, false], [61.6, 19, false],
     [96, 19, false], [120, 13, false], [138, 5, false], [134, -30, false],
-    [42, 42, true], [20, 48.5, true], [-4, 62, true], [-46, 68, true],
+    [42, 42, true], [20, 48.5, true], [-3.4, 58, true], [-46, 68, true],
     // Flanking green gardens around Main Mandir perimeter (each spot checked clear of plinths, walls and porticos)
     [2, -6, false], [8, -10, false], [14, -13, false],
     [4, 24, false], [12, 32, false], [39, -9, false],
+    ...LAWN_TREES,
   ];
   const plantRnd = seededRandom(4242);
   const plants: PlantPlacement[] = treeCoords.map(([tx, tz, isPalm]) => ({
@@ -1013,7 +998,8 @@ export function buildMandirCampus3D(
     .map((p) => ({ x: p.x, z: p.z, r: treeRadius[p.kind] * (p.scale ?? 1) * 1.1 }));
   const vegetation = buildVegetation(plants, isEvening);
   windUniform = vegetation.userData.wind as { value: number };
-  root.add(vegetation);
+  root.add(vegetation, buildLawns3D(isEvening), buildGrandRangoli3D(isEvening));
+  const terraceMat = createTerraceMaterial(isEvening);
 
   // Street lamps along both footpaths of Kalawad Rd and the east footpath of Sahakar Nagar Rd
   {
@@ -1164,9 +1150,9 @@ export function buildMandirCampus3D(
   // Ground-Floor Yogi Sabhagruh Pillared Entrance Portico + Twin Carved Double Doors & Steps
   const portico = new THREE.Mesh(new THREE.BoxGeometry(15.0, 4.4, 4.8), haveliStoneMat);
   portico.position.set(6, 2.2, 19.2);
-  for (let px = -0.2; px <= 12.2; px += 3.1) {
+  for (const px of [-0.9, 6, 12.9]) {
     const col = createCarvedPillar3D(4.3, 0.28, haveliStoneMat, haveliDarkMat);
-    col.position.set(px, 0, 21.3);
+    col.position.set(px, 0, 21.78);
     sabhaComplex.add(col);
   }
   const yogiMainDoorL = createCarvedEntranceDoor3D(3.8, 3.2, haveliDarkMat, goldMat, jaliGlowMat, true);
@@ -1206,6 +1192,10 @@ export function buildMandirCampus3D(
   );
 
   detailSabhagruh(sabhaComplex, facadeMats);
+  finishSabhagruh(sabhaComplex, facadeMats, terraceMat);
+  const sabhaToran = createMarigoldToran3D(13.6, 4.25, 22.2);
+  sabhaToran.position.x = 6;
+  sabhaComplex.add(sabhaToran);
   carveWindows(sabhaComplex, facadeMats);
   addShadows(sabhaComplex);
   root.add(sabhaComplex);
@@ -1243,6 +1233,7 @@ export function buildMandirCampus3D(
   );
   placeDarshanDevotee(sankulGroup, animatedDarshans, "man", "darshan-standing", -4, 0.08, 14.5, 0, 7);
   placeDarshanDevotee(sankulGroup, animatedDarshans, "boy", "darshan-standing", -2.5, 0.08, 14.5, 0, 8);
+  finishSankul(sankulGroup, facadeMats, terraceMat, 48, 17);
   carveWindows(sankulGroup, facadeMats);
   addShadows(sankulGroup);
   root.add(sankulGroup);
@@ -1277,6 +1268,8 @@ export function buildMandirCampus3D(
   placeDarshanDevotee(ashramGroup, animatedDarshans, "man", "darshan-standing", 6.4, 0.08, 23.2, -0.5, 14);
   placeDarshanDevotee(ashramGroup, animatedDarshans, "man", "darshan-sitting", 1.6, 0.24, 3.4, -0.9, 16);
   detailAshram(ashramGroup, facadeMats);
+  finishAshram(ashramGroup, facadeMats, terraceMat, 36, 15);
+  ashramGroup.add(createMarigoldToran3D(11, 4.05, 22.35));
   carveWindows(ashramGroup, facadeMats);
   addShadows(ashramGroup);
   root.add(ashramGroup);
@@ -1330,10 +1323,7 @@ export function buildMandirCampus3D(
   boardBack.position.set(10.8, 1.35, 20.64);
   mandirGroup.add(parisarBoard, boardBack);
 
-  const parisarShrubMat = new THREE.MeshStandardMaterial({
-    color: isEvening ? 0x164e32 : 0x228b45,
-    roughness: 0.8,
-  });
+  const parisarShrubMat = bushMaterial(isEvening);
   [
     [-12.8, 21.2], [-9.2, 21.8], [6.2, 20.5], [15.6, 20.5],
     [-21.2, 11.5], [-21.2, -3.5], [21.2, 11.5], [21.2, -3.5],
@@ -1867,6 +1857,7 @@ export function buildMandirCampus3D(
   placeDarshanDevotee(chhatralayGroup, animatedDarshans, "man", "darshan-standing", -3.5, 0.08, 4.2, 0, 83);
   placeDarshanDevotee(chhatralayGroup, animatedDarshans, "man", "darshan-standing", -2.0, 0.08, 4.2, -0.2, 84);
   placeDarshanDevotee(chhatralayGroup, animatedDarshans, "student", "darshan-standing", -7.5, 0.08, 4.0, 0.1, 327);
+  finishChhatralay(chhatralayGroup, facadeMats, terraceMat);
   carveWindows(chhatralayGroup, facadeMats);
   addShadows(chhatralayGroup);
   root.add(chhatralayGroup);
@@ -2024,12 +2015,69 @@ export function buildMandirCampus3D(
   // Courtyard dressing goes only where nothing else stands
   const onRoad = (x: number, z: number) => {
     const across = (x - KALAWAD_X) * Math.sin(0.343) + (z - KALAWAD_Z) * Math.cos(0.343);
-    return Math.abs(across) < 11.5 || Math.abs(toSahakarLocal(x, z).lx) < 8.6;
+    return Math.abs(across) < 11.5 || Math.abs(toSahakarLocal(x, z).lx) < 8.6 || onLawn(x, z);
   };
   const campusTrees = treeCoords.map(([x, z]) => ({ x, z }));
   const spot = createFreeSpotTest({ root, walkers: animatedWalkers, curve: trackCurve, trees: campusTrees, onRoad });
   root.userData.doorways = spot.doorways;
+  spot.claim(GRAND_RANGOLI.x, GRAND_RANGOLI.z, GRAND_RANGOLI.r + 0.5);
+  // The nearest free place to a wished-for spot
+  const settle = (x: number, z: number, r: number, rotY: number, gap = 5.5) => {
+    for (let k = 0; k < 160; k++) {
+      const far = 0.42 * Math.sqrt(k) * 1.6;
+      const px = x + Math.cos(k * 2.4) * far;
+      const pz = z + Math.sin(k * 2.4) * far;
+      if (!spot.isFree(px, pz, r, gap)) continue;
+      spot.claim(px, pz, r);
+      return [{ x: px, y: 0.08, z: pz, rotY }];
+    }
+    return [];
+  };
+  const useful = new THREE.Group();
+  useful.name = "courtyardDressing";
+  const racks = [...settle(17.6, 32.6, 2.1, 0.62), ...settle(45, 14, 1.75, 0.62), ...settle(20.4, 36.4, 2.1, 0.62)];
+  const water = [...settle(-22, 37, 2, 2.2), ...settle(15, -38.5, 2, 0.24)];
+  if (racks.length) useful.add(shoeRack3D(racks));
+  if (water.length) useful.add(waterStand3D(water));
+  root.add(useful);
   root.add(buildCourtyard3D({ curve: trackCurve, stations, trees: campusTrees, spot, wind: windUniform }));
+  // Lamp posts down both sides of the path in turn, then through the open courtyard and by the lawns
+  const lanterns: Array<{ x: number; y: number; z: number; rotY: number }> = [];
+  const post = (x: number, z: number, rotY: number, gap: number) => {
+    if (lanterns.some((l) => Math.hypot(l.x - x, l.z - z) < 9) || !spot.isFree(x, z, 0.5, gap)) return false;
+    spot.claim(x, z, 0.5);
+    lanterns.push({ x, y: 0.08, z, rotY });
+    return true;
+  };
+  for (let i = 0; i < 60; i++) {
+    const p = trackCurve.getPointAt(i / 60);
+    const t = trackCurve.getTangentAt(i / 60);
+    const side = Math.floor(i / 3) % 2 ? 1 : -1;
+    post(p.x - t.z * side * 5.4, p.z + t.x * side * 5.4, Math.atan2(t.x, t.z) + Math.PI / 2, 4.9);
+  }
+  for (const [x, z] of [[-21, 9], [-3, 0], [-20, 24], [-1, 36], [-14, 40], [-89, 18], [-89, 40], [-104, -20], [-103, -50], [-77.3, -60.5], [-49, -76], [-82, -8], [-86, -30]]) {
+    post(x, z, 0.4, 4.9);
+  }
+  root.add(buildLanterns3D(lanterns, isEvening));
+  if (isEvening) {
+    const loop = (w: number, d: number, y: number): Array<[number, number, number]> => [
+      [-w, y, d], [w, y, d], [w, y, -d], [-w, y, -d], [-w, y, d],
+    ];
+    root.add(
+      buildLightStrings3D([
+        { on: sabhaComplex, path: loop(41.5, 17.25, 13.2) },
+        { on: sabhaComplex, path: [[-37.5, 6.05, 23.5], [-12.5, 6.05, 23.5]] },
+        { on: sabhaComplex, path: [[-1.6, 4.75, 21.95], [13.6, 4.75, 21.95]] },
+        { on: ashramGroup, path: loop(18.45, 18.45, 6.75) },
+        { on: ashramGroup, path: [[-6.2, 4.35, 22.1], [6.2, 4.35, 22.1]] },
+        { on: sankulGroup, path: loop(25.05, 9.55, 9.1) },
+        { on: sankulGroup, path: [[-25.2, 3.3, 12.65], [25.2, 3.3, 12.65]] },
+        { on: mandirGroup, path: loop(20.6, 13.1, 4.5) },
+        { on: gateGroup, path: [[-9.8, 9.25, 2.6], [9.8, 9.25, 2.6]] },
+        { on: gateGroup, path: [[-9.8, 9.25, -2.6], [9.8, 9.25, -2.6]] },
+      ])
+    );
+  }
   const scooters: Array<{ x: number; y: number; z: number; rotY: number; color: number }> = [];
   const paints = [0xffffff, 0xe7c3c3, 0xb9cfe6, 0xd8d8d8, 0xf0dfae];
   for (let i = 0; i < 46; i++) {
