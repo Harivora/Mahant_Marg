@@ -334,7 +334,10 @@ export function CampusMap3D({
         scene.add(rajkot.group);
         setCityReady((n) => n + 1);
       })
-      .catch(() => {}); // the campus works without it
+      .catch((e: unknown) => {
+        // the campus works without it
+        if (!cityLoad.signal.aborted) console.error("Rajkot city did not load", e);
+      });
 
     const vfx = buildAmbientVfx({ isEvening, lowQuality, center: new THREE.Vector3(22, 0, 8) });
     scene.add(vfx.group);
@@ -639,8 +642,9 @@ export function CampusMap3D({
         }
         // Kotecha Circle in front, with the Mandir further up Kalawad Road. Zoom out for all of Rajkot.
         if (mode === "city") {
-          camera.position.set(-540, 105, 372);
-          controls.target.set(-330, 0, 178);
+          camera.position.set(-444, 52, 271);
+          if (camera.aspect < 1) controls.target.set(-372, 0, 203); // tall screens: the circle itself
+          else controls.target.set(-331, 2, 188);
         }
         if (mode === "mandir") mandirSince = tSec;
         prevMode = mode;

@@ -7,8 +7,8 @@ city, near, out = sys.argv[1:4]
 load = lambda p: json.load(open(p, encoding="utf8"))["elements"]
 rnd = random.Random(360001)
 
-# Kotecha Chowk is the origin of the survey frame; the Mandir stands 440 m up Kalawad Road.
-LAT0, LON0 = 22.29062, 70.77855
+# Origin of the survey frame: the middle of Kalawad Road beside the garden at Kotecha Chowk. The Mandir stands 440 m up the road.
+LAT0, LON0 = 22.29045, 70.778577
 ROAD_X, ROAD_Z, ROAD_ROT = 6.0, 74.0, 0.343  # Kalawad Road in the 3D scene
 CIRCLE_LX = -403.0
 TURN = math.radians(31.5) - ROAD_ROT  # real heading of the road minus its heading in the scene

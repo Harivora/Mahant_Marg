@@ -47,7 +47,7 @@ export interface Rajkot3D {
 }
 
 /** A flat strip along a line, with joined corners. */
-function ribbon(flat: number[], width: number, y: number): THREE.BufferGeometry | null {
+export function ribbon(flat: number[], width: number, y: number): THREE.BufferGeometry | null {
   const n = flat.length / 2;
   if (n < 2) return null;
   const pos = new Float32Array(n * 6);
