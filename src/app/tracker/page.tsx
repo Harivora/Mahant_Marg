@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Check, Crosshair, LogOut, MapPin, Play, Square, Trash2 } from "lucide-react";
 import type { CampusVenue, UserRole, UtsavDataset } from "@/types/utsav";
 import { PortalAuthGate } from "@/components/PortalAuthGate";
+import { OFF_PATH_VENUE } from "@/lib/gps";
 
 const SEND_EVERY_MS = 2000;
 
@@ -274,11 +275,11 @@ export default function TrackerPage() {
                 <h2 className="font-extrabold">Calibrate</h2>
                 <p className="text-xs text-slate-400">
                   Stand on the path at a stop, wait for GPS under 20 m, then tap that stop. Do at least 3 stops spread
-                  around the campus; all 8 is best.
+                  around the campus; all 7 is best.
                 </p>
               </div>
               <ul className="space-y-2">
-                {venues.map((v) => {
+                {venues.filter((v) => v.id !== OFF_PATH_VENUE).map((v) => {
                   const done = anchors.some((a) => a.venueId === v.id);
                   return (
                     <li key={v.id} className="flex items-center gap-2">

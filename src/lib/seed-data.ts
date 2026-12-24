@@ -111,8 +111,9 @@ export const DEFAULT_VENUES: CampusVenue[] = [
       "સહકાર નગર મેઈન રોડની પૂર્વ બાજુએ આવેલું બી.એ.પી.એસ. વિદ્યાર્થી છાત્રાલય અને પ્રેમવતી ભોજન પ્રસાદ ભવન.",
     x: 1625,
     y: 488,
-    stationX: 1481,
-    stationY: 444,
+    // The golf car never leaves the Mandir campus: it waits inside the Sabhagruh Gate
+    stationX: 1160,
+    stationY: 366,
     trackFraction: 0.65,
     iconType: "sabha",
     accentColor: "#22c55e",
@@ -737,7 +738,7 @@ function buildAllDays(): UtsavDay[] {
 }
 
 /** Bump when venues or the seed schedule change in a way old stored data cannot follow. */
-export const LAYOUT_VERSION = 4;
+export const LAYOUT_VERSION = 7;
 
 /** Titles used before the golf-car redesign; replaced once on upgrade if an admin never changed them. */
 export const LEGACY_SITE_TITLES = {

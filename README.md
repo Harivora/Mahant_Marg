@@ -14,7 +14,7 @@ Interactive 2D campus railway timeline celebrating **Param Pujya Mahant Swami Ma
 
 ## Live GPS of Swamishri's golf car
 1. On the phone that rides in the golf car, open `/tracker`, sign in (volunteer or admin passcode), press **Start sharing** and keep the screen on. It sends the position every 2 seconds.
-2. **Calibrate once (admin):** stand on the path at a stop, wait until GPS shows under 20 m, tap that stop. Do at least 3 stops spread around the campus; all 8 is best.
+2. **Calibrate once (admin):** stand on the path at a stop, wait until GPS shows under 20 m, tap that stop. Do at least 3 stops spread around the campus; all 7 is best.
 3. **Who sees the exact spot (admin, on `/tracker`):** *Staff only* (default) shows the public only which stop Swamishri is at; signed-in staff see the live position. *Everyone* shows it to all.
 4. The map snaps the car onto the paved path. With no signal for 30 seconds it goes back to the timetable. The demo clock ignores GPS.
 On Vercel, Upstash Redis is required so every server instance sees the same position.

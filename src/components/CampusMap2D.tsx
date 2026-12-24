@@ -6,11 +6,18 @@ import type { CampusVenue, FlattenedStop, UtsavDay } from "@/types/utsav";
 import { buildClosedTrackSegments, buildFullClosedPathD } from "@/lib/track-geometry";
 import { CampusLandmarkArt } from "@/components/CampusLandmarkArt";
 import { GolfCartSvg, type CarTransform } from "@/components/GolfCartSvg";
-import { snapToPath, type MapGps } from "@/lib/gps";
+import { OFF_PATH_VENUE, snapToPath, type MapGps } from "@/lib/gps";
 import { driveEase, driveSeconds, locate, poseOf, type LiveSource } from "@/lib/schedule";
 
 const CANVAS_W = 1800;
 const CANVAS_H = 1050;
+
+/** The path runs between the Main Mandir and the east wall, always inside the campus. */
+const EAST_OF_MANDIR = [
+  { x: 1238, y: 462 },
+  { x: 1273, y: 610 },
+  { x: 1254, y: 702 },
+];
 
 interface CampusMap2DProps {
   venues: CampusVenue[];
@@ -111,7 +118,11 @@ export function CampusMap2D({
   const isEvening = theme === "evening";
 
   const trackWaypoints = useMemo(
-    () => venues.map((v) => ({ x: v.stationX, y: v.stationY, venueId: v.id })),
+    () =>
+      venues.flatMap((v): Array<{ x: number; y: number; venueId?: string }> => {
+        const stop = { x: v.stationX, y: v.stationY, venueId: v.id };
+        return v.id === OFF_PATH_VENUE ? [stop, ...EAST_OF_MANDIR] : [stop];
+      }),
     [venues]
   );
 
@@ -605,7 +616,7 @@ export function CampusMap2D({
 
           {/* Main Campus Footprint Polygon (West of Sahakar Nagar Main Rd) */}
           <polygon
-            points="220,865 220,75 1070,75 1235,705 790,925 650,955"
+            points="220,865 220,75 1120,75 1365,755 790,925 650,955"
             fill={isEvening ? "#221b26" : "#efe6d6"}
             stroke={isEvening ? "#8c4a2b" : "#b86b43"}
             strokeWidth="6"
@@ -614,7 +625,7 @@ export function CampusMap2D({
 
           {/* East Campus Polygon: BAPS Chhatralay & Premvati (East of Sahakar Nagar Main Rd) */}
           <polygon
-            points="1260,375 1640,345 1660,685 1360,745"
+            points="1350,372 1780,340 1780,640 1478,735"
             fill={isEvening ? "#221b26" : "#efe6d6"}
             stroke={isEvening ? "#8c4a2b" : "#b86b43"}
             strokeWidth="6"
@@ -623,14 +634,14 @@ export function CampusMap2D({
 
           {/* Clean Central Courtyard Plaza Highlight */}
           <polygon
-            points="600,350 1055,350 1085,805 730,870 615,655"
+            points="600,350 1190,350 1300,725 730,870 615,655"
             fill={isEvening ? "#2b222f" : "#f6efe2"}
             stroke={isEvening ? "#4b3844" : "#d9c6ab"}
             strokeWidth="2"
           />
 
           {/* Sahakar Nagar Main Rd separating Main Campus & Chhatralay/Premvati */}
-          <g transform="translate(1210, 445) rotate(71)">
+          <g transform="translate(1310, 445) rotate(71)">
             <rect x="-430" y="-42" width="860" height="84" fill={isEvening ? "#1d1e29" : "#56524d"} />
             <line
               x1="-410"
@@ -690,9 +701,9 @@ export function CampusMap2D({
 
           {/* Real Campus Perimeter Trees & Palms along Roads & Courtyards */}
           <PalmTree x={620} y={950} scale={1.05} isEvening={isEvening} />
-          <PalmTree x={870} y={910} scale={1.05} isEvening={isEvening} />
-          <PalmTree x={1010} y={860} scale={1.05} isEvening={isEvening} />
-          <PalmTree x={1150} y={810} scale={1.05} isEvening={isEvening} />
+          <PalmTree x={870} y={945} scale={1.05} isEvening={isEvening} />
+          <PalmTree x={1010} y={900} scale={1.05} isEvening={isEvening} />
+          <PalmTree x={1150} y={855} scale={1.05} isEvening={isEvening} />
 
           <BotanicalTree x={280} y={795} scale={1.05} isEvening={isEvening} />
           <BotanicalTree x={280} y={640} scale={1.05} isEvening={isEvening} />
@@ -700,14 +711,14 @@ export function CampusMap2D({
           <BotanicalTree x={280} y={180} scale={1.05} isEvening={isEvening} />
           <BotanicalTree x={1000} y={310} scale={0.95} isEvening={isEvening} />
           <BotanicalTree x={1075} y={300} scale={0.95} isEvening={isEvening} />
-          <BotanicalTree x={1420} y={740} scale={1.05} isEvening={isEvening} />
-          <BotanicalTree x={1510} y={715} scale={1.05} isEvening={isEvening} />
-          <BotanicalTree x={1595} y={665} scale={1.05} isEvening={isEvening} />
-          <BotanicalTree x={1610} y={400} scale={1.05} isEvening={isEvening} />
+          <BotanicalTree x={1520} y={705} scale={1.05} isEvening={isEvening} />
+          <BotanicalTree x={1610} y={678} scale={1.05} isEvening={isEvening} />
+          <BotanicalTree x={1700} y={650} scale={1.05} isEvening={isEvening} />
+          <BotanicalTree x={1450} y={420} scale={1.05} isEvening={isEvening} />
 
           {/* Sandstone Deepstambh Lamp Posts */}
           {[
-            [705, 845], [690, 625], [645, 420], [885, 365], [1110, 460], [1340, 505],
+            [705, 845], [690, 625], [645, 420], [885, 365], [1450, 560],
           ].map(([lx, ly], i) => (
             <LampPost key={i} x={lx} y={ly} isEvening={isEvening} />
           ))}

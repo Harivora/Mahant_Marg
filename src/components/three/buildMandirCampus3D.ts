@@ -763,8 +763,6 @@ function createSantAshramQuadrangle3D(
 export interface BuiltCampus3D {
   root: THREE.Group;
   trackCurve: THREE.CatmullRomCurve3;
-  /** Surface height of the golf-car path at loop position u */
-  pathHeightAt: (u: number) => number;
   stationUByVenueId: Map<string, number>;
   landmarkGroups: Map<string, THREE.Group>;
   labelSprites: Map<string, THREE.Sprite>;
@@ -1928,24 +1926,16 @@ export function buildMandirCampus3D(
   landmarkGroups.set("main-mandir", mandirGroup);
   landmarkGroups.set("abhishek-mandapam", mandirGroup);
 
-  // 7. PAVED GOLF-CAR PATH LOOP: leaves the main campus only through the Sabhagruh Gate,
-  // crosses Sahakar Nagar Rd on a raised crossing to the Premvati Gate, loops Premvati and returns.
-  const PATH_Y = 0.11; // just below road tops (0.13–0.14) so the path tucks under the asphalt
+  // 7. PAVED GOLF-CAR PATH LOOP: stays inside the Mandir campus and never crosses Sahakar Nagar Rd.
+  const PATH_Y = 0.11;
   const trackControlPoints = [
     new THREE.Vector3(-24, PATH_Y, 56),  // 0: Main Entry Gate (near Sankul)
     new THREE.Vector3(-33, PATH_Y, 22),  // 1: Akshar Brahm Sankul
     new THREE.Vector3(-48, PATH_Y, -8),  // 2: Sant Ashram / Sant Kutir
     new THREE.Vector3(-16, PATH_Y, -14), // 3: Yogi Sabhagruh
     new THREE.Vector3(20, PATH_Y, -26),  // 4: Pramukh Swami Sabhagruh
-    new THREE.Vector3(45.2, PATH_Y, -39.3), // Outbound lane, 30% across the Sabhagruh Gate opening
-    new THREE.Vector3(69, PATH_Y, -26),  // Outbound through North side of Premvati Gate
-    new THREE.Vector3(93, PATH_Y, -13),  // 5: BAPS Chhatralay & Premvati
-    new THREE.Vector3(91, PATH_Y, 3),    // Turnaround inside Premvati Plaza
-    new THREE.Vector3(84, PATH_Y, -2),   // Return inside the courtyard
-    new THREE.Vector3(73, PATH_Y, -13),  // Inbound through the Premvati Gate
-    new THREE.Vector3(46.8, PATH_Y, -31.7), // Inbound lane, 70% across the Sabhagruh Gate opening (clear of pillar)
-    new THREE.Vector3(42.4, PATH_Y, -29.4), // Straight through the gate before turning south
-    new THREE.Vector3(43.6, PATH_Y, -21),   // Inside the East wall, clear of the gate's South pillar
+    new THREE.Vector3(33, PATH_Y, -26.5), // Turns south before the Sabhagruh Gate
+    new THREE.Vector3(42, PATH_Y, -20),   // 5: Inside the gate, the nearest point to Premvati
     new THREE.Vector3(49, PATH_Y, -8),   // East courtyard of the main campus
     new THREE.Vector3(54, PATH_Y, 14),   // Between Main Mandir East corner & East Wall
     new THREE.Vector3(44, PATH_Y, 34),   // 6: Main Mandir SE Grand Steps
@@ -1980,24 +1970,7 @@ export function buildMandirCampus3D(
     const s = Math.sin(0.34);
     return { lx: dx * c - dz * s, lz: dx * s + dz * c + 18 };
   };
-  const SAHAKAR_HALF_W = 5.5;
-  const SAHAKAR_SIDE = SAHAKAR_HALF_W + 0.17 + 1.2 / 2 + 0.6 + 0.3; // carriageway + kerb + footpath + margin
-  const cartPath = buildCartPath3D(trackCurve, {
-    width: 4.0,
-    baseY: PATH_Y,
-    raisedY: 0.28,
-    rampLength: 2.6,
-    isEvening,
-    isRaised: (x, z) => {
-      const { lx, lz } = toSahakarLocal(x, z);
-      return Math.abs(lx) <= SAHAKAR_SIDE && Math.abs(lz) <= 77.5;
-    },
-    isCarriageway: (x, z) => {
-      const { lx, lz } = toSahakarLocal(x, z);
-      return Math.abs(lx) <= SAHAKAR_HALF_W - 0.4 && Math.abs(lz) <= 77.5;
-    },
-  });
-  root.add(cartPath.group);
+  root.add(buildCartPath3D(trackCurve, { width: 4.0, isEvening }));
 
   const rangoliMat = new THREE.MeshStandardMaterial({
     map: createRangoliTexture(),
@@ -2120,7 +2093,6 @@ export function buildMandirCampus3D(
     updatePeople,
     root,
     trackCurve,
-    pathHeightAt: cartPath.heightAt,
     stationUByVenueId,
     landmarkGroups,
     labelSprites,

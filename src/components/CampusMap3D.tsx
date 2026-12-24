@@ -350,16 +350,14 @@ export function CampusMap3D({
     const wrapU = (u: number) => ((u % 1) + 1) % 1;
     const frontAxle = new THREE.Vector3();
     const rearAxle = new THREE.Vector3();
-    // Places the cart with its front and rear axles on the path, so it pitches over the crossing ramps
+    // Places the cart with its front and rear axles on the path, so it turns along the path
     const syncCart = () => {
       const u = currentURef.current;
       const du = HALF_WHEELBASE / totalLen;
       const uf = wrapU(u + du);
       const ur = wrapU(u - du);
       frontAxle.copy(campus.trackCurve.getPointAt(uf));
-      frontAxle.y = campus.pathHeightAt(uf);
       rearAxle.copy(campus.trackCurve.getPointAt(ur));
-      rearAxle.y = campus.pathHeightAt(ur);
       cart.root.position.lerpVectors(rearAxle, frontAxle, 0.5);
       cart.root.lookAt(cart.root.position.clone().add(frontAxle).sub(rearAxle));
     };

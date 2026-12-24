@@ -30,6 +30,9 @@ export type LiveGps =
 /** What a map is told about the car's live position: a point on the map canvas, or just a stop. */
 export type MapGps = { kind: "point"; x: number; y: number } | { kind: "venue"; venueId: string };
 
+/** Across the road from the Mandir: the car never goes there, so GPS is not matched to it. */
+export const OFF_PATH_VENUE = "chhatralay-premvati";
+
 /** No fix for this long and the map goes back to the timetable. */
 export const GPS_STALE_MS = 30_000;
 /** Within this many metres of a calibrated stop, the car counts as at that stop. */

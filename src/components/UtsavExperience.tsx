@@ -20,7 +20,7 @@ import { toGujaratiDigits } from "@/lib/gujarati";
 import { buildSchedule, demoLimitAt, formatInstant, istDateISO, locate, loopShareBetween, type LiveSource } from "@/lib/schedule";
 import { isAfterDark } from "@/lib/sun";
 import { useLiveClock } from "@/lib/useLiveClock";
-import { fitGpsToCanvas, type LiveGps, type MapGps } from "@/lib/gps";
+import { fitGpsToCanvas, OFF_PATH_VENUE, type LiveGps, type MapGps } from "@/lib/gps";
 import {
   playArrivalBell,
   playDepartureChime,
@@ -176,7 +176,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
   const gpsToCanvas = useMemo(
     () =>
       fitGpsToCanvas(dataset.config.gpsAnchors ?? [], (id) => {
-        const v = venueById.get(id);
+        const v = id === OFF_PATH_VENUE ? undefined : venueById.get(id);
         return v ? { x: v.stationX, y: v.stationY } : undefined;
       }),
     [dataset.config.gpsAnchors, venueById]

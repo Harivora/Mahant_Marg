@@ -383,17 +383,17 @@ export function statusAt(schedule: Schedule, stopIndex: number, nowMs: number): 
 /* ---------- how fast the golf car drives on screen ---------- */
 
 /** Length of the 3D campus loop. */
-export const LOOP_METRES = 446;
-/** Where each stop lies on that loop (0..1), measured on the 3D path. */
+export const LOOP_METRES = 298;
+/** Where each stop lies on that loop (0..1), measured on the 3D path. For Premvati: inside the Sabhagruh Gate. */
 const STOP_ON_LOOP: Record<string, number> = {
   "entry-gate": 0,
-  "akshar-brahm-sankul": 0.08,
-  "sant-ashram": 0.156,
-  "yogi-sabhagruh": 0.231,
-  "pramukh-swami-sabhagruh": 0.316,
-  "chhatralay-premvati": 0.504,
-  "main-mandir": 0.838,
-  "abhishek-mandapam": 0.929,
+  "akshar-brahm-sankul": 0.119,
+  "sant-ashram": 0.234,
+  "yogi-sabhagruh": 0.346,
+  "pramukh-swami-sabhagruh": 0.474,
+  "chhatralay-premvati": 0.543,
+  "main-mandir": 0.756,
+  "abhishek-mandapam": 0.893,
 };
 
 /** Share of the loop the car covers going forward from one venue to the next. */

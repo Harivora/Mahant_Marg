@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { buildSchedule, locate, poseOf, formatTimeSlot, sessionClockTimes, istToMs, formatInstant, formatCountdown, demoLimitAt, advanceDemo, driveEase, driveSeconds } from "../src/lib/schedule.ts";
 import assert from "node:assert/strict";
 
@@ -72,4 +73,20 @@ let stepped = at("2026-12-31","18:05");
 for (let i = 0; i < 400; i++) stepped = advanceDemo(stepped, 100, 120, limit);
 assert.ok(Math.abs(stepped - advanceDemo(at("2026-12-31","18:05"), 40000, 120, limit)) < 5);
 assert.equal(driveEase(0), 0); assert.equal(driveEase(1), 1); assert.ok(Math.abs(driveEase(0.5) - 0.5) < 1e-9);
+// The golf car never leaves the Mandir campus: every stop lies inside its walls on the map
+{
+  const seed = readFileSync(new URL("../src/lib/seed-data.ts", import.meta.url), "utf8");
+  const stops = [...seed.matchAll(/stationX: (\d+),\s+stationY: (\d+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  assert.equal(stops.length, 8);
+  const walls = [[220, 865], [220, 75], [1120, 75], [1365, 755], [790, 925], [650, 955]];
+  for (const [x, y] of stops) {
+    let inside = false;
+    walls.forEach(([ax, ay], k) => {
+      const [bx, by] = walls[(k + 1) % walls.length];
+      if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+    });
+    assert.ok(inside, `stop ${x},${y} is outside the campus`);
+  }
+}
+
 console.log("schedule engine OK,", sch.segments.length, "segments");

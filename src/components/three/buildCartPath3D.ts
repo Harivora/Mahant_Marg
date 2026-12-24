@@ -1,26 +1,11 @@
 import * as THREE from "three";
 
 /**
- * Paved stone path for Swamishri's golf car, following the campus loop.
- * Where the loop crosses a road it rises (with short ramps) to a raised zebra crossing
- * level with the kerbs, so neither the path nor the car ever cuts into a kerb or footpath.
+ * Paved stone path for Swamishri's golf car, following the campus loop at the curve's own height.
  */
-
-export interface BuiltCartPath3D {
-  group: THREE.Group;
-  /** Surface height of the path at loop position u (0..1) */
-  heightAt: (u: number) => number;
-}
 
 export interface CartPathOptions {
   width: number;
-  baseY: number;
-  raisedY: number;
-  rampLength: number;
-  /** True where the path must sit at raisedY (road + footpaths) */
-  isRaised: (x: number, z: number) => boolean;
-  /** True where the path is on the carriageway itself (zebra stripes are painted there) */
-  isCarriageway: (x: number, z: number) => boolean;
   isEvening: boolean;
 }
 
@@ -111,7 +96,7 @@ export function createRangoliTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function buildCartPath3D(curve: THREE.Curve<THREE.Vector3>, opts: CartPathOptions): BuiltCartPath3D {
+export function buildCartPath3D(curve: THREE.Curve<THREE.Vector3>, opts: CartPathOptions): THREE.Group {
   const group = new THREE.Group();
   const samples = 900;
   const pts: THREE.Vector3[] = [];
@@ -130,41 +115,6 @@ export function buildCartPath3D(curve: THREE.Curve<THREE.Vector3>, opts: CartPat
   }
   const loopLen = acc + pts[samples - 1].distanceTo(pts[0]);
 
-  // Height profile: raised on the road and footpaths, with smooth ramps either side.
-  const raised = pts.map((p, idx) => {
-    // test the centre and both edges (plus the border) so the whole width clears the kerb
-    for (const k of [-0.6, 0, 0.6]) {
-      const q = p.clone().addScaledVector(sides[idx], k * opts.width);
-      if (opts.isRaised(q.x, q.z)) return true;
-    }
-    return false;
-  });
-  const dist = new Array<number>(samples).fill(Infinity);
-  for (let pass = 0; pass < 2; pass++) {
-    for (let k = 0; k < samples * 2; k++) {
-      const i = pass === 0 ? k % samples : (samples * 2 - 1 - k) % samples;
-      const prev = pass === 0 ? (i - 1 + samples) % samples : (i + 1) % samples;
-      if (raised[i]) {
-        dist[i] = 0;
-        continue;
-      }
-      const step = pts[i].distanceTo(pts[prev]);
-      dist[i] = Math.min(dist[i], dist[prev] + step);
-    }
-  }
-  const heights = dist.map((d) => {
-    const k = THREE.MathUtils.clamp(1 - d / opts.rampLength, 0, 1);
-    const s = k * k * (3 - 2 * k);
-    return opts.baseY + (opts.raisedY - opts.baseY) * s;
-  });
-
-  const heightAt = (u: number) => {
-    const f = (((u % 1) + 1) % 1) * samples;
-    const i0 = Math.floor(f) % samples;
-    const i1 = (i0 + 1) % samples;
-    return THREE.MathUtils.lerp(heights[i0], heights[i1], f - Math.floor(f));
-  };
-
   // Ribbon builder: top strip plus vertical skirts down to the ground on both edges.
   const buildRibbon = (width: number, yOffset: number, withSkirts: boolean, uvScale: number) => {
     const positions: number[] = [];
@@ -175,7 +125,7 @@ export function buildCartPath3D(curve: THREE.Curve<THREE.Vector3>, opts: CartPat
       const j = i % samples;
       const p = pts[j];
       const s = sides[j];
-      const y = heights[j] + yOffset;
+      const y = p.y + yOffset;
       const v = (i === samples ? loopLen : along[j]) / uvScale;
       const lx = p.x - s.x * (width / 2);
       const lz = p.z - s.z * (width / 2);
@@ -224,38 +174,5 @@ export function buildCartPath3D(curve: THREE.Curve<THREE.Vector3>, opts: CartPat
   pavers.receiveShadow = true;
   group.add(pavers);
 
-  // Zebra stripes on the carriageway part of each crossing
-  const stripeMat = new THREE.MeshStandardMaterial({
-    color: opts.isEvening ? 0xd9d6cf : 0xf8f6f0,
-    roughness: 0.6,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-  });
-  const stripePlaces: Array<{ p: THREE.Vector3; side: THREE.Vector3; y: number }> = [];
-  let lastStripe = -Infinity;
-  for (let i = 0; i < samples; i++) {
-    if (!opts.isCarriageway(pts[i].x, pts[i].z)) continue;
-    if (along[i] - lastStripe < 1.0 && along[i] >= lastStripe) continue;
-    lastStripe = along[i];
-    stripePlaces.push({ p: pts[i], side: sides[i], y: heights[i] + 0.012 });
-  }
-  if (stripePlaces.length > 0) {
-    const stripes = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(opts.width - 0.5, 0.01, 0.5),
-      stripeMat,
-      stripePlaces.length
-    );
-    const tmp = new THREE.Object3D();
-    stripePlaces.forEach((s, i) => {
-      tmp.position.set(s.p.x, s.y, s.p.z);
-      // local X (stripe length) runs across the path, along the side vector
-      tmp.rotation.set(0, Math.atan2(-s.side.z, s.side.x), 0);
-      tmp.updateMatrix();
-      stripes.setMatrixAt(i, tmp.matrix);
-    });
-    stripes.receiveShadow = true;
-    group.add(stripes);
-  }
-
-  return { group, heightAt };
+  return group;
 }
