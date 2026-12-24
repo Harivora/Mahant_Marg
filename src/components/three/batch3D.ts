@@ -185,3 +185,25 @@ export function instances(geo: THREE.BufferGeometry, mat: THREE.Material, places
   mesh.frustumCulled = false;
   return mesh;
 }
+
+/** Splits places into squares, so whatever is out of view is not drawn. */
+export function tiles<T extends { x: number; z: number }>(places: T[], size = 110): T[][] {
+  const map = new Map<string, T[]>();
+  for (const p of places) {
+    const key = `${Math.floor(p.x / size)}|${Math.floor(p.z / size)}`;
+    const list = map.get(key);
+    if (list) list.push(p);
+    else map.set(key, [p]);
+  }
+  return [...map.values()];
+}
+
+/** Copies spread over a wide area, drawn square by square. They must stand still. */
+export function spreadInstances(geo: THREE.BufferGeometry, mat: THREE.Material, places: Placement3D[]): THREE.InstancedMesh[] {
+  return tiles(places).map((list) => {
+    const mesh = instances(geo, mat, list);
+    mesh.computeBoundingSphere();
+    mesh.frustumCulled = true;
+    return mesh;
+  });
+}

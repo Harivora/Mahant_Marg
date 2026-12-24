@@ -23,10 +23,29 @@ def road_local(x, z):
     dx, dz = x - ROAD_X, z - ROAD_Z
     return dx * C - dz * S, dx * S + dz * C
 
+WEST = -795.5  # the hand-modelled street ends here, where the Shree Ram Flyover begins to climb
+
+# The real road bends away from the straight one in the scene: its middle, sideways of that line, along the road
+BEND = [(-560, 0), (-625, 5), (-702, 13), (-727, 16), (-740, 17), (-935, 30), (-1172, 44.5), (-1268, 49.5), (-1416, 58), (-1516, 61), (-1547, 64), (-1586, 70), (-1758, 107), (-1936, 140.5)]
+
+def bend(lx):
+    if lx >= BEND[0][0]: return 0
+    for (x0, a0), (x1, a1) in zip(BEND, BEND[1:]):
+        if lx >= x1: return a0 + (a1 - a0) * (lx - x0) / (x1 - x0)
+    return BEND[-1][1]
+
+def straighten(p):
+    """Moves the surveyed streets sideways so they meet the straight stretch; they are back in place 260 m beyond it."""
+    lx, a = road_local(*p)
+    if not -1100 < lx < -560: return p
+    ease = lambda t: (lambda k: k * k * (3 - 2 * k))(min(1, max(0, t)))
+    a -= bend(lx) * ease((lx + 1060) / 260) * (1 - ease((abs(a) - 80) / 220))
+    return ROAD_X + lx * C + a * S, ROAD_Z - lx * S + a * C
+
 def built(x, z):
-    """Already modelled by hand: the campus, its neighbours and Kalawad Road from Kotecha Circle to Sanj Samachar Circle."""
+    """Already modelled by hand: the campus, its neighbours and Kalawad Road from the flyover to Sanj Samachar Circle."""
     lx, a = road_local(x, z)
-    return (-215 < x < 230 and -178 < z < 150 and a < 66) or (-605 < lx < 408 and abs(a) < 66) or math.hypot(lx - 442, a + 4) < 88
+    return (-215 < x < 230 and -178 < z < 150 and a < 66) or (WEST < lx < 408 and abs(a) < 66) or math.hypot(lx - 442, a + 4) < 88
 
 def simplify(pts, tol):
     if len(pts) < 3: return pts
@@ -48,20 +67,26 @@ def densify(pts, step):
     return o
 
 WIDTH = {"motorway": 11, "trunk": 11, "primary": 9, "secondary": 9, "tertiary": 7.5, "residential": 5.5, "living_street": 5, "unclassified": 5.5}
-roads, gaps, seen = [], [], set()
+roads, gaps, flyover, seen = [], [], [], set()
 for e in load(city) + load(near):
     t = e["tags"]; h = t.get("highway", "").replace("_link", "")
     if h not in WIDTH or e["id"] in seen or "geometry" not in e: continue
     seen.add(e["id"])
-    pts = densify([world(p) for p in e["geometry"]], 6)
+    pts = [straighten(p) for p in densify([world(p) for p in e["geometry"]], 6)]
+    if "flyover" in t.get("name", "").lower():
+        flyover.append(pts); continue  # modelled as a bridge in flyover3D.ts
     if "kalawad road" in t.get("name", "").lower():
         # ease the real road into the straight stretch of the scene
         w = []
         for x, z in pts:
             lx, a = road_local(x, z)
-            k = min(1, max(0, (max(-605 - lx, lx - 195)) / 160))
-            lane = math.copysign(min(abs(a), 5.2), a) if abs(a) < 60 else a
+            k = min(1, max(0, (lx - 195) / 160))
+            lane = math.copysign(min(abs(a), 5.2), a) if abs(a) < 60 and lx > WEST else a
             a = lane * (1 - k) + a * k
+            if -1950 < lx < WEST:
+                # the side roads run clear of the flyover
+                mid = road_local(*straighten((ROAD_X + lx * C + bend(lx) * S, ROAD_Z - lx * S + bend(lx) * C)))[1]
+                a = mid + math.copysign(max(abs(a - mid), 12.9), a - mid)
             w.append((ROAD_X + lx * C + a * S, ROAD_Z - lx * S + a * C))
         pts = w
     kal = "kalawad" in t.get("name", "").lower()
@@ -75,11 +100,11 @@ for e in load(city) + load(near):
             # every arm of Kotecha Circle runs right up to the ring
             arm = not kal and 21 < math.hypot(lx - CIRCLE_LX, a) < 130 and abs(a) > 9
             if lx < 380:
-                ok = arm or not built(*p) or (not kal and crossing and -605 < lx and 8 < abs(a) and (a > 0 or lx < -140 or lx > 290))
+                ok = arm or not built(*p) or (not kal and crossing and WEST < lx and 8 < abs(a) and (a > 0 or lx < -140 or lx > 290))
             else:
                 ok = not kal  # round Sanj Samachar Circle the surveyed streets lie under the modelled ones
             if arm and 12 < abs(a) < 60: gaps.append((lx, a, WIDTH[h]))
-            elif not kal and crossing and -600 < lx < -190 and 12 < abs(a) < 34: gaps.append((lx, a, WIDTH[h]))
+            elif not kal and crossing and WEST < lx < -190 and 12 < abs(a) < 34: gaps.append((lx, a, WIDTH[h]))
         if ok:
             run.append(p); continue
         if len(run) > 1: roads.append((WIDTH[h], simplify(run, 1.5)))
@@ -114,6 +139,7 @@ def block(pts, half):
                 if math.hypot(i, j) * CELL <= half + 2: busy.add(key(x + i * CELL, z + j * CELL))
 for w, pts in roads: block(pts, w / 2)
 for pts in rail: block(pts, 8)
+for pts in flyover: block(pts, 5)
 for pts in river:
     if len(pts) > 1: block(pts, 22)
 def fill(p):
@@ -179,3 +205,4 @@ data = {
 }
 json.dump(data, open(out, "w", encoding="utf8"), separators=(",", ":"), ensure_ascii=False)
 print({k: len(v) if hasattr(v, "__len__") else v for k, v in data.items()}, "houses", len(houses), data["places"], data["circle"])
+print("flyover, along and across the road:", [(round(x), round(road_local(*straighten((ROAD_X + x * C + bend(x) * S, ROAD_Z - x * S + bend(x) * C)))[1], 1)) for x in range(-740, -1940, -40)])

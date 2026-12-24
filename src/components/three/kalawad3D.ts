@@ -203,7 +203,7 @@ export function buildKalawad3D({ isEvening, lowQuality }: { isEvening: boolean; 
   const group = new THREE.Group();
   group.name = "kalawad";
   const kit = createStreetKit({ isEvening, lowQuality, seed: 440 });
-  const { solid, lit, rnd, put, box, pole, sign, move, wall } = kit;
+  const { solid, lit, rnd, put, box, pole, sign, move, wall, shrub, median, kerb, zebra, nameplate, line } = kit;
   const blocks: Block[] = [];
   const plants: PlantPlacement[] = [];
   const lamps: LampPlacement[] = [];
@@ -576,12 +576,6 @@ export function buildKalawad3D({ isEvening, lowQuality }: { isEvening: boolean; 
 
   /* ------------------------------------------------------------- middle of the road */
   move(0, 0);
-  const shrub = isEvening ? [0x2b4d2d] : [0x4f8a3c, 0x5d9444, 0x457a38, 0x6b9a3e];
-  const median = (u0: number, u1: number, hedge: boolean) => {
-    box(isEvening ? 0x3f3a35 : 0x8a6d4d, u1 - u0, 0.34, 1.06, at((u0 + u1) / 2), 0.24, 0);
-    for (let u = u0, i = 0; u < u1 - 0.3; u += 0.8, i++) for (const s of [-1, 1]) box(i % 2 ? yellow : 0x222224, 0.78, 0.46, 0.14, at(u + 0.4), 0.33, s * 0.58);
-    for (let u = u0 + 0.8; u < u1 - 0.4; u += hedge ? 0.75 : 1.8) put(new THREE.IcosahedronGeometry(0.38 + rnd() * 0.12, lowQuality ? 0 : 1).scale(1.15, 0.85, 1), shrub[Math.floor(rnd() * shrub.length)], at(u), 0.82, 0);
-  };
   const GAPS = [[330, 339], [359, 371], [409, 425], [474, 488]];
   let from = 212;
   for (const [a, b] of [...GAPS, [564, 564]]) {
@@ -609,15 +603,7 @@ export function buildKalawad3D({ isEvening, lowQuality }: { isEvening: boolean; 
     { w: 1, h: 1.6, bg: "#f3f1ea", lines: [{ text: "RADHIKA", size: 0.13, color: "#8a6424", y: 0.42, serif: true }, { text: "JEWELLERS", size: 0.08, color: "#8a6424", y: 0.56, serif: true }] },
     { w: 1, h: 1.6, bg: "#1c3f94", lines: [{ text: "સ્વચ્છ", size: 0.17, color: "#fff", y: 0.38 }, { text: "રાજકોટ", size: 0.17, color: "#ffd84a", y: 0.62 }] },
   ];
-  const mast = (x: number, y: number, z: number, i: number) => {
-    pole(0x17181a, 0.075, 6.4, x, z, y);
-    for (const s of [-1, 0, 1]) {
-      put(new THREE.BoxGeometry(0.05, 0.05, 0.8).translate(0, 0, s * 0.4), 0x17181a, x, y + 6, z);
-      put(new THREE.SphereGeometry(0.17, 8, 6), isEvening ? 0xfff0c8 : 0xf1efe8, x, y + (s ? 6.2 : 6.65), z + s * 0.78, isEvening ? lit : solid);
-    }
-    box(0x17181a, 0.2, 1.75, 1.12, x, y + 3.3, z);
-    for (const s of [-1, 1]) sign(boards[i % 3], x + s * 0.11, y + 3.3, z, (s * Math.PI) / 2);
-  };
+  const mast = (x: number, y: number, z: number, i: number) => kit.mast(boards[i % 3], x, y, z);
   [220, 246, 272, 298, 324, 349, 384, 399, 440, 461, 496, 518, 540, 560].forEach((u, i) => mast(at(u), 0.3, 0, i));
   [590, 610, 630, 650, 670, 762, 782, 802].forEach((u, i) => mast(at(u), CROWN + roadDip(at(u)) + 0.3, 0, i));
 
@@ -626,10 +612,6 @@ export function buildKalawad3D({ isEvening, lowQuality }: { isEvening: boolean; 
   paving.push(flat([[358.9, -7.9], [371.1, -7.9], [371.1, -13.4], [358.9, -14.4]], 0.12).toNonIndexed());
   const pave = (u0: number, u1: number, z0: number, z1: number) => paving.push(flat([[u0, z0], [u1, z0], [u1, z1], [u0, z1]], 0.155).toNonIndexed());
   const white = isEvening ? 0xb9bcc6 : 0xe9e6dd;
-  const kerb = (u0: number, u1: number, z: number) => {
-    const n = Math.round((u1 - u0) / 1.3);
-    for (let k = 0; k < n; k++) box(k % 2 ? 0xdba91f : 0x222224, (u1 - u0) / n, 0.3, 0.3, at(u0 + ((k + 0.5) * (u1 - u0)) / n), 0.13, z);
-  };
   const SOUTH = [[212, 293.6], [300.4, 331.6], [338.4, 368.6], [375.4, 409.6], [424, 540]];
   SOUTH.forEach(([a, b]) => { pave(a, b, 8.2, 21.4); kerb(a, b, 8.2); });
   pave(540, 597.4, 14.4, 22);
@@ -654,11 +636,6 @@ export function buildKalawad3D({ isEvening, lowQuality }: { isEvening: boolean; 
     const y = CROWN + 0.02 + (roadDip(x) + roadDip(x + 2.4)) / 2;
     put(new THREE.BoxGeometry(2.4, 0.02, 0.13).rotateZ(Math.atan((roadDip(x + 2.4) - roadDip(x)) / 2.4)), white, x + 1.2, y, s * 4.2);
   }
-  const zebra = (x: number, z: number, turn: number, count: number, gap = 1.2) => {
-    move(x, z, turn);
-    for (let i = 0; i < count; i++) box(white, 3.2, 0.02, 0.62, 0, 0.148, (i - (count - 1) / 2) * gap);
-    move(0, 0);
-  };
   for (const u of [336, 365, 412, 477, 556]) zebra(at(u), 0, 0, 13);
   zebra(at(417), 11, Math.PI / 2, 9);
   zebra(at(481), -11, Math.PI / 2, 8);
@@ -666,14 +643,12 @@ export function buildKalawad3D({ isEvening, lowQuality }: { isEvening: boolean; 
   zebra(417.5, 11.6, -0.5, 6);
 
   // the little street beside Shreyji
-  tar(flat([[278.3, -7.8], [283.7, -7.8], [283.7, -78], [278.3, -78]], CROWN - 0.008));
+  tar(flat([[278.3, -7.8], [283.7, -7.8], [283.7, -232], [278.3, -232]], CROWN - 0.008));
 
   // tree trunks painted red and white, green guards and blue street names
   const tree = (u: number, z: number, scale: number, guard: boolean) => {
-    plant("neem", u, z, scale);
-    if (guard) for (let k = 0; k < 10; k++) box(0x1f7a4a, 0.05, 1.5, 0.05, at(u) + Math.cos(k * 0.628) * 0.55, 0.85, z + Math.sin(k * 0.628) * 0.55);
-    if (guard) for (const y of [0.5, 1.5]) put(new THREE.TorusGeometry(0.55, 0.04, 4, 12).rotateX(Math.PI / 2), 0x1f7a4a, at(u), y, z);
-    else [red, white, red].forEach((c, i) => pole(c, 0.4 * scale, 0.36, at(u), z, 0.16 + i * 0.36, 10));
+    plant(guard ? "neem" : "paintedNeem", u, z, scale);
+    if (guard) kit.guard(u, z, scale);
   };
   for (const u of [304, 311, 318, 325]) tree(u, 12.8, 0.9, true);
   for (const u of [277, 288]) tree(u, 12.8, 0.62, true);
@@ -693,13 +668,6 @@ export function buildKalawad3D({ isEvening, lowQuality }: { isEvening: boolean; 
   for (const u of [430, 434, 438, 442]) plant("palm", u, 24.5, 0.8);
   for (let u = 428.4; u < 443; u += 1.1) plant("shrub", u, 21.6, 0.8);
 
-  const nameplate = (x: number, z: number, turn: number, gu: string, en: string) => {
-    move(x, z, turn);
-    for (const s of [-1, 1]) pole(0x3f5a78, 0.05, 2.7, s, 0);
-    for (const f of [0, Math.PI]) sign({ w: 2.4, h: 1.1, bg: "#1f5fae", border: "#fff", lines: [{ text: gu, size: 0.32, color: "#fff", y: 0.36 }, { text: en, size: 0.19, color: "#fff", y: 0.72 }] }, 0, 2.3, f ? -0.05 : 0.05, f);
-    box(0x1c4f8f, 2.5, 1.2, 0.06, 0, 2.3, 0);
-    move(0, 0);
-  };
   nameplate(at(471), -11.4, 0.5, "સહકાર નગર મેઈન રોડ", "SAHAKAR NAGAR MAIN ROAD");
   nameplate(at(426.5), 10.2, Math.PI, "અક્ષર માર્ગ", "AKSHAR MARG");
   nameplate(at(286), -10, 0, "કાલાવડ રોડ", "KALAWAD ROAD");
@@ -885,21 +853,10 @@ export function buildKalawad3D({ isEvening, lowQuality }: { isEvening: boolean; 
   move(0, 0);
 
   /* ------------------------------------------------------------- poles, wires, people's vehicles */
-  const wires: number[] = [];
-  const line = (us: number[], z: (u: number) => number) => us.forEach((u, i) => {
-    const c = z(u);
-    box(0x6d5648, 0.2, 9.4, 0.2, at(u), 4.7, c);
-    for (const y of [8.3, 9]) box(0x5a463b, 0.1, 0.1, 1.9, at(u), y, c);
-    if (!i) return;
-    const p = us[i - 1];
-    for (const y of [8.36, 9.06]) for (const off of [-0.85, 0.85]) for (let k = 0; k < 8; k++) for (const t of [k / 8, (k + 1) / 8]) wires.push(at(p + (u - p) * t), y - 2.6 * t * (1 - t), z(p) + (c - z(p)) * t + off);
-  });
   line([212, 239, 257, 284, 312.6, 335], (u) => -10.6 - Math.max(0, 239 - u) * 0.01);
   line([213, 243, 270, 302, 330, 352, 376, 402], () => 10);
   line([429, 454, 478, 502, 528, 552], (u) => (u > 540 ? 16.6 : 9.8));
   line([582, 606, 631, 655, 673], () => 16.4);
-  const wireGeo = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(wires, 3));
-  group.add(new THREE.LineSegments(wireGeo, new THREE.LineBasicMaterial({ color: 0x24262a })));
   // transformer by the flower shop
   box(0x70787d, 1.3, 1.5, 0.9, at(335), 5.6, -11.4);
   box(0x5a463b, 2, 0.14, 1.2, at(335), 4.8, -11.2);

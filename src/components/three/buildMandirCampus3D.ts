@@ -16,6 +16,7 @@ import {
 } from "./buildSanctumAndDoors3D";
 import { buildCartPath3D, createRangoliTexture } from "./buildCartPath3D";
 import { addDepthFirst, batchStatic, instances } from "./batch3D";
+import { buildMandir3D, PODIUM, SHRINE_Z, STEPS, TERRACE } from "./mandir3D";
 import { buildWalls3D, type Walls3D } from "./walls3D";
 import { RAMPS } from "./kalawad3D";
 import { buildCity3D, type City3D, buildParkedScooters } from "./city3D";
@@ -38,7 +39,6 @@ import {
   carveWindows,
   detailAshram,
   detailGate,
-  detailMandir,
   detailSabhagruh,
   handrail,
   type FacadeMaterials,
@@ -267,118 +267,6 @@ function createRibbedSamranDome3D(
   return g;
 }
 
-/** True Sculpted Nagara Rekha-Prasada Shikhar with Lathe curvature, Lata ribs, Urushringas, LEDs & Crossbar Dhwaja */
-/** Surface of revolution with stepped projections (rathas) and horizontal courses (bhumis) */
-function createShikharGeometry(baseRadius: number, height: number, courses = 22, segments = 64): THREE.BufferGeometry {
-  const pts: THREE.Vector2[] = [];
-  const radiusAt = (t: number) => baseRadius * (1 - Math.pow(t, 1.9) * 0.74);
-  for (let i = 0; i < courses; i++) {
-    const t0 = i / courses;
-    const t1 = (i + 1) / courses;
-    const tm = t0 + (t1 - t0) * 0.7;
-    pts.push(new THREE.Vector2(radiusAt(t0), t0 * height));
-    pts.push(new THREE.Vector2(radiusAt(tm), tm * height));
-    pts.push(new THREE.Vector2(radiusAt(tm) * 0.88, tm * height));
-    pts.push(new THREE.Vector2(radiusAt(t1) * 0.9, t1 * height));
-  }
-  pts.push(new THREE.Vector2(0, height));
-  const lathe = new THREE.LatheGeometry(pts, segments);
-  const pos = lathe.getAttribute("position") as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    const a = Math.atan2(z, x);
-    // Broad central spine on each face, two narrower steps beside it, grooves between
-    const fromFace = Math.abs(((a + Math.PI / 4) % (Math.PI / 2) + Math.PI / 2) % (Math.PI / 2) - Math.PI / 4);
-    const ratha = fromFace < 0.24 ? 1.1 : fromFace < 0.46 ? 1.0 : fromFace < 0.62 ? 0.93 : 0.97;
-    pos.setX(i, x * ratha);
-    pos.setZ(i, z * ratha);
-  }
-  // Flat shading keeps every course and step crisp
-  const flat = lathe.toNonIndexed();
-  flat.computeVertexNormals();
-  lathe.dispose();
-  return flat;
-}
-
-function createTrueNagaraShikhar3D(
-  baseRadius: number,
-  height: number,
-  stoneMat: THREE.Material,
-  shadeMat: THREE.Material,
-  goldMat: THREE.Material,
-  flagMat: THREE.Material,
-  animatedFlags: THREE.Mesh[],
-  isEvening: boolean
-): THREE.Group {
-  const group = new THREE.Group();
-
-  const spire = createShikharGeometry(baseRadius, height);
-  group.add(new THREE.Mesh(spire, stoneMat));
-
-  // Urushringas: smaller copies of the main spire clustered against its shoulders
-  const mini = createShikharGeometry(baseRadius * 0.3, height * 0.34, 11, 32);
-  for (let tier = 0; tier < 2; tier++) {
-    const scale = tier === 0 ? 1 : 0.72;
-    const yBase = tier === 0 ? 0 : height * 0.3;
-    const radOut = baseRadius * (tier === 0 ? 0.98 : 0.84);
-    for (let a = 0; a < 4; a++) {
-      const ang = (a * Math.PI) / 2 + (tier === 1 ? 0 : Math.PI / 4);
-      const uru = new THREE.Mesh(mini, tier === 0 ? stoneMat : shadeMat);
-      uru.scale.setScalar(scale);
-      uru.position.set(Math.cos(ang) * radOut, yBase, Math.sin(ang) * radOut);
-      group.add(uru);
-    }
-  }
-
-  if (isEvening) {
-    const ledGeo = new THREE.SphereGeometry(0.07, 6, 6);
-    const ledMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-    for (let a = 0; a < 4; a++) {
-      const ang = (a * Math.PI) / 2;
-      for (let k = 1; k < 12; k++) {
-        const t = k / 12;
-        const r = baseRadius * (1 - Math.pow(t, 1.9) * 0.74) * 1.14;
-        const led = new THREE.Mesh(ledGeo, ledMat);
-        led.position.set(Math.cos(ang) * r, t * height, Math.sin(ang) * r);
-        group.add(led);
-      }
-    }
-  }
-
-  // Ribbed amalaka disc, then a turned golden kalash pot
-  const neck = baseRadius * 0.26;
-  const amalakaGeo = new THREE.SphereGeometry(neck * 1.45, 48, 12);
-  const ap = amalakaGeo.getAttribute("position") as THREE.BufferAttribute;
-  for (let i = 0; i < ap.count; i++) {
-    const rib = 1 + 0.09 * Math.abs(Math.sin(Math.atan2(ap.getZ(i), ap.getX(i)) * 12));
-    ap.setXYZ(i, ap.getX(i) * rib, ap.getY(i) * 0.38, ap.getZ(i) * rib);
-  }
-  amalakaGeo.computeVertexNormals();
-  const amalaka = new THREE.Mesh(amalakaGeo, stoneMat);
-  amalaka.position.y = height + neck * 0.5;
-  const pot = [[0.7, 0], [0.45, 0.2], [1, 0.75], [0.8, 1.2], [0.35, 1.4], [0.6, 1.55], [0.2, 1.75], [0.12, 2.3], [0, 2.4]];
-  const kalash = new THREE.Mesh(
-    new THREE.LatheGeometry(pot.map(([r, y]) => new THREE.Vector2(r * neck * 0.8, y * neck * 0.8)), 24),
-    goldMat
-  );
-  kalash.position.y = height + neck * 0.95;
-  group.add(amalaka, kalash);
-
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.35, metalness: 0.7 });
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 3.1, 6), poleMat);
-  pole.position.y = height + 2.55;
-  const crossbar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.05, 6), poleMat);
-  crossbar.rotation.z = Math.PI / 2;
-  crossbar.position.y = height + 3.75;
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.88, 10, 3), flagMat);
-  flag.position.set(0.88, height + 3.35, 0);
-  group.add(pole, crossbar, flag);
-  animatedFlags.push(flag);
-
-  return group;
-}
-
 /** Carved Balustrade Wall with individual stone rods & corner lamp posts */
 function createBalusterWall3D(
   length: number,
@@ -400,21 +288,6 @@ function createBalusterWall3D(
     rod.position.set(x, height / 2, 0);
     g.add(rod);
   }
-  return g;
-}
-
-function createCornerUrnLamp3D(postMat: THREE.Material, isEvening: boolean): THREE.Group {
-  const g = new THREE.Group();
-  const ped = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.35, 0.6), postMat);
-  ped.position.y = 0.67;
-  const bulb = new THREE.Mesh(
-    new THREE.SphereGeometry(0.32, 10, 10),
-    isEvening
-      ? new THREE.MeshBasicMaterial({ color: 0xfde047 })
-      : new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.3 })
-  );
-  bulb.position.y = 1.55;
-  g.add(ped, bulb);
   return g;
 }
 
@@ -833,11 +706,6 @@ export function buildMandirCampus3D(
     roughness: isEvening ? 0.4 : 0.85,
     metalness: 0,
   });
-  const flagMat = new THREE.MeshStandardMaterial({
-    color: 0xf97316,
-    side: THREE.DoubleSide,
-    roughness: 0.5,
-  });
   const silverMat = new THREE.MeshStandardMaterial({
     color: 0xe2e8f0,
     metalness: 0.9,
@@ -863,13 +731,12 @@ export function buildMandirCampus3D(
       : new THREE.MeshStandardMaterial({ color: 0x2c363c, roughness: 0.62, metalness: 0, envMapIntensity: 0.35 }),
     wood: new THREE.MeshStandardMaterial({ color: 0x5b3317, roughness: 0.7 }),
   };
-  const mandirMats: FacadeMaterials = { ...facadeMats, stone: mandirStoneMat, trim: mandirShadeMat };
 
   // 1. Wide Continuous Ground Plane + Spacious Open Stone Courtyard Plaza (Zero Cramped Layout!)
   const outerEarth = new THREE.Mesh(
-    groundWithRamps(1160),
+    groundWithRamps(2400),
     new THREE.MeshStandardMaterial({
-      map: createGroundTexture(isEvening, 72),
+      map: createGroundTexture(isEvening, 149),
       roughness: 0.95,
     })
   );
@@ -879,24 +746,50 @@ export function buildMandirCampus3D(
   root.add(outerEarth);
 
   // Endless ground beyond the campus so the horizon dissolves into the haze instead of ending in an edge
-  const farGround = new THREE.Mesh(
-    groundWithRamps(60000),
-    new THREE.MeshBasicMaterial({ color: isEvening ? 0x6a5560 : 0xd5c7a8 })
-  );
+  // Near and far parts apart: one sheet this wide has triangles too long to draw without flicker
+  const farMat = new THREE.MeshBasicMaterial({ color: isEvening ? 0x6a5560 : 0xd5c7a8 });
+  const square = (h: number) => [[-h, -h], [h, -h], [h, h], [-h, h]].map(([x, y]) => new THREE.Vector2(x, y));
+  const horizon = new THREE.Shape(square(30000));
+  horizon.holes.push(new THREE.Path(square(2500)));
+  const farGround = new THREE.Mesh(groundWithRamps(5000), farMat);
+  farGround.add(new THREE.Mesh(new THREE.ShapeGeometry(horizon), farMat));
   farGround.rotation.x = -Math.PI / 2;
   farGround.position.y = -0.3;
   farGround.name = "farGround";
   root.add(farGround);
 
   const plazaTex = createPavingTexture(isEvening, 310, 200, lowQuality);
+  // The stone floor ends at the compound walls and at the two roads
+  const paved: Array<[number, number]> = [
+    [-108.4, -88.4], [39, -88.4], [55.9, -40.4], [144.4, -40.4], [148.4, 6], [150, 12], [-42, 80.5], [-42, 74.4], [-108.4, 56.4],
+  ];
+  const floorGeo = new THREE.ShapeGeometry(new THREE.Shape(paved.map(([x, z]) => new THREE.Vector2(x - 12, -(z + 10)))));
+  const floorAt = floorGeo.getAttribute("position");
+  floorGeo.setAttribute("uv", new THREE.Float32BufferAttribute(Array.from({ length: floorAt.count }, (_, i) => [floorAt.getX(i) / 310 + 0.5, floorAt.getY(i) / 200 + 0.5]).flat(), 2));
   const courtyardFloor = new THREE.Mesh(
-    new THREE.PlaneGeometry(310, 200),
+    floorGeo,
     new THREE.MeshStandardMaterial({ map: plazaTex, roughness: 0.65, metalness: 0.03 })
   );
   courtyardFloor.rotation.x = -Math.PI / 2;
   courtyardFloor.position.set(12, 0.08, -10);
   courtyardFloor.receiveShadow = true;
   root.add(courtyardFloor);
+
+  // Back lanes behind the west and north walls, with a kerb on each side
+  const laneMat = new THREE.MeshStandardMaterial({ map: createAsphaltTexture(isEvening, 1, 14, false), roughness: 0.9 });
+  const laneKerb = new THREE.MeshStandardMaterial({ color: isEvening ? 0x6a667a : 0xd8d0c0, roughness: 0.9 });
+  for (const [x, z, w, d] of [[-111.5, -14.4, 5, 160], [-40.75, -92, 146.5, 5], [-116.5, 63, 5, 5.2]]) {
+    const lane = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, d), laneMat);
+    lane.position.set(x, 0.04, z);
+    lane.receiveShadow = true;
+    root.add(lane);
+  }
+  for (const [x, z, w, d] of [[-114.15, -17, 0.3, 155], [-42, -94.65, 144, 0.3], [-108.7, -16, 0.6, 145], [-39.5, -89, 138.5, 0.6]]) {
+    const kerb = new THREE.Mesh(new THREE.BoxGeometry(w, 0.24, d), laneKerb);
+    kerb.position.set(x, 0.06, z);
+    kerb.receiveShadow = true;
+    root.add(kerb);
+  }
 
   // Kalawad Road, outside the southern boundary, is drawn with the city (kalawad3D)
   const sRoadMat = new THREE.MeshStandardMaterial({ map: createAsphaltTexture(isEvening, 1, 20), roughness: 0.88 });
@@ -980,10 +873,10 @@ export function buildMandirCampus3D(
     [-4, -36, false], [24, -41, false], // none in front of the Yogi Sabhagruh doors
     [60, -2, false], [61.6, 19, false],
     [96, 19, false], [120, 13, false], [138, 5, false], [134, -30, false],
-    [42, 42, true], [20, 48.5, true], [-3.4, 58, true], [-46, 68, true],
+    [32.9, 45.7, true], [20, 48.5, true], [-3.4, 58, true], [-46, 68, true],
     // Flanking green gardens around Main Mandir perimeter (each spot checked clear of plinths, walls and porticos)
-    [2, -6, false], [8, -10, false], [14, -13, false],
-    [4, 24, false], [12, 32, false], [39, -9, false],
+    [-0.8, -10, false], [5, -14.3, false], [10.9, -17.3, false],
+    [-1.1, 19.6, false], [11.3, 33.5, false], [36.8, -14.8, false],
     ...LAWN_TREES,
   ];
   const plantRnd = seededRandom(4242);
@@ -1282,147 +1175,33 @@ export function buildMandirCampus3D(
   if (isEvening) {
     // Pink and gold floodlights washing the shikhars, as at the real mandir after dark
     const floods: Array<[number, number, number, number]> = [
-      [-14, 1.2, 25, 0xff8fb8],
-      [0, 1.2, 27, 0xffc27a],
-      [14, 1.2, 25, 0xff8fb8],
+      [-17, 1.2, 28, 0xff4f96],
+      [0, 1.2, 28, 0xffc27a],
+      [17, 1.2, 28, 0xff4f96],
     ];
     floods.forEach(([fx, fy, fz, col]) => {
-      const spot = new THREE.SpotLight(col, 520, 70, 0.62, 0.95, 1.5);
+      const spot = new THREE.SpotLight(col, 330, 70, 0.62, 0.95, 1.5);
       spot.position.set(fx, fy, fz);
-      spot.target.position.set(fx * 0.35, 17, -4);
+      spot.target.position.set(fx * 0.4, 16, -6);
       mandirGroup.add(spot, spot.target);
     });
   }
 
-  // Multi-Tiered Carved Jagati & Adhishthana Terrace Plinth (40x25 Grand Footprint)
-  const plinthBase = new THREE.Mesh(new THREE.BoxGeometry(40.8, 0.75, 25.8), mandirShadeMat);
-  plinthBase.position.y = 0.37;
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(40, 4.6, 25), mandirStoneMat);
-  plinth.position.y = 2.3;
-  const plinthMidBand = new THREE.Mesh(new THREE.BoxGeometry(40.4, 0.28, 25.4), mandirShadeMat);
-  plinthMidBand.position.y = 2.45;
-  const plinthCornice = new THREE.Mesh(new THREE.BoxGeometry(40.9, 0.44, 25.9), mandirShadeMat);
-  plinthCornice.position.y = 4.55;
-  mandirGroup.add(plinthBase, plinth, plinthMidBand, plinthCornice);
-
-  // Broad Stepped Lower Marble Mandir Parisar Chowk (3 wide ceremonial marble steps + perimeter curbs)
-  const parisarSub = new THREE.Mesh(new THREE.BoxGeometry(30.5, 0.16, 13.5), mandirShadeMat);
-  parisarSub.position.set(0, 0.08, 17.5);
-  const apron = new THREE.Mesh(new THREE.BoxGeometry(28.0, 0.24, 11.2), marbleMat);
-  apron.position.set(0, 0.18, 17.3);
-  mandirGroup.add(parisarSub, apron);
-
-  // Festive Brahmavakyam / Mandir Parisar Welcome Stage Board & Potted Shrubs (Photo 2!)
-  const parisarSignTex = createSignTexture("બ્રહ્મવાક્યમ્ • BAPS રાજકોટ મંદિર", "#7c2d12", "#fef3c7", 4);
-  const parisarBoard = new THREE.Mesh(
-    new THREE.PlaneGeometry(7.2, 1.8),
-    new THREE.MeshBasicMaterial({ map: parisarSignTex })
+  // The whole building, laid out like the real one (see mandir3D)
+  mandirGroup.add(
+    buildMandir3D({
+      mats: { stone: mandirStoneMat, trim: mandirShadeMat, marble: marbleMat, gold: goldMat, steel: silverMat, opening: jaliGlowMat },
+      isEvening,
+      animatedFlags,
+    })
   );
-  parisarBoard.position.set(10.8, 1.45, 20.8);
-  const boardBack = new THREE.Mesh(new THREE.BoxGeometry(7.4, 2.0, 0.28), mandirShadeMat);
-  boardBack.position.set(10.8, 1.35, 20.64);
-  mandirGroup.add(parisarBoard, boardBack);
 
-  const parisarShrubMat = bushMaterial(isEvening);
-  [
-    [-12.8, 21.2], [-9.2, 21.8], [6.2, 20.5], [15.6, 20.5],
-    [-21.2, 11.5], [-21.2, -3.5], [21.2, 11.5], [21.2, -3.5],
-  ].forEach(([px, pz]) => {
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.35, 0.65, 8), mandirShadeMat);
-    pot.position.set(px, 0.32, pz);
-    const bush = new THREE.Mesh(createBushGeometry(0.62, 5), parisarShrubMat);
-    bush.position.set(px, 0.78, pz);
-    mandirGroup.add(pot, bush);
-  });
-
-  // Inner & Outer Terrace Balustrade Walls + Carved Corner Urn Lamps
-  const outerRailL = createBalusterWall3D(11.6, 1.35, mandirShadeMat, marbleMat);
-  outerRailL.position.set(-13.8, 4.75, 12.2);
-  const outerRailR = createBalusterWall3D(11.6, 1.35, mandirShadeMat, marbleMat);
-  outerRailR.position.set(13.8, 4.75, 12.2);
-  const sideRailL = createBalusterWall3D(24.2, 1.3, mandirShadeMat, marbleMat);
-  sideRailL.rotation.y = Math.PI / 2;
-  sideRailL.position.set(-19.7, 4.75, 0);
-  const sideRailR = sideRailL.clone();
-  sideRailR.position.x = 19.7;
-  const backRail = createBalusterWall3D(39.4, 1.3, mandirShadeMat, marbleMat);
-  backRail.position.set(0, 4.75, -12.2);
-  mandirGroup.add(outerRailL, outerRailR, sideRailL, sideRailR, backRail);
-
-  [
-    [-19.5, 12.0],
-    [-8.4, 12.0],
-    [8.4, 12.0],
-    [19.5, 12.0],
-    [-19.5, -12.0],
-    [19.5, -12.0],
-  ].forEach(([lx, lz]) => {
-    const urn = createCornerUrnLamp3D(mandirShadeMat, isEvening);
-    urn.position.set(lx, 4.75, lz);
-    mandirGroup.add(urn);
-  });
-
-  // 4 Recessed Ground-Level Wooden Doors + Side Sacred Gokhdas (Lamp Niches) along Lower Plinth
-  const doorMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.55 });
-  [-16.4, -11.4, 11.4, 16.4].forEach((dx) => {
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.4, 0.35), jaliGlowMat);
-    frame.position.set(dx, 1.8, 12.52);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.9, 3.0, 0.42), doorMat);
-    door.position.set(dx, 1.65, 12.6);
-    const chhajja = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.22, 0.9), mandirShadeMat);
-    chhajja.position.set(dx, 3.6, 12.85);
-    chhajja.rotation.x = 0.25;
-    mandirGroup.add(frame, door, chhajja);
-  });
-  [-8.0, 0, 8.0].forEach((gz) => {
-    const nicheE = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.8, 1.4), jaliGlowMat);
-    nicheE.position.set(20.06, 2.3, gz);
-    mandirGroup.add(nicheE);
-  });
-
-  // Underground Abhishek Mandapam Glowing Shrine Alcove with Nilkanth Varni Murti beneath SW Plinth Side
+  // Abhishek Mandapam with Nilkanth Varni in the lower storey on the west side
   const abhishekAlcove = createAbhishekAlcove3D(mandirShadeMat, marbleMat, goldMat);
   abhishekAlcove.position.set(-20.05, 0.08, 4.5);
   abhishekAlcove.rotation.y = -Math.PI / 2;
   mandirGroup.add(abhishekAlcove);
 
-  // Full-Width Grand Central Staircase with Wing-Walls, Twin Marble Strips & Silver Handrails
-  const stepsCount = 13;
-  const stepH = 0.36;
-  const stepD = 0.66;
-  for (let s = 0; s < stepsCount; s++) {
-    const yPos = s * stepH + stepH / 2;
-    const zPos = 12.5 + (stepsCount - 1 - s) * stepD;
-    const mainStep = new THREE.Mesh(new THREE.BoxGeometry(15.8, stepH, stepD), mandirShadeMat);
-    mainStep.position.set(0, yPos, zPos);
-    mandirGroup.add(mainStep);
-
-    [-3.5, 3.5].forEach((mx) => {
-      const strip = new THREE.Mesh(
-        new THREE.BoxGeometry(2.45, stepH + 0.04, stepD + 0.02),
-        marbleMat
-      );
-      strip.position.set(mx, yPos, zPos);
-      mandirGroup.add(strip);
-    });
-  }
-  [-8.2, 8.2].forEach((wx) => {
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.7, 8.8), mandirStoneMat);
-    wing.position.set(wx, 1.35, 16.5);
-    mandirGroup.add(wing);
-  });
-  [-2.2, 2.2].forEach((rx) => {
-    mandirGroup.add(
-      handrail(
-        new THREE.Vector3(rx, stepH, 12.5 + (stepsCount - 1) * stepD),
-        new THREE.Vector3(rx, stepsCount * stepH, 12.5),
-        7,
-        silverMat
-      )
-    );
-  });
-
-  // Open Airy Pillared Sabhamandap + Sacred 3-Shrine Garbhagruh with Bhagwan Swaminarayan Inside!
   const garbhagruhChamber = createSwaminarayanGarbhagruh3D(
     mandirStoneMat,
     mandirShadeMat,
@@ -1431,138 +1210,38 @@ export function buildMandirCampus3D(
     jaliGlowMat,
     isEvening
   );
-  garbhagruhChamber.position.set(0, 4.75, -4.4);
+  garbhagruhChamber.position.set(0, TERRACE, SHRINE_Z);
   mandirGroup.add(garbhagruhChamber);
-  [-11.35, 11.35].forEach((gx) => {
-    [-6.5, -2.5].forEach((gz) => {
-      const gokhda = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.1, 1.2), jaliGlowMat);
-      gokhda.position.set(gx, 7.4, gz);
-      mandirGroup.add(gokhda);
-    });
-  });
 
-  const pillarRowsZ = [1.8, 8.4];
-  // No pillar at the centre: it would stand between the devotees and the middle shrine
-  const pillarColsX = [-15.8, -10.5, -4, 4, 10.5, 15.8];
-  pillarRowsZ.forEach((pz) => {
-    pillarColsX.forEach((px, idx) => {
-      // The inner row leaves the way open to the side shrines as well
-      if (pz === 1.8 && Math.abs(px) < 5) return;
-      const p = createCarvedPillar3D(5.2, 0.32, mandirStoneMat, mandirShadeMat);
-      p.position.set(px, 4.75, pz);
-      mandirGroup.add(p);
-      if (idx < pillarColsX.length - 1 && pz === 8.4) {
-        const span = pillarColsX[idx + 1] - px;
-        const toran = createToranArch3D(span * 0.86, mandirShadeMat);
-        toran.position.set(px + span / 2, 9.5, pz);
-        mandirGroup.add(toran);
-      }
-    });
-  });
-
-  // Hanging Golden Temple Bell (Ghant) inside Central Mandapam Arch
-  const mandirBell = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.65, 12), goldMat);
-  mandirBell.position.set(0, 9.3, 7.4); // high and forward, clear of the darshan
-  const bellChain = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.4, 6), goldMat);
-  bellChain.position.set(0, 9.78, 7.4);
+  // Temple bell in the porch, high and clear of the darshan
+  const mandirBell = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.55, 12), goldMat);
+  mandirBell.position.set(0, 8.95, 5.6);
+  const bellChain = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6), goldMat);
+  bellChain.position.set(0, 9.3, 5.6);
   mandirGroup.add(mandirBell, bellChain);
-
-  const roofDeck = new THREE.Mesh(new THREE.BoxGeometry(36.0, 0.62, 17.6), mandirShadeMat);
-  roofDeck.position.set(0, 10.25, -0.3);
-  mandirGroup.add(roofDeck);
-
-  // 5 Soaring Sculpted Nagara Shikhars + Flanking Mandap Domes
-  const mShikhar = createTrueNagaraShikhar3D(
-    3.55,
-    15.8,
-    mandirStoneMat,
-    mandirShadeMat,
-    goldMat,
-    flagMat,
-    animatedFlags,
-    isEvening
-  );
-  mShikhar.position.set(0, 10.55, -3.5);
-  const inL = createTrueNagaraShikhar3D(
-    2.5,
-    11.6,
-    mandirStoneMat,
-    mandirShadeMat,
-    goldMat,
-    flagMat,
-    animatedFlags,
-    isEvening
-  );
-  inL.position.set(-6.6, 10.55, -2.5);
-  const inR = createTrueNagaraShikhar3D(
-    2.5,
-    11.6,
-    mandirStoneMat,
-    mandirShadeMat,
-    goldMat,
-    flagMat,
-    animatedFlags,
-    isEvening
-  );
-  inR.position.set(6.6, 10.55, -2.5);
-  const outL = createTrueNagaraShikhar3D(
-    2.55,
-    9.8,
-    mandirStoneMat,
-    mandirShadeMat,
-    goldMat,
-    flagMat,
-    animatedFlags,
-    isEvening
-  );
-  outL.position.set(-15.5, 10.55, 0.6);
-  const outR = createTrueNagaraShikhar3D(
-    2.55,
-    9.8,
-    mandirStoneMat,
-    mandirShadeMat,
-    goldMat,
-    flagMat,
-    animatedFlags,
-    isEvening
-  );
-  outR.position.set(15.5, 10.55, 0.6);
-  mandirGroup.add(mShikhar, inL, inR, outL, outR);
-
-  const centerDome = createRibbedSamranDome3D(4.4, 4.8, mandirStoneMat, mandirShadeMat, goldMat, isEvening);
-  centerDome.position.set(0, 10.55, 4.2);
-  const sideDomeL = createRibbedSamranDome3D(2.6, 3.0, mandirStoneMat, mandirShadeMat, goldMat, isEvening);
-  sideDomeL.position.set(-7.8, 10.55, 5.2);
-  const sideDomeR = createRibbedSamranDome3D(2.6, 3.0, mandirStoneMat, mandirShadeMat, goldMat, isEvening);
-  sideDomeR.position.set(7.8, 10.55, 5.2);
-  const outerDomeL = createRibbedSamranDome3D(2.3, 2.7, mandirStoneMat, mandirShadeMat, goldMat, isEvening);
-  outerDomeL.position.set(-15.5, 10.55, 6.2);
-  const outerDomeR = createRibbedSamranDome3D(2.3, 2.7, mandirStoneMat, mandirShadeMat, goldMat, isEvening);
-  outerDomeR.position.set(15.5, 10.55, 6.2);
-  mandirGroup.add(centerDome, sideDomeL, sideDomeR, outerDomeL, outerDomeR);
 
   // HARIBHAKTOS DOING DARSHAN & PRADAKSHINA FLOW IN MAIN MANDIR & PARISAR!
   const darshanQueue: Array<[DevoteeRole, "darshan-standing" | "darshan-sitting", number, number, number]> = [
-    ["sant", "darshan-sitting", -2.8, 4.75, 3.4],
-    ["sant", "darshan-sitting", 2.8, 4.75, 3.4],
-    ["sant", "darshan-sitting", 0, 4.75, 2.9],
+    ["sant", "darshan-sitting", -2.8, 4.75, -1.4],
+    ["sant", "darshan-sitting", 2.8, 4.75, -1.4],
+    ["sant", "darshan-sitting", 0, 4.75, -1.9],
     // men and boys stay behind the sants
-    ["man", "darshan-standing", -7.5, 4.75, 4.6],
-    ["man", "darshan-standing", -5.8, 4.75, 5.2],
-    ["man", "darshan-standing", -1.6, 4.75, 5.0],
-    ["man", "darshan-standing", 1.6, 4.75, 5.0],
-    ["man", "darshan-standing", 5.8, 4.75, 4.8],
-    ["boy", "darshan-standing", 0.2, 4.75, 5.4],
-    ["man", "darshan-standing", -12.8, 4.75, 5.0],
+    ["man", "darshan-standing", -6.6, 4.75, 0],
+    ["man", "darshan-standing", -5.2, 4.75, 0.7],
+    ["man", "darshan-standing", -1.6, 4.75, 0.4],
+    ["man", "darshan-standing", 1.6, 4.75, 0.4],
+    ["man", "darshan-standing", 5.8, 4.75, 0.3],
+    ["boy", "darshan-standing", 0.2, 4.75, 0.8],
+    ["man", "darshan-standing", -10.4, 4.75, 0.6],
     // women and girls together at the back, with a clear gap
-    ["woman", "darshan-sitting", -2.4, 4.75, 9.4],
-    ["girl", "darshan-sitting", -0.9, 4.75, 9.7],
-    ["woman", "darshan-sitting", 0.8, 4.75, 9.4],
-    ["woman", "darshan-sitting", 2.4, 4.75, 9.6],
-    ["woman", "darshan-standing", 6.2, 4.75, 9.4],
-    ["woman", "darshan-standing", 7.9, 4.75, 9.7],
-    ["girl", "darshan-standing", 9.2, 4.75, 9.4],
-    ["woman", "darshan-standing", 12.4, 4.75, 9.6],
+    ["woman", "darshan-sitting", -2.3, 4.75, 4.6],
+    ["girl", "darshan-sitting", -0.9, 4.75, 4.9],
+    ["woman", "darshan-sitting", 0.8, 4.75, 4.6],
+    ["woman", "darshan-sitting", 2.3, 4.75, 4.8],
+    ["woman", "darshan-standing", 5.2, 4.75, 4.3],
+    ["woman", "darshan-standing", 5.6, 4.75, 7.5],
+    ["girl", "darshan-standing", 6.7, 4.75, 7.2],
+    ["woman", "darshan-standing", 7.8, 4.75, 7.5],
   ];
   darshanQueue.forEach(([role, pose, dx, dy, dz], idx) => {
     placeDarshanDevotee(mandirGroup, animatedDarshans, role, pose, dx, dy, dz, Math.PI, 20 + idx);
@@ -1573,8 +1252,8 @@ export function buildMandirCampus3D(
     mandirGroup,
     animatedWalkers,
     "sant",
-    new THREE.Vector3(-17.8, 4.75, 8.5),
-    new THREE.Vector3(-17.8, 4.75, -9.5),
+    new THREE.Vector3(-17.2, 4.75, 2.2),
+    new THREE.Vector3(-17.2, 4.75, -15.6),
     0.42,
     301
   );
@@ -1582,8 +1261,8 @@ export function buildMandirCampus3D(
     mandirGroup,
     animatedWalkers,
     "man",
-    new THREE.Vector3(17.8, 4.75, -9.5),
-    new THREE.Vector3(17.8, 4.75, 8.5),
+    new THREE.Vector3(17.2, 4.75, -15.6),
+    new THREE.Vector3(17.2, 4.75, 2.2),
     0.45,
     302
   );
@@ -1591,8 +1270,8 @@ export function buildMandirCampus3D(
     mandirGroup,
     animatedWalkers,
     "man",
-    new THREE.Vector3(-14.0, 4.75, -10.6),
-    new THREE.Vector3(14.0, 4.75, -10.6),
+    new THREE.Vector3(-14.0, 4.75, -15.7),
+    new THREE.Vector3(14.0, 4.75, -15.7),
     0.4,
     303
   );
@@ -1600,21 +1279,26 @@ export function buildMandirCampus3D(
     mandirGroup,
     animatedWalkers,
     "woman",
-    new THREE.Vector3(-4, 4.75, 10.9),
-    new THREE.Vector3(12.5, 4.75, 10.9),
+    new THREE.Vector3(-8, 4.75, 9.4),
+    new THREE.Vector3(8, 4.75, 9.4),
     0.44,
     304
   );
 
-  // Devotees climbing & sitting on Grand SE Steps (matches Real Night Photo!)
+  // Devotees on the grand steps and the podium
+  const onStep = (i: number): [number, number] => [STEPS.rise * (STEPS.count - i), STEPS.top + STEPS.tread * (i + 0.5)];
   [
-    ["man", "darshan-standing", -4.4, 4 * stepH, 12.5 + (stepsCount - 5) * stepD],
-    ["woman", "darshan-standing", 4.6, 6 * stepH, 12.5 + (stepsCount - 7) * stepD],
-    ["man", "darshan-sitting", -6.4, 2 * stepH, 12.5 + (stepsCount - 3) * stepD],
-    ["woman", "darshan-sitting", 6.4, 3 * stepH, 12.5 + (stepsCount - 4) * stepD],
-    ["girl", "darshan-standing", 0.5, 8 * stepH, 12.5 + (stepsCount - 9) * stepD],
-    ["man", "darshan-standing", -1.4, 10 * stepH, 12.5 + (stepsCount - 11) * stepD],
-    ["woman", "darshan-standing", 1.8, 5 * stepH, 12.5 + (stepsCount - 6) * stepD],
+    ["man", "darshan-standing", -3.6, ...onStep(7)],
+    ["woman", "darshan-standing", 3.8, ...onStep(5)],
+    ["man", "darshan-sitting", -6.2, ...onStep(8)],
+    ["woman", "darshan-sitting", 6.1, ...onStep(7)],
+    ["girl", "darshan-standing", 3.2, ...onStep(3)],
+    ["man", "darshan-standing", -1.2, ...onStep(2)],
+    ["man", "darshan-standing", -5.5, PODIUM, 15.5],
+    ["man", "darshan-standing", -7, PODIUM, 16.2],
+    ["boy", "darshan-standing", -6.2, PODIUM, 17],
+    ["woman", "darshan-standing", 7, PODIUM, 15.8],
+    ["woman", "darshan-standing", 8.3, PODIUM, 16.6],
   ].forEach(([role, pose, dx, dy, dz], idx) => {
     placeDarshanDevotee(
       mandirGroup,
@@ -1631,10 +1315,8 @@ export function buildMandirCampus3D(
 
   // Devotees & Strolling Families across the Broad Marble Mandir Parisar Apron
   [
-    [-11.0, 19.6, "man"], [-9.5, 20.0, "woman"], [-5.2, 20.9, "man"],
-    [-3.6, 21.1, "boy"], [3.8, 20.4, "woman"], [5.2, 20.7, "man"],
-    [9.4, 19.4, "man"], [11.0, 19.8, "woman"], [-1.2, 21.5, "man"],
-    [1.4, 21.3, "man"], [-7.8, 17.8, "woman"], [7.6, 17.5, "man"],
+    [-12, 23.4, "man"], [-10.6, 24.2, "man"], [-13.2, 24.6, "boy"], [-11.4, 26, "man"],
+    [11, 23.6, "woman"], [12.4, 24.2, "woman"], [11.7, 25.4, "girl"],
   ].forEach(([dx, dz, role], idx) => {
     placeDarshanDevotee(
       mandirGroup,
@@ -1642,7 +1324,7 @@ export function buildMandirCampus3D(
       role as DevoteeRole,
       "darshan-standing",
       dx as number,
-      0.3,
+      0.08,
       dz as number,
       Math.PI,
       55 + idx
@@ -1652,8 +1334,8 @@ export function buildMandirCampus3D(
     mandirGroup,
     animatedWalkers,
     "man",
-    new THREE.Vector3(-12.5, 0.3, 18.8),
-    new THREE.Vector3(-6.2, 0.3, 21.5),
+    new THREE.Vector3(-15, 0.08, 21.6),
+    new THREE.Vector3(-10.4, 0.08, 27.4),
     0.48,
     305
   );
@@ -1661,8 +1343,8 @@ export function buildMandirCampus3D(
     mandirGroup,
     animatedWalkers,
     "woman",
-    new THREE.Vector3(6.5, 0.3, 21.8),
-    new THREE.Vector3(-5.5, 0.3, 22.0),
+    new THREE.Vector3(10.2, 0.08, 27),
+    new THREE.Vector3(15.2, 0.08, 21.6),
     0.44,
     306
   );
@@ -1683,14 +1365,12 @@ export function buildMandirCampus3D(
   });
 
   if (isEvening) {
-    const pinkLight = new THREE.PointLight(0xf472b6, 75, 62, 1.3);
+    const pinkLight = new THREE.PointLight(0xff4fa0, 42, 62, 1.3);
     pinkLight.position.set(0, 18, 15);
     const warmLight = new THREE.PointLight(0xfbbf24, 24, 42, 1.5);
-    warmLight.position.set(0, 9, 12);
+    warmLight.position.set(0, 8.4, 3);
     mandirGroup.add(pinkLight, warmLight);
   }
-  detailMandir(mandirGroup, mandirMats, isEvening);
-  carveWindows(mandirGroup, mandirMats);
   addShadows(mandirGroup);
   root.add(mandirGroup);
 
@@ -2072,7 +1752,7 @@ export function buildMandirCampus3D(
         { on: ashramGroup, path: [[-6.2, 4.35, 22.1], [6.2, 4.35, 22.1]] },
         { on: sankulGroup, path: loop(25.05, 9.55, 9.1) },
         { on: sankulGroup, path: [[-25.2, 3.3, 12.65], [25.2, 3.3, 12.65]] },
-        { on: mandirGroup, path: loop(20.6, 13.1, 4.5) },
+        { on: mandirGroup, path: [[-20.6, 4.5, 11.2], [-20.6, 4.5, -22.6], [20.6, 4.5, -22.6], [20.6, 4.5, 11.2]] },
         { on: gateGroup, path: [[-9.8, 9.25, 2.6], [9.8, 9.25, 2.6]] },
         { on: gateGroup, path: [[-9.8, 9.25, -2.6], [9.8, 9.25, -2.6]] },
       ])

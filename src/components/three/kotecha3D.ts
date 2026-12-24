@@ -11,8 +11,7 @@ import { at, createStreetKit, flat, frontArt, one, two, type Block, type Shopfro
  */
 export const CIRCLE_LX = at(-7.5);
 export const ISLAND = { x: CIRCLE_LX, z: -8, a: 13.5, b: 9.5 };
-/** The stretch modelled shop by shop, along the road */
-export const REAL_FROM = at(-150);
+/** Where the shops modelled here end, toward the Mandir */
 export const REAL_TO = at(209);
 
 /** Necklace on a dark ground, for the jewellers' hoardings. */
@@ -263,7 +262,7 @@ export function buildKotecha3D({ isEvening, lowQuality }: { isEvening: boolean; 
 
   /* ------------------------------------------------------------- compound walls, gates and boards */
   move(0, 0);
-  const { wall } = kit;
+  const { wall, plot } = kit;
   wall(2, 27, 21.5, 2, 0xe9e7e1);
   wall(33, 49, 21.5, 2, 0xe9e7e1);
   box(0x6f777b, 5.6, 1.9, 0.1, at(30), 0.95, 21.5);
@@ -289,6 +288,20 @@ export function buildKotecha3D({ isEvening, lowQuality }: { isEvening: boolean; 
   wall(-73.5, -60, -17.6, 1.1, 0xb98b52, 0xb98b52);
   for (let i = 0; i < 66; i++) box(0x4c3a30, 0.05, 1.5, 0.05, at(-73.3 + i * 0.2), 1.8, -17.6);
   wall(-101, -89, -17, 1.9, 0x8d9296);
+  // yards behind the fronts, each closed by its own walls
+  const yard = 0xbdb09a;
+  plot([[-149.1, -24.4], [-126.2, -24.4], [-126.2, -45], [-149.1, -45]], yard, 0xcfc4b0, 1.9, [0, 1]);
+  plot([[-126.2, -17], [-104.4, -17], [-104.4, -42.6], [-126.2, -45]], 0x7d9a50, 0xe0c078, 1.9, [0, 1]);
+  plot([[-104.4, -17], [-86, -17], [-86, -38.6], [-104.4, -42.6]], yard, 0xd5d8d9, 1.9, [0, 1]);
+  plot([[-86, -23.6], [-75.2, -23.6], [-75.2, -36], [-86, -38.6]], 0x7d9a50, 0xb5a78f, 1.9, [0, 1]);
+  wall(-86, -75.2, -23.6, 1.9, 0xb5a78f);
+  plot([[-75.2, -17.6], [-59.6, -17.6], [-59.6, -33.3], [-75.2, -34.6]], yard, 0xb98b52, 1.9, [0, 1]);
+  plot([[-125.2, 26], [-149, 26], [-149, 45], [-125.2, 45]], yard, 0xcfc2ac, 1.9, [1, 2]);
+  plot([[-107.3, 24], [-119, 24], [-119, 45], [-107.3, 45]], 0xa8906a, 0xb5a78f);
+  wall(-119, -107.3, 24, 1.9, 0xb5a78f);
+  plot([[-89.8, 20.5], [-107.1, 20.5], [-107.1, 45], [-89.8, 45]], 0x7d9a50, 0xe7a585, 1.9, [0, 1]);
+  plot([[-63.9, 23], [-89.6, 23], [-89.6, 44.6], [-63.9, 44.6]], yard, 0xd8d2c6);
+  plot([[-54.6, 22.5], [-63.7, 22.5], [-63.7, 44.6], [-54.6, 44.6]], yard, 0xb0a99d, 1.9, [1, 2]);
   wall(-125, -119, -17, 2, 0xd3a95c, 0xe9d3a0);
   wall(-112, -106, -17, 2, 0xd3a95c, 0xe9d3a0);
   box(0xcaa257, 6.6, 1.9, 0.1, at(-115.5), 0.95, -17);
@@ -421,12 +434,12 @@ export function buildKotecha3D({ isEvening, lowQuality }: { isEvening: boolean; 
 
   /* ------------------------------------------------------------- corner garden with the golden statue */
   move(0, 0);
-  const plot: Array<[number, number]> = [[-41, -21.6], [-46.5, -17], [-57.5, -17.2], [-57.5, -31], [-49, -27.4]];
-  solid.push(tinted(flat(plot, 0.42), isEvening ? 0x2c4a2b : 0x6e9b4e));
+  const garden: Array<[number, number]> = [[-41, -21.6], [-46.5, -17], [-57.5, -17.2], [-57.5, -31], [-49, -27.4]];
+  solid.push(tinted(flat(garden, 0.42), isEvening ? 0x2c4a2b : 0x6e9b4e));
   const rainbow = [0xd7352b, 0xf08a24, 0xf3cf2e, 0x3d9a4a, 0x2f6fc4, 0xf2efe8, 0x7a4ea3, 0x35b0c9];
   let stripe = 0;
-  plot.forEach(([u0, z0], i) => {
-    const [u1, z1] = plot[(i + 1) % plot.length];
+  garden.forEach(([u0, z0], i) => {
+    const [u1, z1] = garden[(i + 1) % garden.length];
     const len = Math.hypot(u1 - u0, z1 - z0);
     const turn = -Math.atan2(z1 - z0, u1 - u0);
     const n = Math.round(len / 0.36);
@@ -463,8 +476,8 @@ export function buildKotecha3D({ isEvening, lowQuality }: { isEvening: boolean; 
   // forecourts: from the shop fronts to the road, a step lower than the tarmac's crown
   paving.push(flat([[212, -20], [160, -20], [134, -23.6], [101, -24], [66, -27], [57, -33], [11, -36.6], [9, -30], [28, -22], [60, -15], [110, -12], [150, -10.5], [212, -7.4]], 0.07).toNonIndexed());
   paving.push(flat([[212, 25], [187, 25], [160, 20], [112, 24], [62, 22], [0, 22], [-14, 22], [-16, 17.5], [28, 16], [60, 14.5], [110, 11.5], [150, 10], [212, 7.4]], 0.07).toNonIndexed());
-  paving.push(flat([[-49, 23], [-88, 24], [-150, 27], [-203.5, 20], [-203.5, 7], [-110, 12], [-49, 15]], 0.07).toNonIndexed());
-  paving.push(flat([[-58, -23.5], [-150, -24.5], [-203.5, -20], [-203.5, -7], [-110, -10], [-46, -13.5]], 0.07).toNonIndexed());
+  paving.push(flat([[-49, 23], [-88, 24], [-149, 26], [-149, 17.1], [-203.5, 17.1], [-203.5, 7], [-110, 12], [-49, 15]], 0.07).toNonIndexed());
+  paving.push(flat([[-58, -23.5], [-149, -24.5], [-149, -17.1], [-203.5, -17.1], [-203.5, -7], [-110, -10], [-46, -13.5]], 0.07).toNonIndexed());
   paving.push(flat([[-6, -43.6], [-26, -41.4], [-29, -33], [-5, -33]], 0.07).toNonIndexed());
   const white = isEvening ? 0xb9bcc6 : 0xe9e6dd;
   const edge = (line: Array<[number, number]>, inset: number) => {
@@ -483,8 +496,9 @@ export function buildKotecha3D({ isEvening, lowQuality }: { isEvening: boolean; 
   };
   edge([[210, -8], [195, -8.4], [150, -11.5], [132, -12.2]], 0.9);
   edge([[124, -12.5], [110, -13], [60, -16], [31, -22.2]], 0.9);
-  edge([[-48, -14.4], [-110, -11], [-203, -8]], 0.9);
-  edge([[-203, 8], [-128, 12]], -0.9);
+  edge([[-48, -14.4], [-110, -11], [-168.4, -9.1]], 0.9);
+  edge([[-178.6, -8.8], [-203.4, -8]], 0.9);
+  edge([[-203.4, 8], [-128, 12]], -0.9);
   edge([[-118, 12.5], [-110, 13], [-50, 16]], -0.9);
   edge([[-10, 18.3], [26, 17.1]], -0.9);
   edge([[34, 16.8], [60, 15.5], [84, 14.2]], -0.9);
@@ -492,7 +506,7 @@ export function buildKotecha3D({ isEvening, lowQuality }: { isEvening: boolean; 
   edge([[166, 10], [195, 8.4], [210, 8]], -0.9);
   // divider with its plants, from each side of the circle
   const shrubs: number[] = [];
-  for (const [u0, u1] of [[34, 150], [160, 210], [-122, -46], [-200, -132]]) {
+  for (const [u0, u1] of [[34, 150], [160, 210], [-122, -46], [-167, -132]]) {
     box(0xcfc8ba, u1 - u0, 0.3, 1.1, at((u0 + u1) / 2), 0.2, 0);
     for (let u = u0; u < u1; u += 1.2) for (const s of [-1, 1]) box(Math.round((u - u0) / 1.2) % 2 ? 0xdba91f : 0x222224, 1.18, 0.24, 0.1, at(u + 0.6), 0.23, s * 0.56);
     for (let u = u0 + 1; u < u1 - 0.6; u += 1.9) shrubs.push(u);

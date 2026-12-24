@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { tiles } from "./batch3D";
 import { bothSidesLit, innerUv, leafMaterial, leafSprays, type LeafMass } from "./foliage3D";
 
 /** Deterministic PRNG (mulberry32) so the scene looks identical on every load and device. */
@@ -188,7 +189,11 @@ function lumpy(radius: number, rnd: () => number, detail = 1, squash = 1): THREE
 }
 
 function cyl(rTop: number, rBot: number, h: number, seg = 7): THREE.BufferGeometry {
-  return new THREE.CylinderGeometry(rTop, rBot, h, seg, 1);
+  const g = new THREE.CylinderGeometry(rTop, rBot, h, seg, 1);
+  // bark takes the plain corner of the leaf picture; its other parts have holes
+  const uv = g.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.01, 0.02);
+  return g;
 }
 
 function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
@@ -210,12 +215,23 @@ function canopy(masses: LeafMass[], sprays: number, size: number, rnd: () => num
 }
 
 /** Broad shade tree (neem / banyan style): forked trunk plus clustered leaf masses. */
-function makeNeem(seed: number): THREE.BufferGeometry {
+function makeNeem(seed: number, painted = false): THREE.BufferGeometry {
   const rnd = seededRandom(seed);
   const parts: THREE.BufferGeometry[] = [];
-  const trunk = cyl(0.3, 0.55, 2.8);
-  trunk.translate(0, 1.4, 0);
-  parts.push(paint(trunk, [0.2, 0.13, 0.08], [0.33, 0.23, 0.14], rnd, 0.04));
+  // the trunk widens into its roots, with ridges of bark up its sides
+  const rings: Array<[number, number]> = [[0, 0.62], [0.28, 0.5], [1.4, 0.4], [2.8, 0.32]];
+  rings.slice(1).forEach(([y, r], i) => {
+    const [y0, r0] = rings[i];
+    parts.push(paint(cyl(r, r0, y - y0, 12).translate(0, (y + y0) / 2, 0), [0.23, 0.16, 0.1], [0.3, 0.215, 0.14], rnd, 0.12));
+  });
+  for (let k = 0; k < 9; k++) {
+    const ridge = cyl(0.05, 0.075, 2.5, 6).rotateZ(0.07).translate(0.385, 1.27, 0).rotateY(k * 0.698 + rnd() * 0.3);
+    parts.push(paint(ridge, [0.17, 0.115, 0.07], [0.26, 0.18, 0.115], rnd, 0.05));
+  }
+  if (painted) {
+    // bands of red and white, as the city paints its roadside trees
+    ([[0.5, 0.1, 0.07], [0.82, 0.8, 0.75], [0.5, 0.1, 0.07]] as RGB[]).forEach((c, i) => parts.push(paint(cyl(0.555 - i * 0.02, 0.575 - i * 0.02, 0.34, 14).translate(0, 0.42 + i * 0.34, 0), c, c, rnd, 0.03)));
+  }
   const limb = (dx: number, dz: number) => {
     const b = cyl(0.14, 0.24, 2.2, 6);
     b.translate(0, 1.1, 0);
@@ -339,7 +355,7 @@ export function createBushGeometry(radius: number, seed = 3): THREE.BufferGeomet
 export const bushMaterial = (isEvening: boolean) =>
   leafMaterial({ vertexColors: true, color: isEvening ? 0x9fb0a4 : 0xffffff });
 
-export type PlantKind = "neem" | "ashoka" | "palm" | "shrub" | "flowerShrub";
+export type PlantKind = "neem" | "paintedNeem" | "ashoka" | "palm" | "shrub" | "flowerShrub";
 
 export interface PlantPlacement {
   kind: PlantKind;
@@ -349,7 +365,7 @@ export interface PlantPlacement {
 }
 
 /**
- * Builds all vegetation as one InstancedMesh per plant kind (5 draw calls total for any tree count).
+ * Builds all vegetation as one InstancedMesh per plant kind (6 draw calls at most, for any number of trees).
  * Returns a group to add to the scene. Geometry and the material are owned by the group and
  * released by the existing scene traversal cleanup.
  */
@@ -392,6 +408,7 @@ export function buildVegetation(placements: PlantPlacement[], isEvening: boolean
   group.userData.wind = wind;
   const makers: Record<PlantKind, () => THREE.BufferGeometry> = {
     neem: () => makeNeem(101),
+    paintedNeem: () => makeNeem(101, true),
     ashoka: () => makeAshoka(202),
     palm: () => makePalm(303),
     shrub: () => makeShrub(404, false),
@@ -402,7 +419,11 @@ export function buildVegetation(placements: PlantPlacement[], isEvening: boolean
   (Object.keys(makers) as PlantKind[]).forEach((kind) => {
     const list = placements.filter((p) => p.kind === kind);
     if (!list.length) return;
-    const mesh = new THREE.InstancedMesh(makers[kind](), kind === "palm" ? palmMat : mat, list.length);
+    const geometry = makers[kind]();
+    tiles(list).forEach((part) => plant(kind, geometry, part));
+  });
+  function plant(kind: PlantKind, geometry: THREE.BufferGeometry, list: PlantPlacement[]) {
+    const mesh = new THREE.InstancedMesh(geometry, kind === "palm" ? palmMat : mat, list.length);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
@@ -418,9 +439,10 @@ export function buildVegetation(placements: PlantPlacement[], isEvening: boolean
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.castShadow = kind !== "shrub" && kind !== "flowerShrub";
     mesh.receiveShadow = true;
-    mesh.frustumCulled = false; // instances span the whole campus
+    mesh.computeBoundingSphere();
+    if (mesh.boundingSphere) mesh.boundingSphere.radius += 0.5; // room to sway
     group.add(mesh);
-  });
+  }
   return group;
 }
 

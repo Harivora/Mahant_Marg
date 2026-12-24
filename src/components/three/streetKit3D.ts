@@ -85,6 +85,9 @@ export function flat(points: Array<[number, number]>, y: number): THREE.BufferGe
   return new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2).translate(0, y, 0);
 }
 
+/** Along the road, across the road */
+export type Point = [number, number];
+
 /** Tools for drawing a real street: everything put in is joined into a few meshes at the end. */
 export function createStreetKit({ isEvening, lowQuality, seed }: { isEvening: boolean; lowQuality: boolean; seed: number }) {
   const solid: THREE.BufferGeometry[] = [];
@@ -92,6 +95,7 @@ export function createStreetKit({ isEvening, lowQuality, seed }: { isEvening: bo
   const signs: THREE.BufferGeometry[] = [];
   const sheet = new SignSheet(lowQuality ? 2048 : 4096);
   const rnd = seededRandom(seed);
+  const rear = seededRandom(seed + 1);
 
   let frame = new THREE.Matrix4();
   const put = (g: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0, list = solid) =>
@@ -157,9 +161,20 @@ export function createStreetKit({ isEvening, lowQuality, seed }: { isEvening: bo
         box(trim, w + 0.08, 0.14, 0.14, 0, y + 0.07, 0.04);
       }
       if (b.style !== "plain") for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
-        box(isEvening ? 0x1b2530 : glass, 0.08, fh * 0.4, 1.3, s * (w / 2 + 0.01), y + fh * 0.54, -b.d * (0.2 + k * 0.3));
+        const on = isEvening && rear() < 0.4;
+        box(on ? dark : isEvening ? 0x1b2530 : glass, 0.08, fh * 0.4, 1.3, s * (w / 2 + 0.01), y + fh * 0.54, -b.d * (0.2 + k * 0.3), on ? lit : solid);
+        if (!lowQuality) box(trim, 0.42, 0.08, 1.6, s * (w / 2 + 0.18), y + fh * 0.78, -b.d * (0.2 + k * 0.3));
+      }
+      // the back: plain windows under small shades
+      if (b.style !== "plain") for (let k = 0, n = Math.max(2, Math.round(w / 4)); k < n; k++) {
+        const on = isEvening && rear() < 0.4;
+        const bx = -w / 2 + ((k + 0.5) * w) / n;
+        box(on ? dark : isEvening ? 0x1b2530 : glass, 1.2, fh * 0.38, 0.08, bx, y + fh * 0.54, -b.d - 0.01, on ? lit : solid);
+        if (!lowQuality) box(trim, 1.5, 0.08, 0.4, bx, y + fh * 0.77, -b.d - 0.16);
       }
     }
+    // rain pipes down the back
+    if (!lowQuality) for (const s of [-1, 1]) pole(0x9a958c, 0.07, b.h, s * (w / 2 - 0.35), -b.d - 0.1, 0, 6);
     const total = b.shops?.reduce((s, q) => s + q.w, 0) ?? 1;
     let x = -w / 2;
     b.shops?.forEach((shop, i) => {
@@ -205,6 +220,76 @@ export function createStreetKit({ isEvening, lowQuality, seed }: { isEvening: bo
     box(color, Math.abs(u1 - u0), h, 0.22, at((u0 + u1) / 2), h / 2, z);
     for (let i = 0; i <= n; i++) box(cap, 0.34, h + 0.16, 0.34, at(u0 + i * step), (h + 0.16) / 2, z);
   };
+
+  /**
+   * Ground of one plot with walls along its right, back and left (0, 1, 2), so none stands open.
+   * Corners in order: front left, front right, back right, back left.
+   */
+  const plot = ([a, b, c, d]: [Point, Point, Point, Point], ground: number, color: number, h = 1.9, sides: Array<0 | 1 | 2> = [0, 1, 2]) => {
+    const g = flat([a, b, c, d], 0.06);
+    g.deleteAttribute("uv");
+    solid.push(tinted(g.index ? g.toNonIndexed() : g, isEvening ? new THREE.Color(ground).multiplyScalar(0.5).getHex() : ground));
+    for (const [[u0, z0], [u1, z1]] of sides.map((i) => [[b, c], [c, d], [d, a]][i])) {
+      const len = Math.hypot(u1 - u0, z1 - z0);
+      const turn = -Math.atan2(z1 - z0, u1 - u0);
+      const n = Math.max(1, Math.round(len / 3.6));
+      put(new THREE.BoxGeometry(len + 0.2, h, 0.2).rotateY(turn), color, at((u0 + u1) / 2), h / 2, (z0 + z1) / 2);
+      put(new THREE.BoxGeometry(len + 0.3, 0.1, 0.32).rotateY(turn), 0xd8cfbf, at((u0 + u1) / 2), h + 0.05, (z0 + z1) / 2);
+      for (let i = 0; i <= n; i++) box(0xd8cfbf, 0.3, h + 0.12, 0.3, at(u0 + ((u1 - u0) * i) / n), (h + 0.12) / 2, z0 + ((z1 - z0) * i) / n);
+    }
+  };
+
+  /* ------------------------------------------------------------- street furniture, placed in the road's own frame */
+  const yellow = 0xe0a81f;
+  const white = isEvening ? 0xb9bcc6 : 0xe9e6dd;
+  const shrub = isEvening ? [0x2b4d2d] : [0x4f8a3c, 0x5d9444, 0x457a38, 0x6b9a3e];
+  const median = (u0: number, u1: number, hedge: boolean) => {
+    box(isEvening ? 0x3f3a35 : 0x8a6d4d, u1 - u0, 0.34, 1.06, at((u0 + u1) / 2), 0.24, 0);
+    for (let u = u0, i = 0; u < u1 - 0.3; u += 0.8, i++) for (const s of [-1, 1]) box(i % 2 ? yellow : 0x222224, 0.78, 0.46, 0.14, at(u + 0.4), 0.33, s * 0.58);
+    for (let u = u0 + 0.8; u < u1 - 0.4; u += hedge ? 0.75 : 1.8) put(new THREE.IcosahedronGeometry(0.38 + rnd() * 0.12, lowQuality ? 0 : 1).scale(1.15, 0.85, 1), shrub[Math.floor(rnd() * shrub.length)], at(u), 0.82, 0);
+  };
+  /** Black post with trident lamps and a small lit board */
+  const mast = (board: SignSpec, x: number, y: number, z: number) => {
+    pole(0x17181a, 0.075, 6.4, x, z, y);
+    for (const s of [-1, 0, 1]) {
+      put(new THREE.BoxGeometry(0.05, 0.05, 0.8).translate(0, 0, s * 0.4), 0x17181a, x, y + 6, z);
+      put(new THREE.SphereGeometry(0.17, 8, 6), isEvening ? 0xfff0c8 : 0xf1efe8, x, y + (s ? 6.2 : 6.65), z + s * 0.78, isEvening ? lit : solid);
+    }
+    box(0x17181a, 0.2, 1.75, 1.12, x, y + 3.3, z);
+    for (const s of [-1, 1]) sign(board, x + s * 0.11, y + 3.3, z, (s * Math.PI) / 2);
+  };
+  const kerb = (u0: number, u1: number, z: number) => {
+    const n = Math.round((u1 - u0) / 1.3);
+    for (let k = 0; k < n; k++) box(k % 2 ? 0xdba91f : 0x222224, (u1 - u0) / n, 0.3, 0.3, at(u0 + ((k + 0.5) * (u1 - u0)) / n), 0.13, z);
+  };
+  const zebra = (x: number, z: number, turn: number, count: number, gap = 1.2) => {
+    move(x, z, turn);
+    for (let i = 0; i < count; i++) box(white, 3.2, 0.02, 0.62, 0, 0.148, (i - (count - 1) / 2) * gap);
+    move(0, 0);
+  };
+  /** Tree trunk painted red and white, or behind a green guard */
+  /** Green guard round a young tree */
+  const guard = (u: number, z: number, scale: number) => {
+    const r = 0.75 * scale + 0.12;
+    for (let k = 0; k < 10; k++) box(0x1f7a4a, 0.05, 1.5, 0.05, at(u) + Math.cos(k * 0.628) * r, 0.85, z + Math.sin(k * 0.628) * r);
+    for (const y of [0.5, 1.5]) put(new THREE.TorusGeometry(r, 0.04, 4, 16).rotateX(Math.PI / 2), 0x1f7a4a, at(u), y, z);
+  };
+  const nameplate = (x: number, z: number, turn: number, gu: string, en: string) => {
+    move(x, z, turn);
+    for (const s of [-1, 1]) pole(0x3f5a78, 0.05, 2.7, s, 0);
+    for (const f of [0, Math.PI]) sign({ w: 2.4, h: 1.1, bg: "#1f5fae", border: "#fff", lines: [{ text: gu, size: 0.32, color: "#fff", y: 0.36 }, { text: en, size: 0.19, color: "#fff", y: 0.72 }] }, 0, 2.3, f ? -0.05 : 0.05, f);
+    box(0x1c4f8f, 2.5, 1.2, 0.06, 0, 2.3, 0);
+    move(0, 0);
+  };
+  const wires: number[] = [];
+  const line = (us: number[], z: (u: number) => number) => us.forEach((u, i) => {
+    const c = z(u);
+    box(0x6d5648, 0.2, 9.4, 0.2, at(u), 4.7, c);
+    for (const y of [8.3, 9]) box(0x5a463b, 0.1, 0.1, 1.9, at(u), y, c);
+    if (!i) return;
+    const p = us[i - 1];
+    for (const y of [8.36, 9.06]) for (const off of [-0.85, 0.85]) for (let k = 0; k < 8; k++) for (const t of [k / 8, (k + 1) / 8]) wires.push(at(p + (u - p) * t), y - 2.6 * t * (1 - t), z(p) + (c - z(p)) * t + off);
+  });
 
   /** Paving slabs laid in rows */
   const slabTexture = () => {
@@ -255,8 +340,12 @@ export function createStreetKit({ isEvening, lowQuality, seed }: { isEvening: bo
     show(solid, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }), true);
     show(lit, new THREE.MeshBasicMaterial({ vertexColors: true }), false);
     show(signs, signMat, false);
+    if (wires.length) {
+      const wireGeo = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(wires, 3));
+      group.add(new THREE.LineSegments(wireGeo, new THREE.LineBasicMaterial({ color: 0x24262a })));
+    }
     group.userData.sheet = sheet.used;
   };
 
-  return { solid, lit, rnd, put, box, pole, sign, move, building, wall, slabs: slabTexture, finish };
+  return { solid, lit, rnd, put, box, pole, sign, move, building, wall, plot, shrub, median, mast, kerb, zebra, guard, nameplate, line, slabs: slabTexture, finish };
 }

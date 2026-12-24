@@ -739,8 +739,8 @@ export function CampusMap3D({
           const onMandir = (out: THREE.Vector3, x: number, y: number, z: number) =>
             out.set(MANDIR_X + x * MANDIR_COS + z * MANDIR_SIN, y, MANDIR_Z - x * MANDIR_SIN + z * MANDIR_COS);
           const lerp = THREE.MathUtils.lerp;
-          onMandir(desiredCamPos, lerp(5, 0, near), lerp(10.5, 6.9, near), lerp(37, 13.2, near) * fitM);
-          onMandir(desiredLookAt, 0, lerp(11, 7.1, near), -4);
+          onMandir(desiredCamPos, lerp(5, 0, near), lerp(11.5, 6.9, near), lerp(44, 10.2, near) * fitM);
+          onMandir(desiredLookAt, 0, lerp(11.5, 7.1, near), -6);
           camera.position.lerp(desiredCamPos, 1 - Math.exp(-3.5 * dt));
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-3.5 * dt));
           camera.lookAt(controls.target);
