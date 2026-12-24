@@ -194,19 +194,30 @@ function createCarvedPillar3D(
   return g;
 }
 
-/** Sculpted Cusped Hindu Toran Arch spanning between two pillars */
+/** Cusped toran arch between two pillars: a stone panel whose lower edge is cut into scallops */
 function createToranArch3D(width: number, mat: THREE.Material): THREE.Group {
   const g = new THREE.Group();
-  const segments = 7;
-  for (let i = 0; i < segments; i++) {
-    const t = i / (segments - 1) - 0.5;
-    const x = t * width;
-    const archY = Math.cos(t * Math.PI) * 0.62 - 0.62;
-    const cusp = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), mat);
-    cusp.scale.set(1.25, 0.85, 0.75);
-    cusp.position.set(x, archY, 0);
-    g.add(cusp);
+  const lobes = Math.max(7, Math.round(width / 0.62)) | 1; // odd, so one lobe crowns the middle
+  const archY = (t: number) => Math.cos(t * Math.PI) * 0.62 - 0.7;
+  const shape = new THREE.Shape();
+  shape.moveTo(-width / 2 - 0.3, 0.44);
+  shape.lineTo(-width / 2 - 0.3, archY(-0.5));
+  for (let k = 0; k < lobes; k++) {
+    const a = k / lobes - 0.5;
+    const b = (k + 1) / lobes - 0.5;
+    for (let s = 0; s <= 8; s++) {
+      const u = s / 8;
+      const t = a + (b - a) * u;
+      shape.lineTo(t * width, archY(t) + Math.sin(u * Math.PI) * 0.19);
+    }
   }
+  shape.lineTo(width / 2 + 0.3, archY(0.5));
+  shape.lineTo(width / 2 + 0.3, 0.44);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.26, bevelEnabled: true, bevelSize: 0.035, bevelThickness: 0.035, bevelSegments: 1 });
+  geo.translate(0, 0, -0.13);
+  const uv = geo.getAttribute("uv") as THREE.BufferAttribute;
+  for (let n = 0; n < uv.count; n++) uv.setXY(n, uv.getX(n) / 4, uv.getY(n) / 4);
+  g.add(new THREE.Mesh(geo, mat));
   return g;
 }
 
@@ -843,7 +854,7 @@ export function buildMandirCampus3D(
     opening: jaliGlowMat,
     glass: isEvening
       ? jaliGlowMat
-      : new THREE.MeshStandardMaterial({ color: 0x2c363c, roughness: 0.3, metalness: 0, envMapIntensity: 0.5 }),
+      : new THREE.MeshStandardMaterial({ color: 0x2c363c, roughness: 0.62, metalness: 0, envMapIntensity: 0.35 }),
     wood: new THREE.MeshStandardMaterial({ color: 0x5b3317, roughness: 0.7 }),
   };
   const mandirMats: FacadeMaterials = { ...facadeMats, stone: mandirStoneMat, trim: mandirShadeMat };
@@ -1413,9 +1424,12 @@ export function buildMandirCampus3D(
   });
 
   const pillarRowsZ = [1.8, 8.4];
-  const pillarColsX = [-15.8, -10.5, -5.2, 0, 5.2, 10.5, 15.8];
+  // No pillar at the centre: it would stand between the devotees and the middle shrine
+  const pillarColsX = [-15.8, -10.5, -4, 4, 10.5, 15.8];
   pillarRowsZ.forEach((pz) => {
     pillarColsX.forEach((px, idx) => {
+      // The inner row leaves the way open to the side shrines as well
+      if (pz === 1.8 && Math.abs(px) < 5) return;
       const p = createCarvedPillar3D(5.2, 0.32, mandirStoneMat, mandirShadeMat);
       p.position.set(px, 4.75, pz);
       mandirGroup.add(p);
@@ -1430,9 +1444,9 @@ export function buildMandirCampus3D(
 
   // Hanging Golden Temple Bell (Ghant) inside Central Mandapam Arch
   const mandirBell = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.65, 12), goldMat);
-  mandirBell.position.set(0, 8.65, 5.4);
-  const bellChain = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.35, 6), goldMat);
-  bellChain.position.set(0, 9.5, 5.4);
+  mandirBell.position.set(0, 9.3, 7.4); // high and forward, clear of the darshan
+  const bellChain = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.4, 6), goldMat);
+  bellChain.position.set(0, 9.78, 7.4);
   mandirGroup.add(mandirBell, bellChain);
 
   const roofDeck = new THREE.Mesh(new THREE.BoxGeometry(36.0, 0.62, 17.6), mandirShadeMat);
@@ -1649,7 +1663,7 @@ export function buildMandirCampus3D(
   if (isEvening) {
     const pinkLight = new THREE.PointLight(0xf472b6, 75, 62, 1.3);
     pinkLight.position.set(0, 18, 15);
-    const warmLight = new THREE.PointLight(0xfbbf24, 52, 42, 1.5);
+    const warmLight = new THREE.PointLight(0xfbbf24, 24, 42, 1.5);
     warmLight.position.set(0, 9, 12);
     mandirGroup.add(pinkLight, warmLight);
   }

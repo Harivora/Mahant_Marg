@@ -221,7 +221,7 @@ export function CampusMap2D({
       const pathEl = fullPathRef.current;
       const total = totalLengthRef.current;
       if (!src || !pathEl || !total) return;
-      const dt = Math.min(0.1, (now - last) / 1000);
+      const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
       last = now;
       const pose = poseOf(locate(src.schedule, src.getNow()));
       const a = stationDistancesRef.current.get(pose.fromVenueId);

@@ -34,6 +34,11 @@ import { CAR_SPEED, driveEase, driveSeconds, locate, poseOf, type LiveSource } f
 
 const WHEEL_RADIUS = 0.3;
 const HALF_WHEELBASE = 1.15;
+// Where the Main Mandir stands and which way it faces (see buildMandirCampus3D)
+const MANDIR_X = 22;
+const MANDIR_Z = 8;
+const MANDIR_COS = Math.cos(0.62);
+const MANDIR_SIN = Math.sin(0.62);
 
 export type CameraViewMode = "follow" | "cab" | "orbit" | "top" | "mandir";
 
@@ -350,6 +355,7 @@ export function CampusMap3D({
     ro.observe(container);
 
     let rafId = 0;
+    let mandirSince = 0;
     let liveFirst = true;
     let lastSnap: number | null = null;
     // Path points in the ground plane, for snapping GPS positions onto the path
@@ -374,7 +380,8 @@ export function CampusMap3D({
     const worldUp = new THREE.Vector3(0, 1, 0);
 
     const animate = (now: number) => {
-      const dt = Math.min(0.05, (now - prevNow) / 1000);
+      // Never negative: the first frame can carry a timestamp from before the scene finished building
+      const dt = THREE.MathUtils.clamp((now - prevNow) / 1000, 0, 0.05);
       prevNow = now;
       const tSec = now * 0.001;
 
@@ -468,8 +475,8 @@ export function CampusMap3D({
         applyWalkPose(e, stride, 0.25);
       });
       // Swamishri's gentle blessing
-      cart.blessingArm.rotation.z = 0.95 + Math.sin(tSec * 1.3) * 0.05;
-      cart.blessingElbow.rotation.x = -1.45 + Math.sin(tSec * 1.3 + 0.8) * 0.12;
+      cart.blessingArm.rotation.z = -0.35 - Math.sin(tSec * 1.3) * 0.05;
+      cart.blessingElbow.rotation.x = -1.75 + Math.sin(tSec * 1.3 + 0.8) * 0.1;
 
       campus.animatedFlags.forEach((flag, idx) => waveFlag(flag, tSec, idx * 1.3));
       sky.update(tSec);
@@ -525,6 +532,7 @@ export function CampusMap3D({
           camera.position.set(52, 40, 96);
           controls.target.set(10, 5, 2);
         }
+        if (mode === "mandir") mandirSince = tSec;
         prevMode = mode;
       }
       if (mode === "orbit") {
@@ -595,10 +603,14 @@ export function CampusMap3D({
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-4.5 * dt));
           camera.lookAt(controls.target);
         } else if (mode === "mandir") {
-          // Low-Angle Devotional Showcase of Main Mandir Steps, Haribhaktos Doing Darshan & 5 Shikhars
-          const sw = Math.sin(tSec * 0.18) * 8;
-          desiredCamPos.set(50 + sw, 17.5, 42);
-          desiredLookAt.set(22, 8.5, 8);
+          // Glides between the whole Mandir from the steps and a close darshan of the three shrines
+          const fitM = THREE.MathUtils.clamp(1.35 / camera.aspect, 1, 1.7);
+          const near = THREE.MathUtils.smoothstep(Math.sin((tSec - mandirSince) * 0.21 - Math.PI / 2), -0.35, 0.35);
+          const onMandir = (out: THREE.Vector3, x: number, y: number, z: number) =>
+            out.set(MANDIR_X + x * MANDIR_COS + z * MANDIR_SIN, y, MANDIR_Z - x * MANDIR_SIN + z * MANDIR_COS);
+          const lerp = THREE.MathUtils.lerp;
+          onMandir(desiredCamPos, lerp(5, 0, near), lerp(10.5, 6.9, near), lerp(37, 13.2, near) * fitM);
+          onMandir(desiredLookAt, 0, lerp(11, 7.1, near), -4);
           camera.position.lerp(desiredCamPos, 1 - Math.exp(-3.5 * dt));
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-3.5 * dt));
           camera.lookAt(controls.target);

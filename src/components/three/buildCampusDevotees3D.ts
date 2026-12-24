@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { clothRibbon, clothTube, figureDetail, onBody, type ClothRow } from "./cloth3D";
 
 export type DevoteeRole = "man" | "woman" | "child" | "sant" | "student" | "swami";
 export type DevoteePose = "darshan-standing" | "darshan-sitting" | "walk" | "seated";
@@ -46,8 +47,17 @@ const SAREE_COLORS = [0xd4501c, 0xc2185b, 0xdd9f0b, 0x0f8a64, 0x9b1b30, 0x6d3ca3
 const BLOUSE_COLORS = [0xf8e9c8, 0x8a1c3a, 0x1d4f7a, 0xd6a021, 0x2e7d5b, 0xf3d4dc];
 const HAIR_DARK = 0x1a1512;
 const HAIR_GREY = 0xc9c6c0;
-const SAFFRON = 0xe3701a;
-const SAFFRON_LIGHT = 0xee8a2a;
+const SHIRT_COLORS = [0x9fc0dc, 0xe9e2cf, 0xc9d8b6, 0xf1f1ee, 0xd8b7a6, 0xb7b4d6];
+const JACKET_COLORS = [0x7a2e2e, 0x24405f, 0xc9a86a, 0x3f5b45, 0x6b4a2f];
+const TRIM_COLORS = [0xd9b15a, 0xc79a4a, 0xcdb98e, 0xc98f5a];
+const BORDER_COLORS = [0x8c1c2c, 0x0f5c4c, 0x5b1f6b, 0x14407a, 0xa8321c];
+const ZARI = 0xe2b13c;
+// Every sant's robe is saffron, each a shade of its own
+const SAFFRONS: Array<[number, number, number]> = [
+  [0xe87414, 0xf08a28, 0xc4560a],
+  [0xe06a12, 0xeb8022, 0xb84f0a],
+  [0xee7e1a, 0xf59636, 0xcb600e],
+];
 
 function pick<T>(arr: T[], idx: number): T {
   return arr[((Math.floor(idx) % arr.length) + arr.length) % arr.length];
@@ -88,15 +98,6 @@ const cylGeo = (rt: number, rb: number, h: number, seg = 10) =>
 const torusGeo = (r: number, tube: number, radial = 6, tubular = 20) =>
   cached(`tor${r}_${tube}_${radial}_${tubular}`, () => new THREE.TorusGeometry(r, tube, radial, tubular));
 const boxGeo = () => cached("box", () => new THREE.BoxGeometry(1, 1, 1));
-
-function latheGeo(points: Array<[number, number]>, seg = 16, phiStart = 0, phiLength = Math.PI * 2): THREE.BufferGeometry {
-  return new THREE.LatheGeometry(
-    points.map(([r, y]) => new THREE.Vector2(r, y)),
-    seg,
-    phiStart,
-    phiLength
-  );
-}
 
 const _pos = new THREE.Vector3();
 const _scl = new THREE.Vector3();
@@ -142,8 +143,18 @@ class PartBuilder {
     return this;
   }
 
+  /** Adds a garment that already carries its own colours. */
+  addCloth(geo: THREE.BufferGeometry, x = 0, y = 0, z = 0): this {
+    const g = geo.toNonIndexed().translate(x, y, z);
+    geo.dispose();
+    this.geos.push(g);
+    return this;
+  }
+
   sphere(color: number, x: number, y: number, z: number, sx: number, sy = sx, sz = sx, low = false): this {
-    return this.add(low ? lowSphereGeo() : sphereGeo(), color, x, y, z, { sx, sy, sz });
+    // Beads, buttons and the like cannot be seen from afar
+    if (figureDetail.low && Math.max(sx, sy, sz) < 0.02) return this;
+    return this.add(low || figureDetail.low ? lowSphereGeo() : sphereGeo(), color, x, y, z, { sx, sy, sz });
   }
 
   build(): THREE.Mesh {
@@ -175,11 +186,25 @@ export function createDevoteeFigure3D(role: DevoteeRole, pose: DevoteePose, seed
   const saree = pick(SAREE_COLORS, h >> 4);
   const blouse = pick(BLOUSE_COLORS, h >> 7);
   const hairColor = elder ? HAIR_GREY : HAIR_DARK;
-  const bottomColor = isSant ? SAFFRON : isWoman ? saree : isStudent ? 0x1f2f4d : 0xf4f0e6;
-  const topColor = isSant ? SAFFRON_LIGHT : isWoman ? blouse : isStudent ? 0xf7f7f4 : kurta;
-  const bareArms = isSant || isWoman || isStudent || isChild;
-  const sleeveColor = isSant ? skin : isWoman ? blouse : isStudent ? 0xf7f7f4 : kurta;
-  const skirted = isSant || isWoman;
+  const [saffron, saffronLight, saffronDeep] = isSwami ? SAFFRONS[0] : pick(SAFFRONS, h >> 6);
+  // Who wears what: men in kurtas or shirts, women in sarees or suits, girls in chaniya choli
+  const isGirl = isChild && h % 2 === 1;
+  const suit = isWoman && h % 4 === 2;
+  const shirt = isStudent || (role === "man" && h % 4 === 0);
+  const jacket = role === "man" && !shirt && h % 3 === 0;
+  const khes = role === "man" && !shirt && !jacket && h % 5 < 2;
+  const checks = role === "man" && shirt && h % 8 === 0;
+  const trim = pick(TRIM_COLORS, h >> 8);
+  const jacketColor = pick(JACKET_COLORS, h >> 9);
+  const zari = ZARI;
+  const border = pick(BORDER_COLORS, h >> 10);
+  const motif = h % 3 === 0 ? ZARI : _col.setHex(saree).lerp(new THREE.Color(ZARI), 0.45).getHex();
+  const topColor = isStudent ? 0xeef2f5 : shirt ? pick(SHIRT_COLORS, h >> 6) : kurta;
+  const topShade = _col.setHex(topColor).multiplyScalar(0.8).getHex();
+  const bottomColor = suit ? border : isStudent ? 0x1f2f4d : shirt ? pick([0x2d3038, 0x4a3f35, 0x33415a], h >> 7) : 0xf4f0e6;
+  const bareArms = isSant || isWoman || isStudent || isGirl;
+  const sleeveColor = isSant ? saffronLight : isWoman && !suit ? blouse : suit ? saree : isGirl ? blouse : topColor;
+  const skirted = isSant || (isWoman && !suit) || isGirl;
   const seated = pose === "darshan-sitting" || pose === "seated";
 
   const group = new THREE.Group();
@@ -190,138 +215,151 @@ export function createDevoteeFigure3D(role: DevoteeRole, pose: DevoteePose, seed
   torso.position.set(0, hipY, 0);
   group.add(torso);
 
-  // ---- torso: clothing lathe (hip to shoulder), neck
+  // ---- torso clothing
   const torsoPart = new PartBuilder();
-  const girth = isWoman ? 0.9 : isChild ? 0.92 : isStudent ? 0.92 : 1;
+  const girth = isWoman || isGirl ? 0.9 : isChild ? 0.92 : isStudent ? 0.92 : 1;
   if (isSant) {
-    // bare skin torso under the saffron upper cloth
-    torsoPart.add(
-      latheGeo([
-        [0.145, -0.02],
-        [0.162, 0.1],
-        [0.178, 0.28],
-        [0.188, 0.42],
-        [0.158, 0.5],
-        [0.062, 0.545],
-        [0.05, 0.57],
-      ]),
-      skin,
-      0,
-      0,
-      0,
-      { sx: girth, sz: 0.72 }
+    // Upper cloth wrapped right round the body, with a loose end thrown over the left shoulder
+    torsoPart.addCloth(
+      clothTube(
+        [[0.178, -0.1, 0.007], [0.18, 0.02, 0.006], [0.19, 0.16, 0.006], [0.206, 0.3, 0.006], [0.213, 0.41, 0.005], [0.196, 0.475, 0.004], [0.142, 0.52, 0.003], [0.078, 0.55], [0.07, 0.565]],
+        { segments: 28, pleats: 9, twist: 9, sx: girth, sz: 0.78, color: saffronLight }
+      )
     );
-    // upper cloth (khesh) draped over the left shoulder and chest, right shoulder left bare
-    torsoPart.add(
-      latheGeo(
-        [
-          [0.16, 0.02],
-          [0.18, 0.1],
-          [0.198, 0.28],
-          [0.208, 0.42],
-          [0.176, 0.5],
-          [0.092, 0.54],
-        ],
-        14,
-        0.15,
-        Math.PI * 0.95
-      ),
-      SAFFRON_LIGHT,
-      0,
-      0,
-      0,
-      { sx: girth, sz: 0.72 }
+    torsoPart.addCloth(
+      clothRibbon(
+        [onBody(-1.9, -0.02, 0.2), onBody(-1.05, 0.06, 0.212), onBody(-0.35, 0.2, 0.222), onBody(0.35, 0.36, 0.228), { p: new THREE.Vector3(0.135, 0.505, 0.07), out: new THREE.Vector3(0.3, 0.8, 0.5) }, { p: new THREE.Vector3(0.14, 0.51, -0.07), out: new THREE.Vector3(0.3, 0.8, -0.5) }, onBody(2.55, 0.3, 0.226), onBody(2.62, 0.02, 0.222), onBody(2.66, -0.26, 0.225)],
+        { half: [0.07, 0.09, 0.1, 0.095, 0.075, 0.075, 0.09, 0.1, 0.11], pleats: 3, pleat: 0.007, color: (u) => (Math.abs(u) > 0.8 ? saffronDeep : saffron) }
+      )
     );
-    torsoPart.sphere(SAFFRON_LIGHT, 0.185, 0.44, 0, 0.07, 0.055, 0.09, true);
     // kanthi (tulsi beads)
-    torsoPart.add(torusGeo(0.062, 0.007, 5, 18), 0x5a3a1c, 0, 0.5, 0.012, { rx: Math.PI / 2 - 0.35 });
-    torsoPart.add(torusGeo(0.075, 0.007, 5, 18), 0x6b4423, 0, 0.47, 0.016, { rx: Math.PI / 2 - 0.45 });
+    torsoPart.add(torusGeo(0.068, 0.007, 5, 18), 0x5a3a1c, 0, 0.535, 0.016, { rx: Math.PI / 2 - 0.35 });
+    torsoPart.add(torusGeo(0.08, 0.007, 5, 18), 0x6b4423, 0, 0.51, 0.022, { rx: Math.PI / 2 - 0.45 });
+  } else if (isWoman && suit) {
+    // Kurti to the knee with a gold yoke, and a dupatta across both shoulders
+    torsoPart.addCloth(
+      clothTube(
+        seated
+          ? [[0.24, -0.06, 0.008], [0.19, 0.0, 0.004], [0.158, 0.12], [0.176, 0.3], [0.18, 0.42], [0.152, 0.5], [0.075, 0.545], [0.06, 0.56]]
+          : [[0.262, -0.47, 0.016], [0.26, -0.44, 0.016], [0.255, -0.4, 0.015], [0.225, -0.2, 0.01], [0.188, -0.02, 0.004], [0.158, 0.12], [0.176, 0.3], [0.18, 0.42], [0.152, 0.5], [0.075, 0.545], [0.06, 0.56]],
+        { segments: 30, pleats: 12, sx: girth, sz: 0.8, color: ({ y, phi, col, row }) => (y < -0.42 || y > 0.54 ? zari : y > 0.28 && Math.abs(phi) < 0.28 ? zari : col % 4 === 1 && row % 2 === 1 ? zari : saree) }
+      )
+    );
+    const over = (s: number, z: number) => ({ p: new THREE.Vector3(s * 0.125, 0.5, z), out: new THREE.Vector3(s * 0.2, 0.8, Math.sign(z) * 0.6) });
+    torsoPart.addCloth(
+      clothRibbon(
+        [onBody(-2.7, -0.2, 0.235), onBody(-2.7, 0.22, 0.212), over(-1, -0.06), over(-1, 0.07), onBody(-0.45, 0.36, 0.208), onBody(0, 0.28, 0.212), onBody(0.45, 0.36, 0.208), over(1, 0.07), over(1, -0.06), onBody(2.7, 0.22, 0.212), onBody(2.7, -0.2, 0.235)],
+        { half: [0.075, 0.06, 0.045, 0.045, 0.05, 0.055, 0.05, 0.045, 0.045, 0.06, 0.075], steps: 34, across: 6, pleats: 2, color: (u, t) => (t < 0.04 || t > 0.96 || Math.abs(u) > 0.8 ? zari : blouse) }
+      )
+    );
   } else if (isWoman) {
-    // blouse and a saree pallu across the chest
-    torsoPart.add(
-      latheGeo([
-        [0.14, -0.04],
-        [0.152, 0.1],
-        [0.17, 0.28],
-        [0.178, 0.42],
-        [0.15, 0.5],
-        [0.062, 0.545],
-        [0.05, 0.57],
-      ]),
-      blouse,
-      0,
-      0,
-      0,
-      { sx: girth, sz: 0.74 }
+    // Fitted blouse with a gold neckline
+    torsoPart.addCloth(
+      clothTube([[0.158, -0.06], [0.152, 0.06], [0.168, 0.22], [0.182, 0.34], [0.18, 0.43], [0.15, 0.5], [0.082, 0.535], [0.066, 0.548]], {
+        segments: 22,
+        sx: girth,
+        sz: 0.8,
+        color: ({ y }) => (y > 0.53 ? zari : y < 0.02 ? saree : blouse),
+      })
     );
-    torsoPart.add(
-      latheGeo(
-        [
-          [0.15, 0.02],
-          [0.162, 0.1],
-          [0.182, 0.28],
-          [0.19, 0.42],
-          [0.162, 0.5],
-          [0.09, 0.538],
-        ],
-        14,
-        0.1,
-        Math.PI * 0.9
-      ),
-      saree,
-      0,
-      0,
-      0,
-      { sx: girth, sz: 0.74 }
+    // Pallu: from the right waist across the chest, over the left shoulder and down the back
+    const hang = seated ? 0.02 : -0.52;
+    torsoPart.addCloth(
+      clothRibbon(
+        [onBody(-2.1, 0.0, 0.18), onBody(-1.25, 0.03, 0.185), onBody(-0.45, 0.15, 0.198), onBody(0.3, 0.33, 0.212), { p: new THREE.Vector3(0.125, 0.5, 0.075), out: new THREE.Vector3(0.3, 0.8, 0.55) }, { p: new THREE.Vector3(0.13, 0.505, -0.06), out: new THREE.Vector3(0.3, 0.8, -0.5) }, onBody(2.6, 0.26, 0.205), onBody(2.66, -0.1 + hang * 0.2, 0.225), onBody(2.7, hang, 0.27)],
+        { half: [0.08, 0.1, 0.115, 0.1, 0.07, 0.07, 0.1, 0.12, 0.13], steps: 28, pleats: 3, pleat: 0.007, color: (u, t) => (Math.abs(u) > 0.74 || t > 0.93 ? border : saree) }
+      )
     );
-    torsoPart.sphere(saree, 0.165, 0.45, 0, 0.065, 0.05, 0.085, true);
-    torsoPart.add(cylGeo(0.058, 0.062, 0.11, 8), skin, 0, 0.52, 0);
+  } else if (isGirl) {
+    // Chaniya choli: bright blouse with a contrast dupatta
+    torsoPart.addCloth(
+      clothTube([[0.17, -0.08], [0.16, 0.02], [0.172, 0.24], [0.18, 0.4], [0.15, 0.5], [0.078, 0.54], [0.062, 0.555]], {
+        segments: 20,
+        sx: girth,
+        sz: 0.8,
+        color: ({ y, col, row }) => (y > 0.52 || y < -0.04 ? zari : col % 3 === 0 && row % 2 === 0 ? zari : blouse),
+      })
+    );
+    torsoPart.addCloth(
+      clothRibbon(
+        [onBody(-1.6, 0.0, 0.2), onBody(-0.5, 0.16, 0.208), onBody(0.3, 0.35, 0.214), { p: new THREE.Vector3(0.13, 0.5, 0.0), out: new THREE.Vector3(0.3, 0.9, 0) }, onBody(2.6, 0.24, 0.215), onBody(2.65, -0.14, 0.25)],
+        { half: [0.05, 0.06, 0.06, 0.05, 0.07, 0.08], steps: 16, across: 6, pleats: 2, color: (u) => (Math.abs(u) > 0.7 ? zari : border) }
+      )
+    );
   } else {
-    // kurta (men), shirt (students) or child's top: a flared lathe to mid thigh
-    const hem = isStudent ? -0.12 : -0.4;
-    torsoPart.add(
-      latheGeo([
-        [isStudent ? 0.168 : 0.228, hem],
-        [isStudent ? 0.168 : 0.205, hem * 0.5],
-        [0.172, 0.0],
-        [0.185, 0.28],
-        [0.2, 0.43],
-        [0.158, 0.5],
-        [0.066, 0.54],
-        [0.058, 0.56],
-      ]),
-      topColor,
-      0,
-      0,
-      0,
-      { sx: girth, sz: 0.76 }
+    // Kurta to the knee, or a shirt tucked into trousers (students and some men)
+    const rows: ClothRow[] = shirt
+      ? [[0.176, -0.06], [0.178, 0.0], [0.176, 0.06, 0.004], [0.186, 0.2, 0.002], [0.2, 0.36], [0.2, 0.43], [0.16, 0.5], [0.082, 0.54], [0.068, 0.555]]
+      : seated
+      ? [[0.27, -0.09, 0.008], [0.22, -0.03, 0.005], [0.186, 0.08], [0.19, 0.24], [0.204, 0.4], [0.198, 0.44], [0.16, 0.5], [0.082, 0.54], [0.068, 0.555]]
+      : [[0.246, -0.44, 0.011], [0.244, -0.42, 0.011], [0.234, -0.28, 0.008], [0.208, -0.1, 0.004], [0.19, 0.04], [0.188, 0.2], [0.204, 0.38], [0.198, 0.44], [0.16, 0.5], [0.082, 0.54], [0.068, 0.555]];
+    torsoPart.addCloth(
+      clothTube(rows, {
+        segments: 26,
+        pleats: 10,
+        sx: girth,
+        sz: shirt ? 0.78 : 0.84,
+        color: ({ y, col }) => (shirt && y < 0.03 ? 0x2b2018 : !shirt && y < -0.425 ? trim : checks && col % 3 === 0 ? trim : topColor),
+      })
     );
-    // collar band
-    torsoPart.add(cylGeo(0.066, 0.07, 0.035, 10), isStudent ? 0xf7f7f4 : topColor, 0, 0.545, 0);
+    // Stand collar (kurta) or shirt collar, front placket and buttons
+    torsoPart.add(cylGeo(0.062, 0.07, 0.045, 12), shirt ? topColor : trim, 0, 0.565, 0.004);
+    // Depth of the chest at a height, so plackets and buttons lie on the cloth
+    const front = (y: number) => {
+      const r = y < 0.38 ? THREE.MathUtils.mapLinear(y, 0.2, 0.38, 0.187, 0.203) : y < 0.44 ? 0.2 : THREE.MathUtils.mapLinear(y, 0.44, 0.52, 0.199, 0.128);
+      return r * (shirt ? 0.78 : 0.84);
+    };
+    torsoPart.addCloth(
+      clothRibbon(
+        [0.525, 0.47, 0.4, 0.3, shirt ? 0.04 : 0.2].map((y) => ({ p: new THREE.Vector3(0, y, front(Math.max(0.2, y)) + 0.006), out: new THREE.Vector3(0, 0, 1) })),
+        { half: [0.017, 0.017], steps: 10, across: 2, pleats: 0, color: shirt ? topShade : trim }
+      )
+    );
+    for (let b = 0; b < 4; b++) {
+      const y = 0.25 + b * 0.075;
+      torsoPart.sphere(shirt ? 0xf4f1e8 : 0x8a5a24, 0, y, front(y) + 0.013, 0.0085, 0.0085, 0.006, true);
+    }
+    if (shirt) {
+      for (const s of [-1, 1]) torsoPart.add(boxGeo(), topColor, s * 0.04, 0.545, 0.075, { sx: 0.06, sy: 0.018, sz: 0.05, rz: s * -0.5, rx: 0.5 });
+      torsoPart.add(boxGeo(), 0xc9a24a, 0, 0.0, 0.142, { sx: 0.04, sy: 0.03, sz: 0.01 }); // buckle
+      torsoPart.add(boxGeo(), topShade, 0.085, 0.34, 0.14, { sx: 0.065, sy: 0.07, sz: 0.008, ry: 0.4 }); // pocket
+    }
     if (isStudent) {
-      // backpack
-      torsoPart.add(boxGeo(), 0x1d3557, 0, 0.3, -0.16, { sx: 0.26, sy: 0.34, sz: 0.1 });
-    } else if (!isChild) {
-      // Nehru-style half jacket on some men
-      if (h % 5 === 0) {
-        torsoPart.add(
-          latheGeo([
-            [0.2, 0.0],
-            [0.21, 0.3],
-            [0.2, 0.43],
-            [0.16, 0.5],
-          ]),
-          pick([0xd9c59a, 0x9aa78d, 0xc7a37a, 0x8fa3b5], h >> 9),
-          0,
-          0,
-          0,
-          { sz: 0.8, sx: 1.01 }
+      torsoPart.add(boxGeo(), 0x1d3557, 0, 0.28, -0.2, { sx: 0.27, sy: 0.36, sz: 0.12 }); // backpack
+      torsoPart.add(boxGeo(), 0x2f5d8a, 0, 0.2, -0.265, { sx: 0.2, sy: 0.15, sz: 0.03 });
+      for (const s of [-1, 1]) torsoPart.add(boxGeo(), 0x16283f, s * 0.115, 0.36, 0.135, { sx: 0.034, sy: 0.26, sz: 0.014, ry: s * 0.45, rx: -0.12 });
+    } else if (jacket) {
+      // Nehru jacket, open a finger's width down the front
+      torsoPart.addCloth(
+        clothTube([[0.226, -0.1], [0.217, -0.02], [0.204, 0.1], [0.206, 0.26], [0.216, 0.4], [0.209, 0.45], [0.168, 0.508], [0.09, 0.552]], {
+          segments: 24,
+          phi0: 0.1,
+          phi1: Math.PI * 2 - 0.1,
+          sx: girth * 1.01,
+          sz: 0.86,
+          color: ({ col }) => (col < 1 || col > 23 ? trim : jacketColor),
+        })
+      );
+      torsoPart.add(boxGeo(), 0xf4efe2, 0.098, 0.37, 0.152, { sx: 0.045, sy: 0.018, sz: 0.01, ry: 0.5 }); // pocket square
+    }
+    if (khes) {
+      // Folded shoulder cloth hanging evenly at both sides
+      for (const s of [-1, 1]) {
+        torsoPart.addCloth(
+          clothRibbon(
+            [{ p: new THREE.Vector3(0, 0.53, -0.1), out: new THREE.Vector3(0, 0.5, -1) }, { p: new THREE.Vector3(s * 0.09, 0.545, -0.02), out: new THREE.Vector3(s * 0.4, 1, 0) }, { p: new THREE.Vector3(s * 0.1, 0.48, 0.14), out: new THREE.Vector3(s * 0.2, 0.3, 1) }, onBody(s * 0.52, 0.28, 0.216, 0.86), onBody(s * 0.5, 0.02, 0.22, 0.86)],
+            { half: [0.03, 0.035, 0.036, 0.04, 0.042], steps: 14, across: 4, pleats: 1.5, pleat: 0.004, color: (u, t) => (Math.abs(u) > 0.7 || t > 0.93 ? 0xb3261e : 0xf2a33a) }
+          )
         );
       }
     }
   }
   // neck (skin) for every role
-  torsoPart.add(cylGeo(0.047, 0.055, 0.12, 10), skin, 0, 0.55, 0);
+  torsoPart.add(cylGeo(0.047, 0.055, 0.12, 10), skin, 0, 0.555, 0);
+  if (isWoman || isGirl) {
+    torsoPart.add(torusGeo(0.07, 0.006, 5, 18), 0xe6b422, 0, 0.53, 0.02, { rx: Math.PI / 2 - 0.5 });
+    if (h % 2 === 0) torsoPart.add(torusGeo(0.092, 0.0045, 5, 20), 0xe6b422, 0, 0.475, 0.055, { rx: Math.PI / 2 - 0.85 });
+  }
   torso.add(torsoPart.build());
 
   // ---- head
@@ -337,14 +375,50 @@ export function createDevoteeFigure3D(role: DevoteeRole, pose: DevoteePose, seed
   headPart.sphere(skin, -0.094, hy - 0.005, -0.008, 0.016, 0.034, 0.026, true);
   headPart.sphere(0x1b1411, 0.036, hy + 0.022, 0.093, 0.0105, 0.012, 0.008, true); // eyes
   headPart.sphere(0x1b1411, -0.036, hy + 0.022, 0.093, 0.0105, 0.012, 0.008, true);
-  headPart.sphere(skinShade, 0, hy - 0.052, 0.094, 0.026, 0.0075, 0.012, true); // lips
+  // a gentle smile: the corners sit a little higher than the middle
+  const lips = _col.setHex(skin).multiplyScalar(0.7).getHex();
+  headPart.sphere(lips, 0, hy - 0.052, 0.107, 0.014, 0.0055, 0.008, true);
+  for (const s of [-1, 1]) headPart.add(lowSphereGeo(), lips, s * 0.017, hy - 0.048, 0.102, { sx: 0.012, sy: 0.0045, sz: 0.008, rz: s * 0.45 });
   headPart.add(boxGeo(), hairColor, 0.036, hy + 0.048, 0.098, { sx: 0.036, sy: 0.007, sz: 0.008, rz: -0.12 }); // brows
   headPart.add(boxGeo(), hairColor, -0.036, hy + 0.048, 0.098, { sx: 0.036, sy: 0.007, sz: 0.008, rz: 0.12 });
   if (!isSant) {
     // hair
-    if (isWoman) {
-      headPart.sphere(hairColor, 0, hy + 0.012, -0.012, 0.102, 0.12, 0.112);
-      headPart.sphere(hairColor, 0, hy + 0.1, -0.08, 0.05, 0.05, 0.05, true); // bun
+    if (isWoman || isGirl) {
+      // centre-parted hair drawn back from the forehead
+      headPart.sphere(hairColor, 0, hy + 0.026, -0.022, 0.102, 0.114, 0.106);
+      for (const s of [-1, 1]) {
+        headPart.sphere(hairColor, s * 0.07, hy + 0.03, 0.03, 0.036, 0.072, 0.05, true);
+        headPart.sphere(0xe6b422, s * 0.099, hy - 0.04, 0.002, 0.011, 0.016, 0.011, true); // earrings
+      }
+      if (isGirl) {
+        for (const s of [-1, 1]) {
+          for (let b = 0; b < 5; b++) headPart.sphere(hairColor, s * (0.085 + b * 0.006), hy - 0.03 - b * 0.036, -0.05, 0.02, 0.023, 0.02, true);
+          headPart.sphere(border, s * 0.115, hy - 0.2, -0.05, 0.024, 0.016, 0.018, true); // ribbons
+        }
+      } else if (h % 3 === 0 && !suit) {
+        // pallu drawn over the head
+        headPart.addCloth(
+          clothTube([[0.13, -0.08, 0.004], [0.128, 0.0, 0.004], [0.124, 0.08], [0.121, 0.15], [0.104, 0.205], [0.066, 0.24], [0.004, 0.254]], {
+            segments: 22,
+            phi0: 0.98,
+            phi1: Math.PI * 2 - 0.98,
+            pleats: 8,
+            sz: 1.08,
+            color: ({ col }) => (col < 2 || col > 20 ? border : saree),
+          }),
+          0,
+          0,
+          -0.012
+        );
+      } else if (h % 3 === 1) {
+        for (let b = 0; b < 9; b++) headPart.sphere(hairColor, 0, hy - 0.03 - b * 0.036, -0.112 - b * 0.004, 0.026 - b * 0.0012, 0.024, 0.022, true); // long plait
+      } else {
+        headPart.sphere(hairColor, 0, hy + 0.02, -0.122, 0.052, 0.052, 0.042, true); // bun with a jasmine gajra
+        for (let b = 0; b < 9; b++) {
+          const a = (b / 9) * Math.PI * 2;
+          headPart.sphere(0xfdfaf0, Math.cos(a) * 0.052, hy + 0.02 + Math.sin(a) * 0.052, -0.118, 0.0135, 0.0135, 0.0135, true);
+        }
+      }
     } else if (isChild) {
       headPart.sphere(hairColor, 0, hy + 0.016, -0.01, 0.099, 0.112, 0.106);
     } else {
@@ -354,12 +428,14 @@ export function createDevoteeFigure3D(role: DevoteeRole, pose: DevoteePose, seed
       headPart.sphere(elder ? HAIR_GREY : HAIR_DARK, 0, hy - 0.05, 0.078, 0.058, 0.04, 0.034, true); // moustache and beard
     }
   } else {
-    // sants: shaved head, faint stubble shadow
-    headPart.sphere(skinShade, 0, hy + 0.045, -0.01, 0.09, 0.07, 0.096, true);
+    // sants: shaved head with a faint stubble shadow; Swamishri's short white hair
+    headPart.sphere(isSwami ? 0xe9e6df : skinShade, 0, hy + 0.036, -0.02, isSwami ? 0.0945 : 0.09, 0.084, 0.096);
+    if (isSwami) headPart.sphere(0xe4e0d8, 0, hy - 0.082, 0.028, 0.072, 0.042, 0.074, true); // short white beard
   }
   // chandlo (red mark) and sandal tilak
   headPart.sphere(0xc81d1d, 0, hy + 0.058, 0.1, 0.0125, 0.0155, 0.007, true);
   if (!isWoman && !isChild) {
+    headPart.add(cylGeo(0.0045, 0.0045, 0.03, 5), 0xf0d28a, 0, hy + 0.044, 0.103, { rz: Math.PI / 2 });
     headPart.add(cylGeo(0.0045, 0.0045, 0.05, 5), 0xf0d28a, 0.02, hy + 0.074, 0.099, { rz: 0.1 });
     headPart.add(cylGeo(0.0045, 0.0045, 0.05, 5), 0xf0d28a, -0.02, hy + 0.074, 0.099, { rz: -0.1 });
   }
@@ -378,19 +454,45 @@ export function createDevoteeFigure3D(role: DevoteeRole, pose: DevoteePose, seed
   // ---- arms
   const buildArm = (side: -1 | 1) => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * (isWoman || isChild ? 0.185 : 0.21), 0.47, 0);
+    shoulder.position.set(side * (isWoman || isChild ? 0.172 : 0.194), 0.445, 0);
     const upper = new PartBuilder();
-    upper.sphere(sleeveColor === skin ? skin : sleeveColor, 0, 0, 0, 0.058, 0.058, 0.058, true);
-    upper.add(cylGeo(0.05, 0.043, 0.3, 9), sleeveColor, 0, -0.15, 0);
+    // A sant's right arm (side -1) comes out of the wrapped cloth; the left stays covered
+    const shortSleeve = isSant ? side === -1 : (isWoman && !suit) || isGirl || isStudent;
+    const sleeveEnd = shortSleeve ? (isSant ? -0.09 : -0.17) : -0.3;
+    const loose = isSant ? 0.012 : isWoman || isGirl ? 0.002 : 0.007;
+    upper.add(cylGeo(0.046, 0.04, 0.3, 9), shortSleeve ? skin : sleeveColor, 0, -0.15, 0);
+    upper.sphere(sleeveColor, 0, 0, 0, 0.054, 0.052, 0.054);
+    upper.addCloth(
+      clothTube([[0.053 + loose, sleeveEnd, 0.003], [0.053 + loose, sleeveEnd + 0.016, 0.003], [0.053 + loose * 0.8, sleeveEnd * 0.5, 0.002], [0.054, -0.01], [0.045, 0.03]], {
+        segments: 14,
+        pleats: 5,
+        color: ({ row }) => (row < 1 ? (isSant ? saffronDeep : isWoman || isGirl ? zari : topShade) : sleeveColor),
+      })
+    );
     shoulder.add(upper.build());
     const elbow = new THREE.Group();
     elbow.position.set(0, -0.3, 0);
     const fore = new PartBuilder();
     const foreColor = bareArms ? skin : sleeveColor;
-    fore.sphere(sleeveColor, 0, 0, 0, 0.046, 0.046, 0.046, true);
-    fore.add(cylGeo(0.042, 0.032, 0.25, 9), foreColor, 0, -0.125, 0);
-    fore.sphere(skin, 0, -0.285, 0.006, 0.037, 0.05, 0.026, true); // palm
-    if (isWoman) {
+    const covered = !bareArms || suit;
+    fore.sphere(covered ? sleeveColor : skin, 0, 0, 0, covered ? 0.052 : 0.042, 0.05, covered ? 0.052 : 0.042, true);
+    fore.add(cylGeo(0.04, 0.029, 0.25, 9), foreColor, 0, -0.125, 0);
+    if (covered) {
+      const long = suit ? -0.1 : -0.225;
+      fore.addCloth(
+        clothTube([[suit ? 0.05 : 0.043, long], [suit ? 0.05 : 0.043, long + 0.022], [0.048, long * 0.5, 0.002], [0.053, 0, 0.002]], {
+          segments: 14,
+          pleats: 5,
+          color: ({ row }) => (row < 1 ? (suit ? zari : shirt ? topShade : trim) : sleeveColor),
+        })
+      );
+    }
+    if (role === "man" && h % 2 === 0 && side === 1) fore.add(torusGeo(0.036, 0.007, 5, 14), 0x8a8f98, 0, -0.238, 0, { rx: Math.PI / 2 }); // watch
+    fore.sphere(skin, 0, -0.275, 0.004, 0.034, 0.04, 0.02, true); // palm
+    fore.sphere(skin, 0, -0.318, 0.006, 0.029, 0.038, 0.013, true); // fingers
+    fore.sphere(skin, side * -0.032, -0.278, 0.012, 0.011, 0.028, 0.011, true); // thumb
+    if (isWoman || isGirl) {
+      fore.add(torusGeo(0.036, 0.006, 5, 14), border, 0, -0.18, 0, { rx: Math.PI / 2 });
       fore.add(torusGeo(0.036, 0.006, 5, 14), 0xe6b422, 0, -0.2, 0, { rx: Math.PI / 2 }); // bangles
       fore.add(torusGeo(0.036, 0.006, 5, 14), 0xe6b422, 0, -0.22, 0, { rx: Math.PI / 2 });
     }
@@ -406,19 +508,36 @@ export function createDevoteeFigure3D(role: DevoteeRole, pose: DevoteePose, seed
   const buildLeg = (side: -1 | 1) => {
     const hip = new THREE.Group();
     hip.position.set(side * 0.085, hipY, 0);
-    const legColor = skirted ? (isSant ? skin : saree) : bottomColor;
+    const legColor = skirted ? (isSant ? saffron : saree) : pose === "seated" && !shirt ? topColor : bottomColor;
     const thigh = new PartBuilder();
-    thigh.add(cylGeo(0.078, 0.06, 0.45, 9), legColor, 0, -0.225, 0);
+    thigh.add(cylGeo(0.086, 0.068, 0.45, 12), legColor, 0, -0.225, 0);
     thigh.sphere(legColor, 0, 0, 0, 0.08, 0.08, 0.08, true);
     hip.add(thigh.build());
     const knee = new THREE.Group();
     knee.position.set(0, -0.45, 0);
     const shin = new PartBuilder();
     const shinColor = skirted ? skin : bottomColor;
-    shin.sphere(legColor, 0, 0, 0, 0.06, 0.06, 0.06, true);
-    shin.add(cylGeo(0.058, 0.04, 0.4, 9), shinColor, 0, -0.2, 0);
+    shin.sphere(legColor, 0, 0, 0, 0.068, 0.068, 0.068, true);
+    if (skirted) shin.add(cylGeo(0.05, 0.036, 0.4, 9), shinColor, 0, -0.2, 0);
+    else {
+      const wide = shirt ? 0.058 : suit ? 0.042 : 0.056;
+      shin.addCloth(
+        clothTube([[wide, -0.405, 0.004], [wide, -0.385, 0.004], [wide + 0.002, -0.3, 0.003], [0.062, -0.12, 0.002], [0.068, 0]], {
+          segments: 14,
+          pleats: 6,
+          color: bottomColor,
+        })
+      );
+    }
     const shoe = isStudent ? 0x1a1a1a : skirted ? skin : 0x4a3426; // sandals / bare feet
-    shin.sphere(shoe, 0, -0.43, 0.045, 0.05, 0.034, 0.11, true);
+    if (shirt) shin.sphere(shoe, 0, -0.43, 0.045, 0.05, 0.036, 0.112, true);
+    else {
+      shin.sphere(skin, 0, -0.428, 0.04, 0.042, 0.03, 0.1, true);
+      if (!isSant) {
+        shin.add(boxGeo(), 0x5a3a24, 0, -0.455, 0.045, { sx: 0.088, sy: 0.014, sz: 0.215 });
+        shin.add(boxGeo(), 0x6b4427, 0, -0.41, 0.075, { sx: 0.086, sy: 0.022, sz: 0.035, rx: 0.3 });
+      }
+    }
     knee.add(shin.build());
     hip.add(knee);
     return { hip, knee };
@@ -427,63 +546,64 @@ export function createDevoteeFigure3D(role: DevoteeRole, pose: DevoteePose, seed
   const legR = buildLeg(1);
   group.add(legL.hip, legR.hip);
 
-  // ---- lower cloth that hides the legs: dhoti (sants), saree (women)
+  // ---- lower clothes that hide the legs: dhoti (sants), saree (women), chaniya (girls)
   if (skirted && !seated) {
     const lower = new PartBuilder();
     if (isSant) {
-      lower.add(
-        latheGeo([
-          [0.158, 1.0],
-          [0.19, 0.88],
-          [0.2, 0.6],
-          [0.19, 0.32],
-          [0.178, 0.09],
-          [0.17, 0.035],
-        ]),
-        SAFFRON,
-        0,
-        0,
-        0,
-        { sz: 0.82 }
+      lower.addCloth(
+        clothTube(
+          [[0.19, 0.045, 0.015], [0.193, 0.075, 0.015], [0.2, 0.2, 0.014], [0.204, 0.42, 0.011], [0.2, 0.66, 0.007], [0.188, 0.86, 0.004], [0.165, 0.99]],
+          { segments: 40, pleats: 13, sz: 0.88, color: ({ y }) => (y < 0.08 ? saffronDeep : saffron) }
+        )
       );
-      lower.add(boxGeo(), 0xc95f12, 0, 0.62, 0.158, { sx: 0.05, sy: 0.7, sz: 0.03 }); // front pleat
+      // gathered front fall of the dhoti
+      lower.addCloth(
+        clothRibbon(
+          [[0.93, 0.168], [0.6, 0.19], [0.28, 0.192], [0.055, 0.196]].map(([y, z]) => ({ p: new THREE.Vector3(0, y, z), out: new THREE.Vector3(0, 0, 1) })),
+          { half: [0.028, 0.05, 0.062, 0.07], steps: 10, across: 10, pleats: 3, pleat: 0.012, color: (u, t) => (t > 0.96 ? saffronDeep : saffronLight) }
+        )
+      );
     } else {
-      lower.add(
-        latheGeo([
-          [0.15, 1.0],
-          [0.2, 0.86],
-          [0.235, 0.55],
-          [0.255, 0.26],
-          [0.262, 0.07],
-          [0.26, 0.02],
-        ]),
-        saree,
-        0,
-        0,
-        0,
-        { sz: 0.9 }
+      const girl = isGirl;
+      const hem = girl ? 0.34 : 0.268;
+      lower.addCloth(
+        clothTube(
+          [[hem, 0.02, 0.02], [hem, 0.05, 0.02], [hem - 0.002, 0.052, 0.02], [hem - 0.006, 0.13, 0.019], [hem - 0.007, 0.132, 0.019], [hem - 0.02, 0.26, 0.016], [hem - 0.035, 0.4, 0.013], [hem - 0.05, 0.54, 0.01], [0.205, 0.68, 0.007], [0.19, 0.82, 0.004], [0.172, 0.92, 0.002], [0.155, 0.99]],
+          {
+            segments: 48,
+            pleats: girl ? 16 : 12,
+            sz: 0.92,
+            color: ({ y, col, row }) => (y < 0.051 ? zari : y < 0.131 ? border : y > 0.9 && girl ? zari : col % 4 === (row % 2) * 2 && y < 0.7 && y > 0.2 ? motif : saree),
+          }
+        )
       );
-      lower.add(
-        latheGeo([
-          [0.258, 0.012],
-          [0.268, 0.02],
-          [0.268, 0.115],
-          [0.252, 0.12],
-        ]),
-        0xe6b422,
-        0,
-        0,
-        0,
-        { sz: 0.9 }
-      ); // gold border
+      if (!girl) {
+        // tucked front pleats of the saree
+        lower.addCloth(
+          clothRibbon(
+            [[0.94, 0.168], [0.62, 0.208], [0.3, 0.245], [0.035, 0.272]].map(([y, z]) => ({ p: new THREE.Vector3(0, y, z), out: new THREE.Vector3(0, 0.12, 1) })),
+            { half: [0.03, 0.055, 0.075, 0.09], steps: 12, across: 14, pleats: 4, pleat: 0.013, color: (u, t) => (t > 0.965 ? zari : t > 0.87 ? border : saree) }
+          )
+        );
+      }
     }
     group.add(lower.build());
-  } else if (skirted && seated) {
-    // folded dhoti / saree pooled around the crossed legs
+  } else if (pose === "darshan-sitting") {
+    // cloth spread over the crossed legs
     const pool = new PartBuilder();
-    pool.add(cylGeo(0.12, 0.38, 0.22, 16), isSant ? SAFFRON : saree, 0, 0.11, 0.06, { sz: 1.12 });
-    pool.sphere(isSant ? SAFFRON : saree, -0.19, 0.12, 0.3, 0.1, 0.08, 0.13, true);
-    pool.sphere(isSant ? SAFFRON : saree, 0.19, 0.12, 0.3, 0.1, 0.08, 0.13, true);
+    const cloth = isSant ? saffron : isWoman || isGirl ? saree : bottomColor;
+    const edge = isSant ? saffronDeep : isWoman || isGirl ? border : topShade;
+    pool.addCloth(
+      clothTube([[0.4, 0.004, 0.018], [0.4, 0.035, 0.018], [0.37, 0.09, 0.016], [0.3, 0.16, 0.012], [0.2, 0.215, 0.006], [0.12, 0.24]], {
+        segments: 36,
+        pleats: 11,
+        sz: 1.08,
+        color: ({ y }) => (y < 0.04 ? edge : cloth),
+      }),
+      0,
+      0,
+      0.07
+    );
     group.add(pool.build());
   }
 
@@ -547,14 +667,15 @@ export function createDevoteeFigure3D(role: DevoteeRole, pose: DevoteePose, seed
     group,
     head,
     torso,
-    leftLeg: legL.hip,
-    rightLeg: legR.hip,
-    leftKnee: legL.knee,
-    rightKnee: legR.knee,
-    leftArm: armL.shoulder,
-    rightArm: armR.shoulder,
-    leftElbow: armL.elbow,
-    rightElbow: armR.elbow,
+    // The figure faces +z, so its own right side is at -x (armL and legL were built there)
+    leftLeg: legR.hip,
+    rightLeg: legL.hip,
+    leftKnee: legR.knee,
+    rightKnee: legL.knee,
+    leftArm: armR.shoulder,
+    rightArm: armL.shoulder,
+    leftElbow: armR.elbow,
+    rightElbow: armL.elbow,
     skirted,
   };
 }

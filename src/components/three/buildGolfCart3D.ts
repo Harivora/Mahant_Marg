@@ -340,11 +340,11 @@ export function buildGolfCart3D(isEvening: boolean): BuiltGolfCart3D {
   cart.add(steering, column);
 
   // ---- people in the car
-  const driver = createDevoteeFigure3D("man", "seated", 4);
+  const driver = createDevoteeFigure3D("man", "seated", 3); // white kurta
   driver.group.scale.multiplyScalar(0.9);
   driver.group.position.set(driverX, 0.5, 0.17);
-  driver.leftArm.rotation.set(-0.95, 0, 0.1);
-  driver.rightArm.rotation.set(-0.95, 0, -0.1);
+  driver.leftArm.rotation.set(-0.95, 0, -0.1);
+  driver.rightArm.rotation.set(-0.95, 0, 0.1);
   driver.leftElbow!.rotation.set(-0.7, 0, 0);
   driver.rightElbow!.rotation.set(-0.7, 0, 0);
   driver.head.rotation.x = 0;
@@ -357,10 +357,10 @@ export function buildGolfCart3D(isEvening: boolean): BuiltGolfCart3D {
   swamishri.group.position.set(0, 1.0, -0.9);
   swamishri.head.rotation.x = 0.04;
   swamishri.torso.rotation.x = 0;
-  swamishri.leftArm.rotation.set(-0.45, 0, 0.12);
+  swamishri.leftArm.rotation.set(-0.45, 0, -0.12);
   swamishri.leftElbow!.rotation.set(-0.85, 0, 0);
-  swamishri.rightArm.rotation.set(-0.15, 0, 0.95);
-  swamishri.rightElbow!.rotation.set(-1.45, 0, 0);
+  swamishri.rightArm.rotation.set(-0.7, 0, -0.35);
+  swamishri.rightElbow!.rotation.set(-1.75, 0, 0);
   cart.add(swamishri.group);
 
   // ---- flower garlands outlining the canopy (white & pink), plus string lights

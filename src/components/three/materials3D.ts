@@ -148,7 +148,8 @@ export function createMarbleMap(): THREE.CanvasTexture {
 export function applyWorldScaleUVs(root: THREE.Object3D, materials: THREE.Material[]) {
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || !(o.geometry instanceof THREE.BoxGeometry)) return;
-    if (!materials.includes(o.material as THREE.Material)) return;
+    const mat = o.material as THREE.Material;
+    if (!materials.includes(mat) && !mat.userData.worldUv) return;
     const { width, height, depth } = o.geometry.parameters;
     const geo = o.geometry.clone();
     const uv = geo.getAttribute("uv") as THREE.BufferAttribute;

@@ -156,18 +156,28 @@ function createSacredMurti3D(
 
 /**
  * Open 3-Shrine Garbhagruh Sanctum inside Main Mandir (`y = 4.75` terrace level)
- * Housing Shri Swaminarayan Bhagwan & Aksharbrahma Gunatitanand Swami (Center),
- * Ghanshyam Maharaj (Left), and Guru Parampara (Right) behind carved open doors!
+ * Each shrine shows a photograph of the Mandir's own murtis (public/images/murti), behind open doors.
  */
 export function createSwaminarayanGarbhagruh3D(
-  mandirStoneMat: THREE.Material,
+  stoneMat: THREE.MeshStandardMaterial,
   mandirShadeMat: THREE.Material,
-  marbleMat: THREE.Material,
+  plainMarble: THREE.MeshStandardMaterial,
   goldMat: THREE.Material,
   jaliGlowMat: THREE.Material,
   isEvening: boolean
 ): THREE.Group {
   const g = new THREE.Group();
+  // The lamplit look is baked into the shrine's own materials. Real lamps in every shrine would be
+  // calculated for every pixel of the whole campus.
+  const lamplit = (m: THREE.MeshStandardMaterial, glow: number, strength: number) => {
+    const c = m.clone();
+    c.emissive.setHex(glow);
+    c.emissiveIntensity = strength;
+    c.userData = { worldUv: true };
+    return c;
+  };
+  const mandirStoneMat = lamplit(stoneMat, 0x8a5a34, isEvening ? 0.3 : 0.42);
+  const marbleMat = lamplit(plainMarble, 0xa88a66, isEvening ? 0.25 : 0.35);
   const h = 5.4;
   const velvetMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.65 });
   const warmSanctumBgMat = new THREE.MeshStandardMaterial({
@@ -198,73 +208,110 @@ export function createSwaminarayanGarbhagruh3D(
   });
 
   // Front Shrine Header Wall above the 3 Open Sanctum Doors (`y = 3.85..5.4`)
-  const topHeader = new THREE.Mesh(new THREE.BoxGeometry(22.6, 1.55, 1.2), mandirStoneMat);
-  topHeader.position.set(0, h - 0.77, 3.6);
+  const topHeader = new THREE.Mesh(new THREE.BoxGeometry(22.6, 0.9, 1.2), mandirStoneMat);
+  topHeader.position.set(0, h - 0.45, 3.6);
   g.add(topHeader);
 
-  // Sculpted Shrine Bays: Center (Akshar-Purushottam), Left, Right
-  const shrines: Array<{ x: number; w: number; center: boolean }> = [
-    { x: 0, w: 6.2, center: true },
-    { x: -7.1, w: 5.4, center: false },
-    { x: 7.1, w: 5.4, center: false },
+  // Three shrines with the Mandir's own murti photographs, left to right as seen on darshan
+  const shrines = [
+    { x: -7.16, w: 5.4, photo: "left", aspect: 732 / 668 },
+    { x: 0, w: 6.2, photo: "middle", aspect: 746 / 814 },
+    { x: 7.16, w: 5.4, photo: "right", aspect: 396 / 1010 },
   ];
+  const loader = new THREE.TextureLoader();
+  const curtainMat = new THREE.MeshStandardMaterial({ color: 0x44207a, emissive: 0x3a1a70, emissiveIntensity: 0.3, roughness: 0.8, side: THREE.DoubleSide });
+  const fringeMat = new THREE.MeshStandardMaterial({ color: 0xc2452d, roughness: 0.7 });
+  const petalMats = [0xf59e0b, 0xb3122e, 0xfdf3f6].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
+  const FLOOR = 0.95; // top of the marble throne
+  const TOP = 4.3;
 
-  shrines.forEach(({ x, w, center }) => {
-    // Open Carved Gold Shrine Arch Frame & Carved Side Doors swung wide open
-    const goldTop = new THREE.Mesh(new THREE.BoxGeometry(w, 0.32, 0.42), goldMat);
-    goldTop.position.set(x, 3.9, 3.7);
+  shrines.forEach(({ x, w, photo, aspect }) => {
+    const goldTop = new THREE.Mesh(new THREE.BoxGeometry(w, 0.26, 0.42), goldMat);
+    goldTop.position.set(x, 4.42, 3.7);
+    g.add(goldTop);
     [-1, 1].forEach((side) => {
-      const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.6, 1.05), velvetMat);
-      doorLeaf.position.set(x + side * (w * 0.46), 1.8, 4.1);
-      doorLeaf.rotation.y = side * -0.22;
-      const goldSide = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.9, 0.38), goldMat);
-      goldSide.position.set(x + side * (w * 0.48), 1.95, 3.7);
+      // Doors folded right back against the wall, so they never cover the darshan from an angle
+      const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.6, 4.0, 0.1), velvetMat);
+      doorLeaf.position.set(x + side * (w / 2 + 0.31), 2.0, 3.97);
+      const goldSide = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.3, 0.38), goldMat);
+      goldSide.position.set(x + side * (w * 0.48), 2.15, 3.7);
       g.add(doorLeaf, goldSide);
     });
-    g.add(goldTop);
 
-    // Marble & Gold Stepped Sinhasan Pedestal inside Shrine
-    const sinhasan = new THREE.Mesh(new THREE.BoxGeometry(w * 0.74, 0.95, 2.2), marbleMat);
-    sinhasan.position.set(x, 0.47, -1.6);
-    const throneTrim = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, 0.22, 2.32), goldMat);
-    throneTrim.position.set(x, 0.96, -1.6);
-    const cushion = new THREE.Mesh(new THREE.BoxGeometry(w * 0.66, 0.2, 1.75), velvetMat);
-    cushion.position.set(x, 1.12, -1.6);
+    // Marble throne in two steps with a gold edge
+    const low = new THREE.Mesh(new THREE.BoxGeometry(w * 0.96, 0.45, 3.0), marbleMat);
+    low.position.set(x, 0.225, -1.3);
+    const high = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, FLOOR, 2.0), marbleMat);
+    high.position.set(x, FLOOR / 2, -1.9);
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(w * 0.92, 0.09, 2.08), goldMat);
+    edge.position.set(x, FLOOR - 0.06, -1.9);
+    g.add(low, high, edge);
 
-    // Ornate Golden Makar-Toran Canopy above Sinhasan
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 0.28, 1.9), goldMat);
-    canopy.position.set(x, 3.45, -1.6);
-    const domeTop = new THREE.Mesh(new THREE.ConeGeometry(w * 0.22, 0.65, 8), goldMat);
-    domeTop.position.set(x, 3.9, -1.6);
-    g.add(sinhasan, throneTrim, cushion, canopy, domeTop);
+    // Pleated purple curtain across the whole shrine
+    const curtain = new THREE.PlaneGeometry(w, TOP - FLOOR + 0.5, 90, 1);
+    const cp = curtain.getAttribute("position") as THREE.BufferAttribute;
+    for (let i = 0; i < cp.count; i++) cp.setZ(i, Math.sin(cp.getX(i) * 13) * 0.07 + Math.sin(cp.getX(i) * 5.3) * 0.04);
+    curtain.computeVertexNormals();
+    const drape = new THREE.Mesh(curtain, curtainMat);
+    drape.position.set(x, (TOP + FLOOR) / 2 + 0.1, -2.75);
+    g.add(drape);
 
-    if (center) {
-      // Shri Swaminarayan Bhagwan (Right of center, crowned with Golden Mukut & Ashirvad)
-      const bhagwan = createSacredMurti3D(0xfffbeb, 0xf59e0b, goldMat, true, true);
-      bhagwan.position.set(0.65, 1.22, -1.55);
-      bhagwan.scale.setScalar(1.06);
+    // The murti photograph, shown in its true colours whatever the time of day
+    const H = TOP - FLOOR;
+    const W = H * aspect;
+    const map = loader.load(`/images/murti/${photo}.webp`);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 8;
+    const darshan = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map, toneMapped: false, fog: false }));
+    darshan.position.set(x, FLOOR + H / 2, -1.75);
+    g.add(darshan);
 
-      // Aksharbrahma Gunatitanand Swami (Left of center, saffron robes, folded bhakti hands)
-      const akshar = createSacredMurti3D(0xf97316, 0xea580c, goldMat, false, false);
-      akshar.position.set(-0.75, 1.22, -1.55);
-      g.add(bhagwan, akshar);
+    // Turned gold pillars and a cusped gold arch frame the photograph
+    const turned = [[0.2, 0], [0.2, 0.14], [0.13, 0.2], [0.17, 0.42], [0.1, 0.62], [0.12, 0.9], [0.085, 1.4], [0.13, 1.7], [0.085, 2.0], [0.1, 2.7], [0.16, 2.9], [0.1, 3.02], [0.2, 3.18], [0.2, 3.35], [0, 3.35]];
+    const pillarGeo = new THREE.LatheGeometry(turned.map(([r, y]) => new THREE.Vector2(r * 0.9, (y / 3.35) * H)), 16);
+    [-1, 1].forEach((side) => {
+      const pillar = new THREE.Mesh(pillarGeo, goldMat);
+      pillar.position.set(x + side * (W / 2 + 0.1), FLOOR, -1.68);
+      g.add(pillar);
+    });
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(W + 0.75, 0.2, 0.4), goldMat);
+    beam.position.set(x, TOP + 0.08, -1.66);
+    const crest = new THREE.Mesh(new THREE.CylinderGeometry(W * 0.3 + 0.2, W * 0.3 + 0.2, 0.16, 24, 1, false, -Math.PI / 2, Math.PI), goldMat);
+    crest.rotation.x = -Math.PI / 2;
+    crest.scale.z = 0.4;
+    crest.position.set(x, TOP + 0.16, -1.66);
+    g.add(beam, crest);
 
-      // Warm Golden Sanctuary Light illuminating Bhagwan Swaminarayan inside!
-      const sanctumLight = new THREE.PointLight(0xfde047, isEvening ? 46 : 26, 18, 1.4);
-      sanctumLight.position.set(0, 3.1, 0.8);
-      g.add(sanctumLight);
-    } else if (x < 0) {
-      // Left Shrine: Shri Ghanshyam Maharaj / Radha-Krishna Murti
-      const leftMurti = createSacredMurti3D(0x1d4ed8, 0xfbbf24, goldMat, true, true);
-      leftMurti.position.set(x, 1.22, -1.55);
-      g.add(leftMurti);
-    } else {
-      // Right Shrine: Guru Parampara (Saffron-clad Swamishri Murtis)
-      const guruMurti = createSacredMurti3D(0xf97316, 0xfbbf24, goldMat, false, true);
-      guruMurti.position.set(x, 1.22, -1.55);
-      g.add(guruMurti);
+    // Curtain swags with fringe either side of the photograph
+    const gap = w / 2 - W / 2 - 0.3;
+    if (gap > 0.5) {
+      [-1, 1].forEach((side) => {
+        const from = x + side * (W / 2 + 0.25);
+        const to = x + side * (w / 2 - 0.05);
+        for (let k = 0; k < 3; k++) {
+          const pts = Array.from({ length: 9 }, (_, i) => {
+            const t = i / 8;
+            return new THREE.Vector3(from + (to - from) * t, TOP - 0.05 - k * 0.13 - Math.sin(t * Math.PI) * (0.3 + k * 0.12), -2.5 + k * 0.03);
+          });
+          g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, k === 2 ? 0.035 : 0.1, 6), k === 2 ? fringeMat : curtainMat));
+        }
+      });
+    }
+
+    // Fresh flowers laid along the foot of the throne
+    const petal = new THREE.IcosahedronGeometry(0.095, 1);
+    const n = Math.round((W + 0.5) / 0.15);
+    for (let i = 0; i <= n; i++) {
+      const flower = new THREE.Mesh(petal, petalMats[i % 3]);
+      flower.position.set(x - (W + 0.5) / 2 + (i * (W + 0.5)) / n, FLOOR + 0.07 + (i % 2) * 0.03, -1.55 + (i % 2) * 0.09);
+      g.add(flower);
     }
   });
+
+  // One warm lamp for the whole hall, hung out over the devotees
+  const lamp = new THREE.PointLight(0xffdcb0, isEvening ? 12 : 34, 26, 1.3);
+  lamp.position.set(0, 3.9, 8.6);
+  g.add(lamp);
 
   // Flanking Golden Aarti Lamp Stands (Deepaks) on Threshold Steps
   [-2.8, 2.8].forEach((lx) => {

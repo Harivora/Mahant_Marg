@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { batchStatic, instances, mergeTinted, tinted, type Placement3D } from "./batch3D";
+import { figureDetail } from "./cloth3D";
 import { createDevoteeFigure3D, type AnimatedWalker3D, type DevoteeRole } from "./buildCampusDevotees3D";
 import { seededRandom } from "./environment3D";
 
@@ -185,7 +186,8 @@ const CROWD: Array<[DevoteeRole, number]> = [
 
 /**
  * One frozen namaste figure per look, baked to a single geometry. Each stop gets its own instanced
- * set so stops out of view are skipped, and a simple stand-in body casts the shadows.
+ * set so stops out of view are skipped, and swaps to plainer figures when the camera is far away.
+ * A simple stand-in body casts the shadows.
  */
 function crowdMeshes(stops: Placement3D[][]): THREE.Object3D[] {
   const all = stops.flat();
@@ -193,21 +195,37 @@ function crowdMeshes(stops: Placement3D[][]): THREE.Object3D[] {
   const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const proxy = instances(new THREE.CapsuleGeometry(0.2, 1.15, 2, 6).translate(0, 0.8, 0), proxyMat, all);
   proxy.receiveShadow = false;
-  const figures = CROWD.flatMap(([role, seed], k) => {
-    const rig = createDevoteeFigure3D(role, "darshan-standing", seed);
-    const holder = new THREE.Group();
-    holder.add(rig.group);
-    batchStatic(holder);
-    const baked = holder.children.find((c): c is THREE.Mesh => (c as THREE.Mesh).isMesh);
-    if (!baked) return [];
-    return stops.flatMap((places) => {
-      const mine = places.filter((_, i) => i % CROWD.length === k);
-      if (!mine.length) return [];
-      const mesh = instances(baked.geometry, baked.material as THREE.Material, mine);
-      mesh.castShadow = false;
-      mesh.frustumCulled = true;
-      return [mesh];
+  const bake = (low: boolean) => {
+    figureDetail.low = low;
+    const looks = CROWD.map(([role, seed]) => {
+      const holder = new THREE.Group();
+      holder.add(createDevoteeFigure3D(role, "darshan-standing", seed).group);
+      batchStatic(holder);
+      return holder.children.find((c): c is THREE.Mesh => (c as THREE.Mesh).isMesh);
     });
+    figureDetail.low = false;
+    return looks;
+  };
+  const near = bake(false);
+  const far = bake(true);
+  const figures = stops.filter((places) => places.length).map((places) => {
+    const cx = places.reduce((sum, p) => sum + p.x, 0) / places.length;
+    const cz = places.reduce((sum, p) => sum + p.z, 0) / places.length;
+    const lod = new THREE.LOD();
+    lod.position.set(cx, 0, cz);
+    for (const [looks, distance] of [[near, 0], [far, 42]] as const) {
+      const level = new THREE.Group();
+      looks.forEach((look, k) => {
+        const mine = places.filter((_, n) => n % CROWD.length === k).map((p) => ({ ...p, x: p.x - cx, z: p.z - cz }));
+        if (!look || !mine.length) return;
+        const mesh = instances(look.geometry, look.material as THREE.Material, mine);
+        mesh.castShadow = false;
+        mesh.frustumCulled = true;
+        level.add(mesh);
+      });
+      lod.addLevel(level, distance);
+    }
+    return lod;
   });
   return [proxy, ...figures];
 }
