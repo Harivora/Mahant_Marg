@@ -24,9 +24,9 @@ def road_local(x, z):
     return dx * C - dz * S, dx * S + dz * C
 
 def built(x, z):
-    """Already modelled by hand: the campus, its neighbours and the stretch to Kotecha Circle."""
+    """Already modelled by hand: the campus, its neighbours and Kalawad Road from Kotecha Circle to Sanj Samachar Circle."""
     lx, a = road_local(x, z)
-    return (-215 < x < 230 and -178 < z < 150 and a < 66) or (-205 < lx < 200 and 0 <= a < 66) or (-605 < lx < -185 and abs(a) < 62)
+    return (-215 < x < 230 and -178 < z < 150 and a < 66) or (-605 < lx < 408 and abs(a) < 66) or math.hypot(lx - 442, a + 4) < 88
 
 def simplify(pts, tol):
     if len(pts) < 3: return pts
@@ -74,7 +74,10 @@ for e in load(city) + load(near):
             crossing = abs(q[1] - a) > 0.7 * abs(q[0] - lx)  # side streets, not lanes beside the main road
             # every arm of Kotecha Circle runs right up to the ring
             arm = not kal and 21 < math.hypot(lx - CIRCLE_LX, a) < 130 and abs(a) > 9
-            ok = arm or not built(*p) or (not kal and crossing and -605 < lx < -205 and 8 < abs(a) < 62)
+            if lx < 380:
+                ok = arm or not built(*p) or (not kal and crossing and -605 < lx and 8 < abs(a) and (a > 0 or lx < -140 or lx > 290))
+            else:
+                ok = not kal  # round Sanj Samachar Circle the surveyed streets lie under the modelled ones
             if arm and 12 < abs(a) < 60: gaps.append((lx, a, WIDTH[h]))
             elif not kal and crossing and -600 < lx < -190 and 12 < abs(a) < 34: gaps.append((lx, a, WIDTH[h]))
         if ok:
@@ -169,7 +172,7 @@ aji = min((q for r in river for q in r), key=lambda q: math.hypot(q[0] - ax, q[1
 data = {
     "credit": "© OpenStreetMap contributors", "north": round(TURN, 4), "circle": [round(CX, 1), round(CZ, 1)], "circleLx": CIRCLE_LX,
     "roads": [[w, flat(p)] for w, p in roads if inside(p[0])], "water": [flat(p) for p in water if len(p) > 2 and inside(p[0])],
-    "river": [flat(p) for p in river if len(p) > 1], "parks": [flat(p) for p in parks if len(p) > 2 and inside(p[0])],
+    "river": [flat(p) for p in river if len(p) > 1], "parks": [flat(p) for p in parks if len(p) > 2 and inside(p[0]) and not any(built(*q) for q in p)],
     "rail": [flat(p) for p in rail if inside(p[0])], "gaps": gaps_out,
     "houses": [v for h in houses for v in h],
     "places": {k: [round(v) for v in world({"lat": a, "lon": b})] for k, (a, b) in places.items()} | {"aji": [round(v) for v in aji]},

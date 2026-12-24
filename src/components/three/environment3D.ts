@@ -72,7 +72,7 @@ export function createGroundTexture(isEvening: boolean, repeat: number): THREE.C
 }
 
 /** Tarred road with aggregate grain and tyre wear. Tileable. */
-export function createAsphaltTexture(isEvening: boolean, rx: number, ry: number): THREE.CanvasTexture {
+export function createAsphaltTexture(isEvening: boolean, rx: number, ry: number, tracks = true): THREE.CanvasTexture {
   const S = 256;
   const [c, g] = makeCanvas(S);
   const rnd = seededRandom(23);
@@ -85,7 +85,8 @@ export function createAsphaltTexture(isEvening: boolean, rx: number, ry: number)
   }
   g.globalAlpha = 0.12;
   g.fillStyle = "#000";
-  for (let i = 0; i < 6; i++) g.fillRect(0, rnd() * S, S, 8 + rnd() * 14);
+  // wheel tracks run along a road; an open junction has none
+  if (tracks) for (let i = 0; i < 6; i++) g.fillRect(0, rnd() * S, S, 8 + rnd() * 14);
   g.globalAlpha = 1;
   return finishTexture(c, rx, ry);
 }

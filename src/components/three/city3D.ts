@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { batchStatic, instances, mergeTinted, tinted, type Placement3D } from "./batch3D";
 import { buildStreetLamps, buildVegetation, createAsphaltTexture, seededRandom, type LampPlacement } from "./environment3D";
 import { buildKotecha3D, ISLAND, laneSpread, REAL_FROM, REAL_TO } from "./kotecha3D";
+import { AWAY, buildKalawad3D, KALAWAD_FROM, ROUND, roadDip, TOWARD } from "./kalawad3D";
 import { HOUSE_SHAPES, ribbon, type RajkotData } from "./rajkot3D";
 
 /** Metres covered by one repeat of a facade texture: 4 bays by 4 floors. */
@@ -207,6 +208,29 @@ function laneAt(lx: number, z: number): number {
   return z * laneSpread(lx) * (1 - bend) + round * bend;
 }
 
+/** One lane from end to end, as points a metre apart: x, height, z. Ends run on along Gaurav Path. */
+function lanePath(z: number, west: number): THREE.Vector3[] {
+  const points: THREE.Vector3[] = [];
+  for (let x = west; x < 399; x += 3) points.push(new THREE.Vector3(x, roadDip(x), laneAt(x, z)));
+  const middle = (z < 0 ? AWAY : TOWARD).map(([x, mz]) => new THREE.Vector3(x, 0, mz));
+  const off = z - (z < 0 ? -3.75 : 3.75);
+  const bend = new THREE.CatmullRomCurve3(middle, false, "centripetal").getSpacedPoints(90);
+  bend.forEach((p, i) => {
+    const a = bend[Math.max(0, i - 1)];
+    const b = bend[Math.min(bend.length - 1, i + 1)];
+    const l = Math.hypot(b.x - a.x, b.z - a.z);
+    points.push(new THREE.Vector3(p.x - ((b.z - a.z) / l) * off, 0, p.z + ((b.x - a.x) / l) * off));
+  });
+  const out: THREE.Vector3[] = [];
+  let left = 0;
+  for (let i = 0; i + 1 < points.length; i++) {
+    const len = points[i].distanceTo(points[i + 1]);
+    for (; left < len; left++) out.push(points[i].clone().lerp(points[i + 1], left / len));
+    left -= len;
+  }
+  return out;
+}
+
 export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3D {
   const group = new THREE.Group();
   group.name = "rajkotCity";
@@ -255,20 +279,14 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
     parent.add(b);
   };
 
-  // Shop-houses facing Kalawad Road from the south side, with taller flats behind (road-local frame)
-  const roadside = new THREE.Group();
-  roadside.position.set(road.x, 0, road.z);
-  roadside.rotation.y = road.rot;
-  for (const [front, minF, maxF, shopRow] of [[19.5, 1, 3, true], [43, 3, 5, false]] as const) {
-    for (let x = -186; x < 180; ) {
-      const w = 11 + rnd() * 9;
-      const d = 12 + rnd() * 4;
-      const floors = minF + Math.floor(rnd() * (maxF - minF + 1));
-      building(roadside, x + w / 2, front + d / 2, w, d, floors, Math.PI, shopRow);
-      x += w + (rnd() < 0.18 ? 9 : 1.4 + rnd() * 2);
-    }
-  }
-  group.add(roadside);
+  // Kalawad Road itself, with its real shops, past the Mandir and on to Sanj Samachar Circle
+  const kalawad = buildKalawad3D({ isEvening, lowQuality });
+  kalawad.group.position.set(road.x, 0, road.z);
+  kalawad.group.rotation.y = road.rot;
+  const cosR = Math.cos(road.rot);
+  const sinR = Math.sin(road.rot);
+  const toScene = (lx: number, lz: number) => ({ x: road.x + lx * cosR + lz * sinR, z: road.z - lx * sinR + lz * cosR });
+  const still = (list: Placement3D[]) => list.map((p) => ({ ...p, ...toScene(p.x, p.z), rotY: road.rot + (p.rotY ?? 0) }));
 
   // Neighbourhood blocks west, north and east of the compound walls
   const blocks = (x0: number, x1: number, z0: number, z1: number, skip: (x: number, z: number) => boolean) => {
@@ -281,12 +299,15 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
   };
   // Signed distance across Kalawad Road; negative is the campus side
   const acrossRoad = (x: number, z: number) => (x - road.x) * Math.sin(road.rot) + (z - road.z) * Math.cos(road.rot);
-  blocks(-196, -124, -150, 110, (x, z) => acrossRoad(x, z) > -27);
-  blocks(164, 212, -150, 0, (x, z) => acrossRoad(x, z) > -27);
+  const alongRoad = (x: number, z: number) => (x - road.x) * cosR - (z - road.z) * sinR;
+  blocks(-196, -124, -150, 110, (x, z) => acrossRoad(x, z) > -61 || Math.abs(alongRoad(x, z) + 114.5) < 13 || Math.abs(alongRoad(x, z) + 152.5) < 14);
+  blocks(164, 212, -150, 0, (x, z) => acrossRoad(x, z) > -73);
   // North rows leave a gap where Sahakar Nagar Main Road continues
   blocks(-104, 150, -156, -110, (x, z) => Math.abs((x - 66) * Math.cos(0.34) - (z + 12) * Math.sin(0.34)) < 19);
 
   batchStatic(group);
+  group.add(kalawad.group, buildVegetation(kalawad.plants.map((p) => ({ ...p, ...toScene(p.x, p.z) })), isEvening));
+  group.add(buildStreetLamps(kalawad.lamps.map((l) => ({ ...toScene(l.x, l.z), rotY: road.rot + l.rotY })), isEvening));
 
   /* ------------------------------------------------------------- traffic */
   const traffic = new THREE.Group();
@@ -311,18 +332,17 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
     { make: busGeometry, colors: [0xffffff], front: 4.55, w: 0.85, y: 0.85 },
   ];
   const WEST = -600; // traffic runs on past Kotecha Circle
-  const EAST = 186;
-  const RUN = EAST - WEST;
+  const paths = lanes.map((l) => lanePath(l.z, WEST));
   interface Mover { lane: number; offset: number; color: number }
   const movers: Mover[][] = kinds.map(() => []);
   lanes.forEach((_, lane) => {
-    const n = lowQuality ? 8 : 18;
+    const n = lowQuality ? 11 : 27;
     for (let i = 0; i < n; i++) {
       const slow = lane === 0 || lane === 3;
       const roll = rnd();
       const kind = slow ? (roll < 0.45 ? 1 : 2) : roll < 0.72 ? 0 : roll < 0.88 ? 2 : 3;
       const { colors } = kinds[kind];
-      movers[kind].push({ lane, offset: (i + 0.2 + rnd() * 0.45) * (RUN / n), color: colors[Math.floor(rnd() * colors.length)] });
+      movers[kind].push({ lane, offset: (i + 0.2 + rnd() * 0.45) * (paths[lane].length / n), color: colors[Math.floor(rnd() * colors.length)] });
     }
   });
   const fleets = kinds.map((k, i) => {
@@ -344,15 +364,26 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
   });
 
   const o = new THREE.Object3D();
+  o.rotation.order = "YZX"; // turn, then lean with the slope
   const update = (t: number) => {
     fleets.forEach((set, k) => {
       if (!set.length) return;
       movers[k].forEach((m, i) => {
         const lane = lanes[m.lane];
-        const run = (m.offset + t * lane.speed) % RUN;
-        const x = lane.dir === 1 ? WEST + run : EAST - run;
-        o.position.set(x, 0, laneAt(x, lane.z));
-        o.rotation.y = (lane.dir === 1 ? 0 : Math.PI) - Math.atan(laneAt(x + 0.5, lane.z) - laneAt(x - 0.5, lane.z));
+        const path = paths[m.lane];
+        const last = path.length - 3;
+        const run = 1 + ((m.offset + t * lane.speed) % last);
+        const s = lane.dir === 1 ? run : last + 2 - run;
+        const j = Math.floor(s);
+        const a = path[j];
+        const b = path[j + 1];
+        o.position.lerpVectors(a, b, s - j);
+        // facing comes from a longer piece, so vehicles turn smoothly
+        const p = path[Math.max(0, j - 2)];
+        const q = path[Math.min(path.length - 1, j + 3)];
+        const dx = (q.x - p.x) * lane.dir;
+        const dz = (q.z - p.z) * lane.dir;
+        o.rotation.set(0, Math.atan2(-dz, dx), Math.atan2((q.y - p.y) * lane.dir, Math.hypot(dx, dz)));
         o.updateMatrix();
         set.forEach((mesh) => mesh.setMatrixAt(i, o.matrix));
       });
@@ -366,13 +397,10 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
     stretch.position.set(road.x, 0, road.z);
     stretch.rotation.y = road.rot;
     const footprints: Footprint[] = [];
-    const cosR = Math.cos(road.rot);
-    const sinR = Math.sin(road.rot);
-    const toScene = (lx: number, lz: number) => ({ x: road.x + lx * cosR + lz * sinR, z: road.z - lx * sinR + lz * cosR });
     const real = buildKotecha3D({ isEvening, lowQuality });
     real.group.position.copy(stretch.position);
     real.group.rotation.copy(stretch.rotation);
-    real.blocks.forEach((b) => footprints.push({ ...toScene(b.x, b.z), w: b.w, d: b.d, h: b.h, rotY: road.rot + b.rotY }));
+    [...real.blocks, ...kalawad.blocks].forEach((b) => footprints.push({ ...toScene(b.x, b.z), w: b.w, d: b.d, h: b.h, rotY: road.rot + b.rotY }));
 
     // The last plain bit of Kalawad Road, before the modelled shops begin
     const x0 = -606;
@@ -390,7 +418,7 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
         const [dx, dz] = [x - road.x, z - road.z];
         const lx = dx * cosR - dz * sinR;
         const run = near[near.length - 1];
-        if (lx > -640 && lx < REAL_TO + 4 && Math.abs(dx * sinR + dz * cosR) < 75) run.push(x, z);
+        if (lx > -640 && lx < ROUND.x - 21 && Math.abs(dx * sinR + dz * cosR) < 82) run.push(x, z);
         else if (run.length) near.push([]);
       };
       keep(flat[0], flat[1]);
@@ -427,9 +455,21 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
       const q = Math.abs(Math.sin(r));
       return { x: dx * cosR - dz * sinR, z: dx * sinR + dz * cosR, w: f.w * c + f.d * q, d: f.w * q + f.d * c };
     });
+    // the first rows of the surveyed city stand close behind
+    for (let i = 0; i < data.houses.length; i += 4) {
+      const [hx, hz, , k] = data.houses.slice(i, i + 4);
+      const x = (hx - road.x) * cosR - (hz - road.z) * sinR;
+      const z = (hx - road.x) * sinR + (hz - road.z) * cosR;
+      if (x < -640 || x > ROUND.x + 60 || Math.abs(z) > 90) continue;
+      const span = Math.hypot(HOUSE_SHAPES[k].w, HOUSE_SHAPES[k].d);
+      taken.push({ x, z, w: span, d: span });
+    }
+    const railway = data.rail.filter((r) => r.some((v, i) => i % 2 === 0 && Math.hypot(v - toScene(338, 0).x, r[i + 1] - toScene(338, 0).z) < 150)).map((line) => ({ w: 13, line }));
     const free = (x: number, z: number, w: number, d: number) => {
+      // the campus and Premvati keep their own ground
+      if (z < 0 && x > KALAWAD_FROM && x < 172) return false;
       if (taken.some((t) => Math.abs(t.x - x) < (t.w + w) / 2 + 0.8 && Math.abs(t.z - z) < (t.d + d) / 2 + 0.8)) return false;
-      return streets.every(({ w: sw, line }) => {
+      return [...streets, ...railway].every(({ w: sw, line }) => {
         for (let i = 0; i + 3 < line.length; i += 2) {
           const n = Math.ceil(Math.hypot(line[i + 2] - line[i], line[i + 3] - line[i + 1]) / 2) || 1;
           for (let k = 0; k <= n; k++) {
@@ -445,14 +485,14 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
     };
     for (const side of [-1, 1]) {
       for (const [front, minF, maxF, from, to, shopRow] of [
-        [21, 2, 5, -602, REAL_FROM + 3, true], [47, 3, 7, -602, REAL_TO - 8, false],
+        [21, 2, 5, -602, REAL_FROM + 3, true], [47, 3, 7, -602, ROUND.x - 26, false], [22, 2, 4, 352, ROUND.x - 26, true],
       ] as const) {
         for (let x = from; x < to; ) {
           const w = 12 + rnd() * 8;
           const d = 11 + rnd() * 3;
           const mid = x + w / 2;
           const z = side * (front + d / 2);
-          if (mid + w / 2 < to && Math.hypot(mid - ISLAND.x, z) > 58 && free(mid, z, w, d)) {
+          if (mid + w / 2 < to && Math.hypot(mid - ISLAND.x, z) > 58 && Math.hypot(mid - ROUND.x, z) > 58 && free(mid, z, w, d)) {
             const floors = minF + Math.floor(rnd() * (maxF - minF + 1));
             building(stretch, mid, z, w, d, floors, side === 1 ? Math.PI : 0, shopRow);
             footprints.push({ ...toScene(mid, z), w, d, h: floors * FLOOR + (shopRow ? 3.4 : 0) + 1, rotY: road.rot });
@@ -461,8 +501,7 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
         }
       }
     }
-    const still = (list: Placement3D[]) => list.map((p) => ({ ...p, ...toScene(p.x, p.z), rotY: road.rot + (p.rotY ?? 0) }));
-    const { scooters, cars, rickshaws } = real.parked;
+    const [scooters, cars, rickshaws] = (["scooters", "cars", "rickshaws"] as const).map((k) => [...real.parked[k], ...kalawad.parked[k]]);
     group.add(buildParkedScooters(still(scooters)), instances(carGeometry(), vMat, still(cars)), instances(rickshawGeometry(), vMat, still(rickshaws)));
     group.add(real.group, surface, buildVegetation(real.plants.map((p) => ({ ...p, ...toScene(p.x, p.z) })), isEvening));
     batchStatic(stretch);

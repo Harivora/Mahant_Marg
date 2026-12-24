@@ -17,6 +17,7 @@ import {
 import { buildCartPath3D, createRangoliTexture } from "./buildCartPath3D";
 import { addDepthFirst, batchStatic, instances } from "./batch3D";
 import { buildWalls3D, type Walls3D } from "./walls3D";
+import { RAMPS } from "./kalawad3D";
 import { buildCity3D, type City3D, buildParkedScooters } from "./city3D";
 import { buildCourtyard3D, createFreeSpotTest } from "./courtyard3D";
 import {
@@ -783,6 +784,22 @@ export interface BuiltCampus3D {
   obstacles: Array<{ x: number; z: number; r: number }>;
 }
 
+/** Level ground, left open where Kalawad Road goes down to pass under the railway. */
+function groundWithRamps(size: number): THREE.BufferGeometry {
+  const h = size / 2;
+  const shape = new THREE.Shape([[-h, -h], [h, -h], [h, h], [-h, h]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const c = Math.cos(0.343);
+  const s = Math.sin(0.343);
+  RAMPS.forEach(([from, to, half]) => {
+    const corners = [[from, -half], [to, -half], [to, half], [from, half]];
+    shape.holes.push(new THREE.Path(corners.map(([lx, lz]) => new THREE.Vector2(KALAWAD_X + lx * c + lz * s, -(KALAWAD_Z - lx * s + lz * c)))));
+  });
+  const geo = new THREE.ShapeGeometry(shape);
+  const uv = geo.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / size + 0.5, uv.getY(i) / size + 0.5);
+  return geo;
+}
+
 export function buildMandirCampus3D(
   venues: CampusVenue[],
   isEvening: boolean,
@@ -868,9 +885,9 @@ export function buildMandirCampus3D(
 
   // 1. Wide Continuous Ground Plane + Spacious Open Stone Courtyard Plaza (Zero Cramped Layout!)
   const outerEarth = new THREE.Mesh(
-    new THREE.PlaneGeometry(580, 580),
+    groundWithRamps(1160),
     new THREE.MeshStandardMaterial({
-      map: createGroundTexture(isEvening, 36),
+      map: createGroundTexture(isEvening, 72),
       roughness: 0.95,
     })
   );
@@ -881,7 +898,7 @@ export function buildMandirCampus3D(
 
   // Endless ground beyond the campus so the horizon dissolves into the haze instead of ending in an edge
   const farGround = new THREE.Mesh(
-    new THREE.PlaneGeometry(60000, 60000),
+    groundWithRamps(60000),
     new THREE.MeshBasicMaterial({ color: isEvening ? 0x6a5560 : 0xd5c7a8 })
   );
   farGround.rotation.x = -Math.PI / 2;
@@ -899,33 +916,19 @@ export function buildMandirCampus3D(
   courtyardFloor.receiveShadow = true;
   root.add(courtyardFloor);
 
-  // Wide Diagonal Kalawad Road (SH-23) strictly OUTSIDE Southern Campus Boundary
-  const kRoadMat = new THREE.MeshStandardMaterial({ map: createAsphaltTexture(isEvening, 32, 1.4), roughness: 0.88 });
+  // Kalawad Road, outside the southern boundary, is drawn with the city (kalawad3D)
   const sRoadMat = new THREE.MeshStandardMaterial({ map: createAsphaltTexture(isEvening, 1, 20), roughness: 0.88 });
   const dashMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24 });
-
-  const kalawadRd = new THREE.Group();
-  kalawadRd.position.set(KALAWAD_X, 0.05, KALAWAD_Z);
-  kalawadRd.rotation.y = 0.343;
-  const kSurface = new THREE.Mesh(new THREE.BoxGeometry(380, 0.16, 16), kRoadMat);
-  addRoadsides(kalawadRd, { length: 380, width: 16, axis: "x" }, 0, isEvening, 2.4);
-  kalawadRd.add(kSurface);
-  for (let rx = -165; rx <= 165; rx += 14) {
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.05, 0.48), dashMat);
-    dash.position.set(rx, 0.11, 0);
-    kalawadRd.add(dash);
-  }
-  root.add(kalawadRd);
 
   // Sahakar Nagar Main Rd running NNW-to-SSE (`rotation.y = +0.34`) strictly between Main Campus & Premvati!
   const sahakarRd = new THREE.Group();
   sahakarRd.position.set(66, 0.06, -12);
   sahakarRd.rotation.y = 0.34;
-  const sSurface = new THREE.Mesh(new THREE.BoxGeometry(11, 0.16, 235), sRoadMat);
-  sSurface.position.set(0, 0, -58); // runs on north between the neighbourhood blocks
+  const sSurface = new THREE.Mesh(new THREE.BoxGeometry(11, 0.16, 228), sRoadMat);
+  sSurface.position.set(0, 0, -61.5); // runs on north between the neighbourhood blocks
   sahakarRd.add(sSurface);
-  addRoadsides(sahakarRd, { length: 235, width: 11, axis: "z" }, -58, isEvening, 1.2);
-  for (let rz = -174; rz <= 50; rz += 12) {
+  addRoadsides(sahakarRd, { length: 228, width: 11, axis: "z" }, -61.5, isEvening, 1.2);
+  for (let rz = -174; rz <= 42; rz += 12) {
     const dash = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 5.5), dashMat);
     dash.position.set(0, 0.11, rz);
     sahakarRd.add(dash);
@@ -944,6 +947,33 @@ export function buildMandirCampus3D(
     root.add(wall);
     addWallDetail(root, x1, z1, x2, z2, haveliDarkMat, haveliStoneMat);
   };
+  // Along Kalawad Road the boundary is a low stone wall with a rust-red railing, so the Mandir shows through
+  const rustMat = new THREE.MeshStandardMaterial({ color: isEvening ? 0x5e2d22 : 0x8a3f2c, roughness: 0.6, metalness: 0.2 });
+  const buildRailing = (x1: number, z1: number, x2: number, z2: number) => {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const run = new THREE.Group();
+    run.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2);
+    run.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+    const add = (mat: THREE.Material, w: number, h: number, d: number, x: number, y: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, 0);
+      run.add(m);
+    };
+    add(haveliStoneMat, len, 0.85, 0.5, 0, 0.42);
+    add(haveliDarkMat, len, 0.14, 0.66, 0, 0.92);
+    for (const y of [1.12, 2.12]) add(rustMat, len, 0.07, 0.07, 0, y);
+    const posts = Math.max(1, Math.round(len / 3.6));
+    for (let i = 0; i <= posts; i++) {
+      const x = -len / 2 + (i * len) / posts;
+      add(haveliDarkMat, 0.5, 2.3, 0.6, x, 1.15);
+      add(haveliStoneMat, 0.66, 0.16, 0.76, x, 2.38);
+      if (i === posts) break;
+      const bars = Math.round(len / posts / 0.24);
+      for (let k = 2; k < bars - 1; k++) add(rustMat, 0.045, k % 2 ? 1.5 : 1.3, 0.045, x + ((k + 0.5) * len) / posts / bars, k % 2 ? 1.74 : 1.64);
+    }
+    addShadows(run);
+    root.add(run);
+  };
   buildCompoundWall(-108, 56, -108, -88);
   // North-East: the Sabhagruh's own East face is the boundary along Sahakar Nagar Rd, so the wall
   // stops at its corners instead of running through its East entrance and onto the footpath.
@@ -951,14 +981,14 @@ export function buildMandirCampus3D(
   buildCompoundWall(31.2, -88, 31.8, -84.4);  // to the Sabhagruh's North-East corner
   buildCompoundWall(39.9, -51.2, 44, -45);    // Sabhagruh's South-East corner to North pillar of Gate near Sabhagruh
   buildCompoundWall(48, -26, 73, 36);    // resumes from South pillar of Gate near Sabhagruh (100% solid!)
-  buildCompoundWall(73, 36, 38, 46);     // solid SE Mandir corner perimeter wall
-  buildCompoundWall(38, 46, -14, 65);    // solid Kalawad wall to East pillar of Main Entry Gate near Sankul
+  buildRailing(73, 36, 38, 46);     // SE Mandir corner
+  buildRailing(38, 46, -14, 65);    // along Kalawad Road to East pillar of Main Entry Gate near Sankul
   buildCompoundWall(-42, 74, -108, 56);  // West pillar of Main Entry Gate near Sankul to SW corner
 
   // Premvati / Chhatralay Compound Walls   ONLY 1 GATE (Premvati Gate opposite Sabhagruh Gate!)
   buildCompoundWall(64, -40, 67, -33);   // North pillar of Premvati Gate
   buildCompoundWall(78, -3, 88, 28);     // South pillar of Premvati Gate to SW Premvati corner
-  buildCompoundWall(88, 28, 148, 6);     // Parallel to Kalawad Rd North shoulder (NEVER touches Premvati or Kalawad Rd!)
+  buildRailing(88, 28, 148, 6);     // Parallel to Kalawad Rd North shoulder (NEVER touches Premvati or Kalawad Rd!)
   buildCompoundWall(148, 6, 144, -40);
   buildCompoundWall(144, -40, 64, -40);
 
@@ -979,19 +1009,6 @@ export function buildMandirCampus3D(
     x: tx,
     z: tz,
   }));
-  // Roadside shade trees along the south footpath of Kalawad Road (outside the campus wall)
-  {
-    const th = 0.343;
-    for (let lx = -150; lx <= 150; lx += 24) {
-      const lz = 13.2;
-      plants.push({
-        kind: Math.abs(lx / 24) % 2 === 0 ? "neem" : "ashoka",
-        x: KALAWAD_X + lx * Math.cos(th) + lz * Math.sin(th),
-        z: KALAWAD_Z - lx * Math.sin(th) + lz * Math.cos(th),
-        scale: 1.05,
-      });
-    }
-  }
   const treeRadius: Record<string, number> = { neem: 3.6, ashoka: 1.5, palm: 1.4, shrub: 0, flowerShrub: 0 };
   obstacles = plants
     .filter((p) => treeRadius[p.kind] > 0)
@@ -1015,7 +1032,8 @@ export function buildMandirCampus3D(
         const lz = side * 10.9;
         const x = KALAWAD_X + lx * Math.cos(kth) + lz * Math.sin(kth);
         const z = KALAWAD_Z - lx * Math.sin(kth) + lz * Math.cos(kth);
-        if (onSahakar(x, z) || nearMainGate(x, z)) continue;
+        const sideStreet = side === 1 && [-98.5, -60.5, -23.5, 21].some((m) => Math.abs(lx - m) < 9);
+        if (onSahakar(x, z) || nearMainGate(x, z) || sideStreet) continue;
         lamps.push({
           x,
           z,
