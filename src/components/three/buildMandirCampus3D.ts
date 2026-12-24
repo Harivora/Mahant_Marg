@@ -7,6 +7,7 @@ import {
   type AnimatedWalker3D,
   placeDarshanDevotee,
   placeWalkingDevotee,
+  type DevoteeRole,
 } from "./buildCampusDevotees3D";
 import {
   createAbhishekAlcove3D,
@@ -14,8 +15,9 @@ import {
   createSwaminarayanGarbhagruh3D,
 } from "./buildSanctumAndDoors3D";
 import { buildCartPath3D, createRangoliTexture } from "./buildCartPath3D";
-import { batchStatic } from "./batch3D";
-import { buildCity3D, buildParkedScooters } from "./city3D";
+import { addDepthFirst, batchStatic, instances } from "./batch3D";
+import { buildWalls3D, type Walls3D } from "./walls3D";
+import { buildCity3D, type City3D, buildParkedScooters } from "./city3D";
 import { buildCourtyard3D, createFreeSpotTest } from "./courtyard3D";
 import {
   addWallDetail,
@@ -772,6 +774,11 @@ export interface BuiltCampus3D {
   windUniform: { value: number };
   /** Moves the Kalawad Road traffic; call every frame */
   updateTraffic: (tSec: number) => void;
+  /** Solid surfaces the free camera cannot pass */
+  walls: Walls3D;
+  city: City3D;
+  /** Moves the shadows of people who walk */
+  updatePeople: () => void;
   /** Tree trunks and canopies the camera must keep out of */
   obstacles: Array<{ x: number; z: number; r: number }>;
 }
@@ -874,11 +881,12 @@ export function buildMandirCampus3D(
 
   // Endless ground beyond the campus so the horizon dissolves into the haze instead of ending in an edge
   const farGround = new THREE.Mesh(
-    new THREE.PlaneGeometry(6000, 6000),
+    new THREE.PlaneGeometry(60000, 60000),
     new THREE.MeshBasicMaterial({ color: isEvening ? 0x6a5560 : 0xd5c7a8 })
   );
   farGround.rotation.x = -Math.PI / 2;
   farGround.position.y = -0.3;
+  farGround.name = "farGround";
   root.add(farGround);
 
   const plazaTex = createSubtleMarblePlazaTexture(isEvening);
@@ -1174,7 +1182,7 @@ export function buildMandirCampus3D(
   placeWalkingDevotee(
     sabhaComplex,
     animatedWalkers,
-    "woman",
+    "man",
     new THREE.Vector3(-14, 0.08, 25.5),
     new THREE.Vector3(10, 0.08, 25.5),
     0.55,
@@ -1211,14 +1219,14 @@ export function buildMandirCampus3D(
   placeWalkingDevotee(
     sankulGroup,
     animatedWalkers,
-    "woman",
+    "man",
     new THREE.Vector3(12, 0.08, 17.5),
     new THREE.Vector3(-14, 0.08, 17.5),
     0.48,
     6
   );
   placeDarshanDevotee(sankulGroup, animatedDarshans, "man", "darshan-standing", -4, 0.08, 14.5, 0, 7);
-  placeDarshanDevotee(sankulGroup, animatedDarshans, "child", "darshan-standing", -2.5, 0.08, 14.5, 0, 8);
+  placeDarshanDevotee(sankulGroup, animatedDarshans, "boy", "darshan-standing", -2.5, 0.08, 14.5, 0, 8);
   carveWindows(sankulGroup, facadeMats);
   addShadows(sankulGroup);
   root.add(sankulGroup);
@@ -1248,6 +1256,10 @@ export function buildMandirCampus3D(
     0.42,
     12
   );
+  // Men who serve and accompany the sants
+  placeDarshanDevotee(ashramGroup, animatedDarshans, "man", "darshan-standing", -6.2, 0.08, 23.8, 0.6, 13);
+  placeDarshanDevotee(ashramGroup, animatedDarshans, "man", "darshan-standing", 6.4, 0.08, 23.2, -0.5, 14);
+  placeDarshanDevotee(ashramGroup, animatedDarshans, "man", "darshan-sitting", 1.6, 0.24, 3.4, -0.9, 16);
   detailAshram(ashramGroup, facadeMats);
   carveWindows(ashramGroup, facadeMats);
   addShadows(ashramGroup);
@@ -1524,23 +1536,27 @@ export function buildMandirCampus3D(
   mandirGroup.add(centerDome, sideDomeL, sideDomeR, outerDomeL, outerDomeR);
 
   // HARIBHAKTOS DOING DARSHAN & PRADAKSHINA FLOW IN MAIN MANDIR & PARISAR!
-  const darshanQueue: Array<["man" | "woman" | "sant" | "child", "darshan-standing" | "darshan-sitting", number, number, number]> = [
+  const darshanQueue: Array<[DevoteeRole, "darshan-standing" | "darshan-sitting", number, number, number]> = [
     ["sant", "darshan-sitting", -2.8, 4.75, 3.4],
     ["sant", "darshan-sitting", 2.8, 4.75, 3.4],
     ["sant", "darshan-sitting", 0, 4.75, 2.9],
-    ["man", "darshan-standing", -7.5, 4.75, 4.2],
-    ["woman", "darshan-standing", -6.0, 4.75, 5.2],
-    ["man", "darshan-standing", -1.6, 4.75, 4.8],
-    ["woman", "darshan-standing", 1.6, 4.75, 4.8],
-    ["man", "darshan-standing", 6.2, 4.75, 4.5],
-    ["woman", "darshan-standing", 7.8, 4.75, 5.5],
-    ["child", "darshan-standing", 0.2, 4.75, 5.3],
-    ["man", "darshan-sitting", -3.6, 4.75, 6.9],
-    ["woman", "darshan-sitting", 3.6, 4.75, 6.9],
+    // men and boys stay behind the sants
+    ["man", "darshan-standing", -7.5, 4.75, 4.6],
+    ["man", "darshan-standing", -5.8, 4.75, 5.2],
+    ["man", "darshan-standing", -1.6, 4.75, 5.0],
+    ["man", "darshan-standing", 1.6, 4.75, 5.0],
+    ["man", "darshan-standing", 5.8, 4.75, 4.8],
+    ["boy", "darshan-standing", 0.2, 4.75, 5.4],
     ["man", "darshan-standing", -12.8, 4.75, 5.0],
-    ["woman", "darshan-standing", 12.8, 4.75, 5.0],
-    ["man", "darshan-standing", -9.2, 4.75, 6.8],
-    ["woman", "darshan-standing", 9.2, 4.75, 6.8],
+    // women and girls together at the back, with a clear gap
+    ["woman", "darshan-sitting", -2.4, 4.75, 9.4],
+    ["girl", "darshan-sitting", -0.9, 4.75, 9.7],
+    ["woman", "darshan-sitting", 0.8, 4.75, 9.4],
+    ["woman", "darshan-sitting", 2.4, 4.75, 9.6],
+    ["woman", "darshan-standing", 6.2, 4.75, 9.4],
+    ["woman", "darshan-standing", 7.9, 4.75, 9.7],
+    ["girl", "darshan-standing", 9.2, 4.75, 9.4],
+    ["woman", "darshan-standing", 12.4, 4.75, 9.6],
   ];
   darshanQueue.forEach(([role, pose, dx, dy, dz], idx) => {
     placeDarshanDevotee(mandirGroup, animatedDarshans, role, pose, dx, dy, dz, Math.PI, 20 + idx);
@@ -1568,7 +1584,7 @@ export function buildMandirCampus3D(
   placeWalkingDevotee(
     mandirGroup,
     animatedWalkers,
-    "woman",
+    "man",
     new THREE.Vector3(-14.0, 4.75, -10.6),
     new THREE.Vector3(14.0, 4.75, -10.6),
     0.4,
@@ -1577,9 +1593,9 @@ export function buildMandirCampus3D(
   placeWalkingDevotee(
     mandirGroup,
     animatedWalkers,
-    "man",
-    new THREE.Vector3(-12.5, 4.75, 10.2),
-    new THREE.Vector3(12.5, 4.75, 10.2),
+    "woman",
+    new THREE.Vector3(-4, 4.75, 10.9),
+    new THREE.Vector3(12.5, 4.75, 10.9),
     0.44,
     304
   );
@@ -1590,14 +1606,14 @@ export function buildMandirCampus3D(
     ["woman", "darshan-standing", 4.6, 6 * stepH, 12.5 + (stepsCount - 7) * stepD],
     ["man", "darshan-sitting", -6.4, 2 * stepH, 12.5 + (stepsCount - 3) * stepD],
     ["woman", "darshan-sitting", 6.4, 3 * stepH, 12.5 + (stepsCount - 4) * stepD],
-    ["child", "darshan-standing", 0.5, 8 * stepH, 12.5 + (stepsCount - 9) * stepD],
+    ["girl", "darshan-standing", 0.5, 8 * stepH, 12.5 + (stepsCount - 9) * stepD],
     ["man", "darshan-standing", -1.4, 10 * stepH, 12.5 + (stepsCount - 11) * stepD],
     ["woman", "darshan-standing", 1.8, 5 * stepH, 12.5 + (stepsCount - 6) * stepD],
   ].forEach(([role, pose, dx, dy, dz], idx) => {
     placeDarshanDevotee(
       mandirGroup,
       animatedDarshans,
-      role as "man" | "woman" | "child",
+      role as DevoteeRole,
       pose as "darshan-standing" | "darshan-sitting",
       dx as number,
       dy as number,
@@ -1610,14 +1626,14 @@ export function buildMandirCampus3D(
   // Devotees & Strolling Families across the Broad Marble Mandir Parisar Apron
   [
     [-11.0, 19.6, "man"], [-9.5, 20.0, "woman"], [-5.2, 20.9, "man"],
-    [-3.6, 21.1, "child"], [3.8, 20.4, "woman"], [5.2, 20.7, "man"],
-    [9.4, 19.4, "man"], [11.0, 19.8, "woman"], [-1.2, 21.5, "sant"],
+    [-3.6, 21.1, "boy"], [3.8, 20.4, "woman"], [5.2, 20.7, "man"],
+    [9.4, 19.4, "man"], [11.0, 19.8, "woman"], [-1.2, 21.5, "man"],
     [1.4, 21.3, "man"], [-7.8, 17.8, "woman"], [7.6, 17.5, "man"],
   ].forEach(([dx, dz, role], idx) => {
     placeDarshanDevotee(
       mandirGroup,
       animatedDarshans,
-      role as "man" | "woman" | "child" | "sant",
+      role as DevoteeRole,
       "darshan-standing",
       dx as number,
       0.3,
@@ -1650,7 +1666,7 @@ export function buildMandirCampus3D(
     placeDarshanDevotee(
       mandirGroup,
       animatedDarshans,
-      idx % 2 === 0 ? "man" : "woman",
+      idx < 3 ? "man" : "woman",
       "darshan-standing",
       -22.2 - idx * 1.15,
       0.08,
@@ -1682,13 +1698,7 @@ export function buildMandirCampus3D(
   towerR.position.x = 7.2;
   const archTop = new THREE.Mesh(new THREE.BoxGeometry(17.2, 2.8, 3.8), haveliDarkMat);
   archTop.position.set(0, 7.4, 0);
-  const domeL = createRibbedSamranDome3D(2.3, 2.7, haveliDarkMat, haveliStoneMat, goldMat, isEvening);
-  domeL.position.set(-7.2, 9.2, 0);
-  const domeR = createRibbedSamranDome3D(2.3, 2.7, haveliDarkMat, haveliStoneMat, goldMat, isEvening);
-  domeR.position.set(7.2, 9.2, 0);
-  const domeC = createRibbedSamranDome3D(2.8, 3.1, marbleMat, haveliDarkMat, goldMat, isEvening);
-  domeC.position.set(0, 8.85, 0);
-  gateGroup.add(towerL, towerR, archTop, domeL, domeR, domeC);
+  gateGroup.add(towerL, towerR, archTop);
   [-7.2, 7.2].forEach((tx) => {
     const towerDoor = createCarvedEntranceDoor3D(2.1, 2.8, haveliDarkMat, goldMat, jaliGlowMat, false);
     towerDoor.rotation.y = Math.PI;
@@ -1779,7 +1789,7 @@ export function buildMandirCampus3D(
     tbl.position.set(bx, 0.55, bz);
     chhatralayGroup.add(tbl);
     placeDarshanDevotee(chhatralayGroup, animatedDarshans, "man", "darshan-sitting", bx - 0.8, 0.08, bz - 1.15, 0, 320);
-    placeDarshanDevotee(chhatralayGroup, animatedDarshans, "woman", "darshan-sitting", bx + 0.8, 0.08, bz - 1.15, 0, 321);
+    placeDarshanDevotee(chhatralayGroup, animatedDarshans, "man", "darshan-sitting", bx + 0.8, 0.08, bz - 1.15, 0, 321);
     placeDarshanDevotee(chhatralayGroup, animatedDarshans, "student", "darshan-sitting", bx, 0.08, bz + 1.15, Math.PI, 322);
   });
 
@@ -1813,7 +1823,7 @@ export function buildMandirCampus3D(
   placeWalkingDevotee(
     chhatralayGroup,
     animatedWalkers,
-    "woman",
+    "man",
     new THREE.Vector3(-14, 0.08, -0.5),
     new THREE.Vector3(-18, 0.08, 8.5),
     0.42,
@@ -1822,7 +1832,7 @@ export function buildMandirCampus3D(
   placeWalkingDevotee(
     chhatralayGroup,
     animatedWalkers,
-    "child",
+    "boy",
     new THREE.Vector3(-13.2, 0.08, -0.2),
     new THREE.Vector3(-17.2, 0.08, 8.5),
     0.42,
@@ -1839,7 +1849,7 @@ export function buildMandirCampus3D(
   );
   placeDarshanDevotee(chhatralayGroup, animatedDarshans, "student", "darshan-standing", -10, 0.08, 4.2, 0.2, 82);
   placeDarshanDevotee(chhatralayGroup, animatedDarshans, "man", "darshan-standing", -3.5, 0.08, 4.2, 0, 83);
-  placeDarshanDevotee(chhatralayGroup, animatedDarshans, "woman", "darshan-standing", -2.0, 0.08, 4.2, -0.2, 84);
+  placeDarshanDevotee(chhatralayGroup, animatedDarshans, "man", "darshan-standing", -2.0, 0.08, 4.2, -0.2, 84);
   placeDarshanDevotee(chhatralayGroup, animatedDarshans, "student", "darshan-standing", -7.5, 0.08, 4.0, 0.1, 327);
   carveWindows(chhatralayGroup, facadeMats);
   addShadows(chhatralayGroup);
@@ -1868,15 +1878,16 @@ export function buildMandirCampus3D(
   });
 
   // Walking Haribhaktos & Families inside the courtyard and at the Main Gate (all clear of the golf-car path)
-  const courtyardWalkPaths: Array<[ "man" | "woman" | "child" | "sant", number, number, number, number, number ]> = [
-    ["man", -20, -4, -5, 16, 0.52],
-    ["woman", -18, 12, -4, -6, 0.48],
-    ["child", -16.8, 12, -3, -5.5, 0.48],
+  // Women and girls keep to the middle of the courtyard, far from the path and from every sant.
+  const courtyardWalkPaths: Array<[DevoteeRole, number, number, number, number, number]> = [
+    ["man", -25, -2.5, -10, -2.5, 0.52],
+    ["man", -18, 12, -22, 1, 0.48],
+    ["boy", -16.8, 12, -20.8, 1, 0.48],
     ["sant", -22, -6.5, -8, -9.5, 0.4], // beside (not on) the golf-car path
-    ["man", -8, 22, -16, 4, 0.56],
-    ["woman", -14, 24, -4, 24, 0.46],
+    ["man", -27, 14, -28, 2, 0.56],
+    ["woman", -13, 27.5, -3, 27.5, 0.46],
     ["man", -26, 65, -24, 71, 0.5],
-    ["woman", -30, 66, -27, 72, 0.46],
+    ["man", -30, 66, -27, 72, 0.46],
   ];
   courtyardWalkPaths.forEach(([role, x1, z1, x2, z2, spd], idx) => {
     placeWalkingDevotee(
@@ -2000,7 +2011,6 @@ export function buildMandirCampus3D(
     const spriteMat = new THREE.SpriteMaterial({
       map: createLabelSpriteTexture(venue.shortEn, "", false, isEvening),
       transparent: true,
-      depthTest: false,
     });
     const sprite = new THREE.Sprite(spriteMat);
     const labelY =
@@ -2049,14 +2059,47 @@ export function buildMandirCampus3D(
     batchStatic(d.torso, new Set([d.head]));
     batchStatic(figure, new Set([d.torso]));
     keep.add(figure);
+    figure.add(...d.far);
   });
+  animatedWalkers.forEach((w) => w.group.add(...w.far));
   landmarks.forEach((g) => batchStatic(g, keep));
   batchStatic(root, new Set([...keep, ...landmarks]));
 
+  // People throw one simple shadow each, drawn together
+  const people = [...animatedDarshans.map((d) => d.torso.parent!), ...animatedWalkers.map((w) => w.group)];
+  people.forEach((p) => p.traverse((o) => (o.castShadow = false)));
+  const shade = instances(
+    new THREE.CapsuleGeometry(0.2, 1.15, 2, 6).translate(0, 0.8, 0),
+    new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
+    people.map(() => ({ x: 0, z: 0 }))
+  );
+  shade.name = "people";
+  shade.receiveShadow = false;
+  const seatedShape = new THREE.Matrix4().makeScale(1.25, 0.6, 1.25);
+  const shadeAt = new THREE.Matrix4();
+  const updatePeople = (all = false) => {
+    people.forEach((p, i) => {
+      if (!all && i < animatedDarshans.length) return;
+      p.updateWorldMatrix(all, false);
+      shadeAt.copy(p.matrixWorld);
+      if (i < animatedDarshans.length && animatedDarshans[i].torso.position.y < 0.6) shadeAt.multiply(seatedShape);
+      shade.setMatrixAt(i, shadeAt);
+    });
+    shade.instanceMatrix.needsUpdate = true;
+  };
+  updatePeople(true);
+  root.add(shade);
+
+  addDepthFirst([...landmarks, root], keep);
+
   const city = buildCity3D({ isEvening, lowQuality, road: { x: KALAWAD_X, z: KALAWAD_Z, rot: 0.343 } });
   root.add(city.group);
+  const walls = buildWalls3D(root, new Set(people));
 
   return {
+    walls,
+    city,
+    updatePeople,
     root,
     trackCurve,
     pathHeightAt: cartPath.heightAt,

@@ -8,10 +8,8 @@ import {
   EllipsisVertical,
   Maximize2,
   Minimize2,
-  Moon,
   Play,
   QrCode,
-  Sun,
   Timer,
   Volume2,
   VolumeX,
@@ -20,6 +18,7 @@ import type { CampusVenue, FlattenedStop, UtsavDataset } from "@/types/utsav";
 import { flattenUtsavStops } from "@/lib/flatten";
 import { toGujaratiDigits } from "@/lib/gujarati";
 import { buildSchedule, demoLimitAt, formatInstant, istDateISO, locate, loopShareBetween, type LiveSource } from "@/lib/schedule";
+import { isAfterDark } from "@/lib/sun";
 import { useLiveClock } from "@/lib/useLiveClock";
 import { fitGpsToCanvas, type LiveGps, type MapGps } from "@/lib/gps";
 import {
@@ -104,8 +103,6 @@ const CampusMap3D = dynamic(() => import("@/components/CampusMap3D").then((m) =>
 export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperienceProps) {
   const [dataset, setDataset] = useState<UtsavDataset>(initialDataset);
   const [language, setLanguage] = useState<"en" | "gu">(initialDataset.config.defaultLanguage || "en");
-  // Opens in daytime unless the admin chose otherwise
-  const [theme, setTheme] = useState<ThemeName>(initialDataset.config.defaultTheme || "sandstone");
   // Sound and voice always start OFF. Narration only plays when "Listen" is pressed.
   const [soundOn, setSoundOn] = useState<boolean>(false);
   const [isKioskMode, setIsKioskMode] = useState<boolean>(false);
@@ -126,6 +123,8 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
   const [browseIdx, setBrowseIdx] = useState<number | null>(null);
 
   const clock = useLiveClock(serverNowMs);
+  // Day and night follow the real sun over Rajkot
+  const theme: ThemeName = isAfterDark(clock.nowMs) ? "evening" : "sandstone";
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const ui = getUi(theme);
@@ -441,16 +440,6 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
             >
               <Box className="w-3.5 h-3.5" />
               <span>{viewDimension === "3d" ? "3D" : "2D"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTheme((v) => (v === "evening" ? "sandstone" : "evening"))}
-              className={iconBtn}
-              title={isEvening ? t("Day view", "દિવસ") : t("Evening view", "સાંજ")}
-              aria-label={isEvening ? t("Day view", "દિવસ") : t("Evening view", "સાંજ")}
-            >
-              {isEvening ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-indigo-800" />}
-              <span className="sm:hidden">{isEvening ? t("Day", "દિવસ") : t("Evening", "સાંજ")}</span>
             </button>
             {dataset.config.enableSound && (
               <button

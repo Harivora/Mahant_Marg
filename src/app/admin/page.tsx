@@ -772,22 +772,6 @@ export default function AdminPortalPage() {
                 />
               </div>
               <div>
-                <label className="block text-slate-300 font-semibold mb-1">Default Theme</label>
-                <select
-                  value={draftConfig.defaultTheme}
-                  onChange={(e) =>
-                    setDraftConfig({
-                      ...draftConfig,
-                      defaultTheme: e.target.value as "evening" | "sandstone",
-                    })
-                  }
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 p-2.5"
-                >
-                  <option value="sandstone">Day (Devotional Sandstone)</option>
-                  <option value="evening">Evening (Illuminated)</option>
-                </select>
-              </div>
-              <div>
                 <label className="block text-slate-300 font-semibold mb-1">Default Language</label>
                 <select
                   value={draftConfig.defaultLanguage}

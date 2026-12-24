@@ -44,7 +44,7 @@ function paint(out: number[], hex: number, light: number) {
 export function clothTube(rowsIn: ClothRow[], o: ClothOptions): THREE.BufferGeometry {
   const rows = [...rowsIn].sort((a, b) => a[1] - b[1]);
   const { low } = figureDetail;
-  const seg = low ? Math.max(8, Math.round((o.segments ?? 24) / 3)) : o.segments ?? 24;
+  const seg = low ? Math.max(7, Math.round((o.segments ?? 24) / 4)) : o.segments ?? 24;
   const phi0 = o.phi0 ?? -Math.PI;
   const phi1 = o.phi1 ?? Math.PI;
   const closed = phi1 - phi0 > Math.PI * 2 - 1e-3;
@@ -102,7 +102,7 @@ export interface RibbonOptions {
  */
 export function clothRibbon(path: Array<{ p: THREE.Vector3; out: THREE.Vector3 }>, o: RibbonOptions): THREE.BufferGeometry {
   const { low } = figureDetail;
-  const steps = low ? 9 : o.steps ?? 22;
+  const steps = low ? 6 : o.steps ?? 22;
   const across = low ? 2 : o.across ?? 8;
   const curve = new THREE.CatmullRomCurve3(path.map((q) => q.p));
   const outs = new THREE.CatmullRomCurve3(path.map((q) => q.out));

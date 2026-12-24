@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { batchStatic } from "./batch3D";
 import { clothRibbon, clothTube, figureDetail, onBody, type ClothRow } from "./cloth3D";
 
-export type DevoteeRole = "man" | "woman" | "child" | "sant" | "student" | "swami";
+export type DevoteeRole = "man" | "woman" | "boy" | "girl" | "sant" | "student" | "swami";
 export type DevoteePose = "darshan-standing" | "darshan-sitting" | "walk" | "seated";
 
 /** Limbs a walk cycle can move. Knees and elbows are optional extras that make the gait read as human. */
@@ -25,11 +26,15 @@ export interface AnimatedWalker3D extends WalkLimbs {
   end: THREE.Vector3;
   speed: number;
   phase: number;
+  /** One-piece copies for a distant camera: left foot forward, standing, right foot forward */
+  far: THREE.Object3D[];
 }
 
 export interface AnimatedDarshan3D {
   head: THREE.Object3D;
   torso: THREE.Object3D;
+  /** One-piece copy for a distant camera */
+  far: THREE.Object3D[];
   phase: number;
 }
 
@@ -93,9 +98,10 @@ function cached(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeom
 }
 const sphereGeo = () => cached("sphere", () => new THREE.SphereGeometry(1, 14, 10));
 const lowSphereGeo = () => cached("sphereLow", () => new THREE.SphereGeometry(1, 8, 6));
-const cylGeo = (rt: number, rb: number, h: number, seg = 10) =>
+const tinySphereGeo = () => cached("sphereTiny", () => new THREE.SphereGeometry(1, 5, 4));
+const cylGeo = (rt: number, rb: number, h: number, segments = 10, seg = figureDetail.low ? 6 : segments) =>
   cached(`cyl${rt}_${rb}_${h}_${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg));
-const torusGeo = (r: number, tube: number, radial = 6, tubular = 20) =>
+const torusGeo = (r: number, tube: number, r0 = 6, t0 = 20, radial = figureDetail.low ? 3 : r0, tubular = figureDetail.low ? 9 : t0) =>
   cached(`tor${r}_${tube}_${radial}_${tubular}`, () => new THREE.TorusGeometry(r, tube, radial, tubular));
 const boxGeo = () => cached("box", () => new THREE.BoxGeometry(1, 1, 1));
 
@@ -127,6 +133,11 @@ class PartBuilder {
     _scl.set(t.sx ?? 1, t.sy ?? 1, t.sz ?? 1);
     _mat.compose(_pos, _quat, _scl);
     g.applyMatrix4(_mat);
+    if (figureDetail.low) {
+      // Features thinner than a finger are smaller than a pixel from afar
+      g.computeBoundingSphere();
+      if (g.boundingSphere!.radius < 0.026) return this;
+    }
     const n = g.attributes.position.count;
     const arr = new Float32Array(n * 3);
     _col.setHex(color);
@@ -154,7 +165,8 @@ class PartBuilder {
   sphere(color: number, x: number, y: number, z: number, sx: number, sy = sx, sz = sx, low = false): this {
     // Beads, buttons and the like cannot be seen from afar
     if (figureDetail.low && Math.max(sx, sy, sz) < 0.02) return this;
-    return this.add(low || figureDetail.low ? lowSphereGeo() : sphereGeo(), color, x, y, z, { sx, sy, sz });
+    const round = figureDetail.low ? (Math.max(sx, sy, sz) < 0.08 ? tinySphereGeo : lowSphereGeo) : low ? lowSphereGeo : sphereGeo;
+    return this.add(round(), color, x, y, z, { sx, sy, sz });
   }
 
   build(): THREE.Mesh {
@@ -177,7 +189,8 @@ export function createDevoteeFigure3D(role: DevoteeRole, pose: DevoteePose, seed
   const isSant = role === "sant" || isSwami;
   const isWoman = role === "woman";
   const isStudent = role === "student";
-  const isChild = role === "child";
+  const isGirl = role === "girl";
+  const isChild = isGirl || role === "boy";
   const elder = !isSant && !isChild && !isStudent && h % 7 === 3;
 
   const skin = isSwami ? 0xc98f60 : pick(SKIN_TONES, h >> 3);
@@ -188,7 +201,6 @@ export function createDevoteeFigure3D(role: DevoteeRole, pose: DevoteePose, seed
   const hairColor = elder ? HAIR_GREY : HAIR_DARK;
   const [saffron, saffronLight, saffronDeep] = isSwami ? SAFFRONS[0] : pick(SAFFRONS, h >> 6);
   // Who wears what: men in kurtas or shirts, women in sarees or suits, girls in chaniya choli
-  const isGirl = isChild && h % 2 === 1;
   const suit = isWoman && h % 4 === 2;
   const shirt = isStudent || (role === "man" && h % 4 === 0);
   const jacket = role === "man" && !shirt && h % 3 === 0;
@@ -208,6 +220,7 @@ export function createDevoteeFigure3D(role: DevoteeRole, pose: DevoteePose, seed
   const seated = pose === "darshan-sitting" || pose === "seated";
 
   const group = new THREE.Group();
+  group.userData.role = role;
 
   // ---- pivots
   const hipY = pose === "darshan-sitting" ? 0.13 : pose === "seated" ? 0.5 : 0.92;
@@ -701,6 +714,28 @@ export function applyWalkPose(limbs: WalkLimbs, stride: number, lerp = 1): void 
   set(limbs.rightElbow, -0.15 - Math.max(0, -s) * 0.8);
 }
 
+/** The same person built plainly and in one piece, once for each stride given. */
+function farFigure(role: DevoteeRole, pose: DevoteePose, seedIdx: number, strides: number[]): THREE.Object3D[] {
+  figureDetail.low = true;
+  const copies = strides.map((stride) => {
+    const rig = createDevoteeFigure3D(role, pose, seedIdx);
+    if (stride) applyWalkPose(rig, stride);
+    batchStatic(rig.group);
+    rig.group.traverse((o) => (o.castShadow = false));
+    rig.group.visible = false;
+    return rig.group;
+  });
+  figureDetail.low = false;
+  return copies;
+}
+
+/** Swaps a person between the full figure (`index` -1) and one of the plain copies. */
+export function showFar(figure: THREE.Object3D, far: THREE.Object3D[], index: number): void {
+  const shown = far.findIndex((f) => f.visible);
+  if (shown === index) return;
+  figure.children.forEach((c) => (c.visible = index < 0 ? !far.includes(c) : c === far[index]));
+}
+
 function shadows(root: THREE.Object3D) {
   root.traverse((c) => {
     if ((c as THREE.Mesh).isMesh) {
@@ -734,6 +769,7 @@ export function placeDarshanDevotee(
     head: rig.head,
     torso: rig.torso,
     phase: seedIdx * 0.85,
+    far: farFigure(role, pose, seedIdx, [0]),
   });
 }
 
@@ -769,5 +805,6 @@ export function placeWalkingDevotee(
     end,
     speed,
     phase: seedIdx * 1.13,
+    far: farFigure(role, "walk", seedIdx, [0.42, 0, -0.42]),
   });
 }

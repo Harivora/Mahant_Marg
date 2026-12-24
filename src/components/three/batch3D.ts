@@ -99,6 +99,48 @@ export function batchStatic(group: THREE.Object3D, skip: ReadonlySet<THREE.Objec
   });
 }
 
+const DEPTH_ONLY = () =>
+  new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+
+/**
+ * Adds an invisible copy of each group's big still surfaces that only fills the depth buffer, drawn
+ * first. The costly stone shading then runs once per pixel instead of once per wall behind a wall.
+ */
+export function addDepthFirst(groups: THREE.Object3D[], skip: ReadonlySet<THREE.Object3D>): void {
+  const [a, b, c, ab, ac, cross] = Array.from({ length: 6 }, () => new THREE.Vector3());
+  groups.forEach((group) => {
+    const parts: THREE.BufferGeometry[] = [];
+    group.children.forEach((o) => {
+      const mesh = o as THREE.Mesh;
+      if (skip.has(o) || !mesh.isMesh || o instanceof THREE.InstancedMesh || Array.isArray(mesh.material)) return;
+      const m = mesh.material;
+      if (m.transparent || m.alphaTest > 0 || m.side !== THREE.FrontSide || m.polygonOffset || !m.depthWrite) return;
+      // Only the big faces: they hide the most, and carving would cost more than it saves
+      const pos = mesh.geometry.getAttribute("position");
+      const index = mesh.geometry.index;
+      const count = index ? index.count : pos.count;
+      const kept: number[] = [];
+      mesh.updateMatrix();
+      for (let i = 0; i + 2 < count; i += 3) {
+        [a, b, c].forEach((v, k) => v.fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrix));
+        if (cross.crossVectors(ab.subVectors(b, a), ac.subVectors(c, a)).length() / 2 < 0.8) continue;
+        kept.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+      }
+      if (!kept.length) return;
+      parts.push(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(kept, 3)));
+    });
+    if (!parts.length) return;
+    const merged = mergeGeometries(parts, false);
+    parts.forEach((p) => p.dispose());
+    if (!merged) return;
+    const out = new THREE.Mesh(merged, DEPTH_ONLY());
+    out.name = "depthFirst";
+    out.renderOrder = -5;
+    out.raycast = () => {};
+    group.add(out);
+  });
+}
+
 /** Colours a geometry with one flat vertex colour and strips it to the attributes used for merging. */
 export function tinted(geo: THREE.BufferGeometry, color: number): THREE.BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo;

@@ -180,16 +180,21 @@ function pennants(places: Placement3D[], wind: { value: number }): THREE.Object3
   return [instances(pole, vertexMat(0.5), places), instances(cloth, clothMat, places)];
 }
 
-const CROWD: Array<[DevoteeRole, number]> = [
-  ["man", 401], ["woman", 402], ["man", 405], ["woman", 407], ["child", 409], ["man", 412], ["woman", 415], ["sant", 418],
+type Look = [DevoteeRole, number];
+/** Only men, boys and sants stand along Swamishri's path. */
+const PATH_CROWD: Look[] = [
+  ["man", 401], ["man", 402], ["man", 405], ["boy", 407], ["man", 409], ["man", 412], ["boy", 415], ["sant", 418],
 ];
+/** Women and girls have their own place in the middle of the courtyard. */
+const WOMEN: Look[] = [["woman", 402], ["woman", 407], ["girl", 409], ["woman", 415], ["woman", 421], ["girl", 430]];
+const WOMEN_AREA = { x: -8, z: 18, cols: 6, rows: 4 };
 
 /**
  * One frozen namaste figure per look, baked to a single geometry. Each stop gets its own instanced
  * set so stops out of view are skipped, and swaps to plainer figures when the camera is far away.
  * A simple stand-in body casts the shadows.
  */
-function crowdMeshes(stops: Placement3D[][]): THREE.Object3D[] {
+function crowdMeshes(stops: Placement3D[][], crowd: Look[]): THREE.Object3D[] {
   const all = stops.flat();
   if (!all.length) return [];
   const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
@@ -197,7 +202,7 @@ function crowdMeshes(stops: Placement3D[][]): THREE.Object3D[] {
   proxy.receiveShadow = false;
   const bake = (low: boolean) => {
     figureDetail.low = low;
-    const looks = CROWD.map(([role, seed]) => {
+    const looks = crowd.map(([role, seed]) => {
       const holder = new THREE.Group();
       holder.add(createDevoteeFigure3D(role, "darshan-standing", seed).group);
       batchStatic(holder);
@@ -213,10 +218,10 @@ function crowdMeshes(stops: Placement3D[][]): THREE.Object3D[] {
     const cz = places.reduce((sum, p) => sum + p.z, 0) / places.length;
     const lod = new THREE.LOD();
     lod.position.set(cx, 0, cz);
-    for (const [looks, distance] of [[near, 0], [far, 42]] as const) {
+    for (const [looks, distance] of [[near, 0], [far, 24]] as const) {
       const level = new THREE.Group();
       looks.forEach((look, k) => {
-        const mine = places.filter((_, n) => n % CROWD.length === k).map((p) => ({ ...p, x: p.x - cx, z: p.z - cz }));
+        const mine = places.filter((_, n) => n % crowd.length === k).map((p) => ({ ...p, x: p.x - cx, z: p.z - cz }));
         if (!look || !mine.length) return;
         const mesh = instances(look.geometry, look.material as THREE.Material, mine);
         mesh.castShadow = false;
@@ -278,6 +283,21 @@ export function buildCourtyard3D({ curve, stations, trees, spot, wind }: Courtya
     }
   });
 
+  // Staggered rows facing the Mandir
+  const women: Placement3D[] = [];
+  const facing = Math.atan2(22 - WOMEN_AREA.x, 8 - WOMEN_AREA.z);
+  for (let r = 0; r < WOMEN_AREA.rows; r++) {
+    for (let c = 0; c < WOMEN_AREA.cols; c++) {
+      const across = (c - (WOMEN_AREA.cols - 1) / 2) * 1.25 + (r % 2) * 0.6 + (rnd() - 0.5) * 0.25;
+      const back = -r * 1.35 + (rnd() - 0.5) * 0.2;
+      const x = WOMEN_AREA.x + across * Math.cos(facing) + back * Math.sin(facing);
+      const z = WOMEN_AREA.z - across * Math.sin(facing) + back * Math.cos(facing);
+      if (!spot.isFree(x, z, 0.36, 12)) continue;
+      spot.claim(x, z, 0.36);
+      women.push({ x, y: 0.08, z, rotY: facing + (rnd() - 0.5) * 0.25, scale: 0.97 + rnd() * 0.06 });
+    }
+  }
+
   const flags: Placement3D[] = [];
   const pots: Placement3D[] = [];
   const step = 2.5 / length;
@@ -315,6 +335,9 @@ export function buildCourtyard3D({ curve, stations, trees, spot, wind }: Courtya
   if (pots.length) group.add(instances(potGeometry(), vertexMat(), pots));
   if (benches.length) group.add(instances(benchGeometry(), vertexMat(0.6), benches));
   if (flags.length) group.add(...pennants(flags, wind));
-  group.add(...crowdMeshes(crowd));
+  const womenArea = new THREE.Group();
+  womenArea.name = "womenArea";
+  womenArea.add(...crowdMeshes([women], WOMEN));
+  group.add(...crowdMeshes(crowd, PATH_CROWD), womenArea);
   return group;
 }

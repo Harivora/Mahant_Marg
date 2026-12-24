@@ -1,14 +1,5 @@
 import * as THREE from "three";
 
-export interface Sky3D {
-  mesh: THREE.Mesh;
-  /** Unit vector pointing at the sun; the directional light uses the same one */
-  sunDirection: THREE.Vector3;
-  /** Colour of the haze at the horizon, used for the scene fog */
-  horizonColor: THREE.Color;
-  update: (tSec: number) => void;
-}
-
 const VERT = /* glsl */ `
   varying vec3 vDir;
   void main() {
@@ -69,7 +60,7 @@ const FRAG = /* glsl */ `
       col = mix(uHorizon, uMid, smoothstep(0.0, 0.32, h));
       col = mix(col, uZenith, smoothstep(0.22, 0.9, h));
     } else {
-      col = mix(uHorizon, uGround, smoothstep(0.0, -0.18, h));
+      col = mix(uGround, uHorizon, smoothstep(-0.45, -0.12, h));
     }
 
     // sun disc, halo and bloom
@@ -106,46 +97,67 @@ const FRAG = /* glsl */ `
   }
 `;
 
-/** Procedural sky: gradient, sun, drifting clouds and, at dusk, stars. */
-export function buildSky3D(isEvening: boolean): Sky3D {
-  const palette = isEvening
-    ? {
-        zenith: 0x161d44,
-        mid: 0x6b4272,
-        horizon: 0xf0985a,
-        ground: 0x4d3c44,
-        sun: 0xff9a4d,
-        cloudLit: 0xffb27a,
-        cloudShade: 0x5b3f6b,
-        cover: 0.55,
-        stars: 1,
-        dir: new THREE.Vector3(-0.78, 0.2, 0.5),
-      }
-    : {
-        zenith: 0x2f6fc4,
-        mid: 0x79aee3,
-        horizon: 0xe6ecf0,
-        ground: 0xcfc3a6,
-        sun: 0xfff0cf,
-        cloudLit: 0xffffff,
-        cloudShade: 0xa9bad0,
-        cover: 0.5,
-        stars: 0,
-        dir: new THREE.Vector3(0.55, 0.72, 0.46),
-      };
-  const sunDirection = palette.dir.clone().normalize();
+/** The scene is turned this far from true north, so that Kalawad Road runs as modelled. */
+const NORTH_TURN = 0.2068;
+
+interface Mood {
+  alt: number;
+  zenith: number; mid: number; horizon: number; ground: number;
+  glow: number; cloudLit: number; cloudShade: number; stars: number;
+  key: number; keyI: number;
+  hemiSky: number; hemiGround: number; hemiI: number;
+  env: number; far: number;
+}
+
+/** The look of the sky and the light for each height of the sun, from deep night to full day. */
+const MOODS: Mood[] = [
+  { alt: -14, zenith: 0x050916, mid: 0x0b1330, horizon: 0x22264a, ground: 0x14141f, glow: 0x000000, cloudLit: 0x252c4c, cloudShade: 0x0d1226, stars: 1, key: 0x9fb4ff, keyI: 1.7, hemiSky: 0x8c96d8, hemiGround: 0x5a4450, hemiI: 1.15, env: 0.3, far: 0x23202c },
+  { alt: -6, zenith: 0x111a40, mid: 0x3a3468, horizon: 0x9a5f5c, ground: 0x2e2833, glow: 0x7a3a24, cloudLit: 0x7a5470, cloudShade: 0x2c2547, stars: 0.7, key: 0x9fb4ff, keyI: 0.9, hemiSky: 0x8a88d0, hemiGround: 0x543c48, hemiI: 1.0, env: 0.3, far: 0x3e3440 },
+  { alt: -2.2, zenith: 0x1c2a5c, mid: 0x6b4272, horizon: 0xe08a58, ground: 0x4d3c44, glow: 0xd87a40, cloudLit: 0xe89a74, cloudShade: 0x5b3f6b, stars: 0.25, key: 0xffa763, keyI: 0, hemiSky: 0x8b7fd0, hemiGround: 0x4a3036, hemiI: 0.72, env: 0.3, far: 0x6a5560 },
+  { alt: 0, zenith: 0x2c4a8a, mid: 0x9a7596, horizon: 0xf4a566, ground: 0x7d6a5e, glow: 0xff9a4d, cloudLit: 0xffb98a, cloudShade: 0x7a6288, stars: 0, key: 0xff9d58, keyI: 0.9, hemiSky: 0xb3a5d2, hemiGround: 0x7a5a4a, hemiI: 0.8, env: 0.32, far: 0x9a8272 },
+  { alt: 7, zenith: 0x3a6fb8, mid: 0x9db6d6, horizon: 0xf6d6a8, ground: 0xc2ae8c, glow: 0xffc98a, cloudLit: 0xffecd2, cloudShade: 0xa9a6bc, stars: 0, key: 0xffcb92, keyI: 2.1, hemiSky: 0xe2e2ee, hemiGround: 0xcfa680, hemiI: 0.85, env: 0.32, far: 0xbdae8a },
+  { alt: 20, zenith: 0x2f6fc4, mid: 0x79aee3, horizon: 0xe6ecf0, ground: 0xcfc3a6, glow: 0xfff0cf, cloudLit: 0xffffff, cloudShade: 0xa9bad0, stars: 0, key: 0xfff0d2, keyI: 2.15, hemiSky: 0xeef1f5, hemiGround: 0xdab48a, hemiI: 0.9, env: 0.3, far: 0xc6bc98 },
+];
+
+export interface SkyLight {
+  /** Toward the light that casts shadows: the sun by day, the moon by night */
+  direction: THREE.Vector3;
+  key: THREE.Color;
+  keyIntensity: number;
+  hemiSky: THREE.Color;
+  hemiGround: THREE.Color;
+  hemiIntensity: number;
+  environment: number;
+  horizon: THREE.Color;
+  /** Sunlit side of the clouds */
+  cloud: THREE.Color;
+  /** Colour of the open land beyond the campus */
+  far: THREE.Color;
+}
+
+export interface Sky3D {
+  mesh: THREE.Mesh;
+  light: SkyLight;
+  /** Puts the sun at this height above the horizon and compass bearing, both in degrees */
+  setSun: (altitude: number, azimuth: number) => void;
+  update: (tSec: number) => void;
+}
+
+/** Real sky for the hour: gradient, sun, drifting clouds and, after dusk, stars. */
+export function buildSky3D(): Sky3D {
+  const color = () => ({ value: new THREE.Color() });
   const uniforms = {
     uTime: { value: 0 },
-    uSunDir: { value: sunDirection },
-    uZenith: { value: new THREE.Color(palette.zenith) },
-    uMid: { value: new THREE.Color(palette.mid) },
-    uHorizon: { value: new THREE.Color(palette.horizon) },
-    uGround: { value: new THREE.Color(palette.ground) },
-    uSunColor: { value: new THREE.Color(palette.sun) },
-    uCloudLit: { value: new THREE.Color(palette.cloudLit) },
-    uCloudShade: { value: new THREE.Color(palette.cloudShade) },
-    uCover: { value: palette.cover },
-    uStars: { value: palette.stars },
+    uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+    uZenith: color(),
+    uMid: color(),
+    uHorizon: color(),
+    uGround: color(),
+    uSunColor: color(),
+    uCloudLit: color(),
+    uCloudShade: color(),
+    uCover: { value: 0.52 },
+    uStars: { value: 0 },
   };
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(400, 32, 20),
@@ -159,15 +171,75 @@ export function buildSky3D(isEvening: boolean): Sky3D {
     })
   );
   mesh.frustumCulled = false;
-  mesh.renderOrder = -10;
+  mesh.renderOrder = 10; // after everything solid, so clouds are only worked out where sky shows
   // keep the dome centred on the camera so it never parallaxes
   mesh.onBeforeRender = (_r, _s, camera) => {
     mesh.position.copy(camera.position);
+    mesh.updateMatrixWorld();
+    mesh.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld);
   };
+
+  const light: SkyLight = {
+    direction: new THREE.Vector3(0, 1, 0),
+    key: new THREE.Color(),
+    keyIntensity: 0,
+    hemiSky: new THREE.Color(),
+    hemiGround: new THREE.Color(),
+    hemiIntensity: 0,
+    environment: 0,
+    horizon: new THREE.Color(),
+    cloud: new THREE.Color(),
+    far: new THREE.Color(),
+  };
+  const from = new THREE.Color();
+  const to = new THREE.Color();
+  const RAD = Math.PI / 180;
+  const toward = (out: THREE.Vector3, altitude: number, azimuth: number) => {
+    const e = Math.sin(azimuth * RAD) * Math.cos(altitude * RAD);
+    const n = Math.cos(azimuth * RAD) * Math.cos(altitude * RAD);
+    const c = Math.cos(NORTH_TURN);
+    const s = Math.sin(NORTH_TURN);
+    return out.set(e * c + n * s, Math.sin(altitude * RAD), -(n * c - e * s));
+  };
+  const setSun = (altitude: number, azimuth: number) => {
+    let i = 0;
+    while (i < MOODS.length - 2 && altitude > MOODS[i + 1].alt) i++;
+    const a = MOODS[i];
+    const b = MOODS[i + 1];
+    const t = THREE.MathUtils.clamp((altitude - a.alt) / (b.alt - a.alt), 0, 1);
+    const mix = (out: THREE.Color, k: "zenith" | "mid" | "horizon" | "ground" | "glow" | "cloudLit" | "cloudShade" | "key" | "hemiSky" | "hemiGround" | "far") =>
+      out.lerpColors(from.setHex(a[k]), to.setHex(b[k]), t);
+    const num = (k: "stars" | "keyI" | "hemiI" | "env") => a[k] + (b[k] - a[k]) * t;
+    mix(uniforms.uZenith.value, "zenith");
+    mix(uniforms.uMid.value, "mid");
+    mix(uniforms.uHorizon.value, "horizon");
+    mix(uniforms.uGround.value, "ground");
+    mix(uniforms.uSunColor.value, "glow");
+    mix(uniforms.uCloudLit.value, "cloudLit");
+    mix(uniforms.uCloudShade.value, "cloudShade");
+    uniforms.uStars.value = num("stars");
+    toward(uniforms.uSunDir.value, altitude, azimuth);
+    // Sun and moon change places while both are dark, so shadows never jump. A very low sun would
+    // stretch shadows without end, so its light comes from a little higher.
+    if (altitude > -2.2) toward(light.direction, Math.max(altitude, 7), azimuth);
+    else toward(light.direction, 48, 140);
+    mix(light.key, "key");
+    if (altitude <= -2.2) light.key.setHex(0x9fb4ff);
+    else if (altitude < 0) light.key.setHex(0xff9d58);
+    light.keyIntensity = num("keyI");
+    mix(light.hemiSky, "hemiSky");
+    mix(light.hemiGround, "hemiGround");
+    light.hemiIntensity = num("hemiI");
+    light.environment = num("env");
+    light.horizon.copy(uniforms.uHorizon.value);
+    light.cloud.copy(uniforms.uCloudLit.value);
+    mix(light.far, "far");
+  };
+  setSun(45, 180);
   return {
     mesh,
-    sunDirection,
-    horizonColor: new THREE.Color(palette.horizon),
+    light,
+    setSun,
     update: (t) => {
       uniforms.uTime.value = t;
     },

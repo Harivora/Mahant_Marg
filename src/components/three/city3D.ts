@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { batchStatic, instances, mergeTinted, tinted, type Placement3D } from "./batch3D";
-import { seededRandom } from "./environment3D";
+import { addRoadsides, buildStreetLamps, createAsphaltTexture, seededRandom, type LampPlacement } from "./environment3D";
+import { HOUSE_SHAPES, type RajkotData } from "./rajkot3D";
 
 /** Metres covered by one repeat of a facade texture: 4 bays by 4 floors. */
 const TILE = 12.8;
@@ -188,7 +189,17 @@ export interface City3D {
   group: THREE.Group;
   /** Moves the Kalawad Road traffic */
   update: (tSec: number) => void;
+  /** Builds Kalawad Road on to Kotecha Circle. Returns the building footprints, in the scene's frame. */
+  addStretch: (data: RajkotData) => Footprint[];
+  house: (shape: number) => { geometry: THREE.BufferGeometry; material: THREE.Material };
 }
+
+export interface Footprint { x: number; z: number; w: number; d: number; h: number; rotY: number }
+
+/** Kotecha Circle: distance along Kalawad Road, then radius of the garden and of the paved ring. */
+const CIRCLE_LX = -403;
+const ISLAND_R = 9;
+const RING_R = 25;
 
 export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3D {
   const group = new THREE.Group();
@@ -273,6 +284,7 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
 
   /* ------------------------------------------------------------- traffic */
   const traffic = new THREE.Group();
+  traffic.name = "traffic";
   traffic.position.set(road.x, 0.14, road.z);
   traffic.rotation.y = road.rot;
   group.add(traffic);
@@ -292,17 +304,19 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
     { make: scooterGeometry, colors: [0xffffff, 0xf3d0d0, 0xcfe0f5], front: 0.82, w: 0.02, y: 0.92 },
     { make: busGeometry, colors: [0xffffff], front: 4.55, w: 0.85, y: 0.85 },
   ];
-  const HALF = 186;
+  const WEST = -640; // traffic runs on past Kotecha Circle
+  const EAST = 186;
+  const RUN = EAST - WEST;
   interface Mover { lane: number; offset: number; color: number }
   const movers: Mover[][] = kinds.map(() => []);
   lanes.forEach((_, lane) => {
-    const n = lowQuality ? 4 : 8;
+    const n = lowQuality ? 8 : 18;
     for (let i = 0; i < n; i++) {
       const slow = lane === 0 || lane === 3;
       const roll = rnd();
       const kind = slow ? (roll < 0.45 ? 1 : 2) : roll < 0.72 ? 0 : roll < 0.88 ? 2 : 3;
       const { colors } = kinds[kind];
-      movers[kind].push({ lane, offset: (i + 0.2 + rnd() * 0.45) * ((HALF * 2) / n), color: colors[Math.floor(rnd() * colors.length)] });
+      movers[kind].push({ lane, offset: (i + 0.2 + rnd() * 0.45) * (RUN / n), color: colors[Math.floor(rnd() * colors.length)] });
     }
   });
   const fleets = kinds.map((k, i) => {
@@ -329,9 +343,15 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
       if (!set.length) return;
       movers[k].forEach((m, i) => {
         const lane = lanes[m.lane];
-        const run = (m.offset + t * lane.speed) % (HALF * 2);
-        o.position.set(lane.dir * (run - HALF), 0, lane.z);
-        o.rotation.y = lane.dir === 1 ? 0 : Math.PI;
+        const run = (m.offset + t * lane.speed) % RUN;
+        const x = lane.dir === 1 ? WEST + run : EAST - run;
+        // Vehicles curve round the garden in the middle of the circle
+        const near = Math.max(0, 1 - Math.abs(x - CIRCLE_LX) / 42);
+        const side = Math.sign(lane.z);
+        const bend = near * near * (3 - 2 * near);
+        const slope = near > 0 ? (6 * near * (1 - near) * 11.5 * -Math.sign(x - CIRCLE_LX) * side) / 42 : 0;
+        o.position.set(x, 0, lane.z + side * bend * 11.5);
+        o.rotation.y = (lane.dir === 1 ? 0 : Math.PI) - Math.atan(slope);
         o.updateMatrix();
         set.forEach((mesh) => mesh.setMatrixAt(i, o.matrix));
       });
@@ -339,7 +359,143 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
     });
   };
   update(0);
-  return { group, update };
+
+  const addStretch = (data: RajkotData): Footprint[] => {
+    const stretch = new THREE.Group();
+    stretch.position.set(road.x, 0, road.z);
+    stretch.rotation.y = road.rot;
+    const footprints: Footprint[] = [];
+    const cosR = Math.cos(road.rot);
+    const sinR = Math.sin(road.rot);
+    const toScene = (lx: number, lz: number) => ({ x: road.x + lx * cosR + lz * sinR, z: road.z - lx * sinR + lz * cosR });
+    const asphalt = new THREE.MeshStandardMaterial({ map: createAsphaltTexture(isEvening, 18, 1.4), roughness: 0.88 });
+    const plain = new THREE.MeshStandardMaterial({ map: createAsphaltTexture(isEvening, 5, 5), roughness: 0.88 });
+    const paint = new THREE.MeshStandardMaterial({ color: isEvening ? 0xc9ccd6 : 0xf4f1e8, roughness: 0.8 });
+    const kerb = new THREE.MeshStandardMaterial({ color: isEvening ? 0x6a667a : 0xe8e2d4, roughness: 0.9 });
+    const foot = new THREE.MeshStandardMaterial({ color: isEvening ? 0x4a4658 : 0xb9b09f, roughness: 0.95 });
+    const hedge = new THREE.MeshStandardMaterial({ color: isEvening ? 0x2b4d2d : 0x4f8a3c, roughness: 0.95 });
+    const lawn = new THREE.MeshStandardMaterial({ color: isEvening ? 0x30522f : 0x74a552, roughness: 1 });
+    const metal = new THREE.MeshStandardMaterial({ color: 0x8f979c, roughness: 0.45, metalness: 0.6 });
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rotY = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.rotation.y = rotY;
+      stretch.add(m);
+      return m;
+    };
+    const lamps: LampPlacement[] = [];
+    for (const [x0, x1] of [[-606, CIRCLE_LX - 23], [CIRCLE_LX + 23, -184]] as const) {
+      const len = x1 - x0;
+      const part = new THREE.Group();
+      part.position.set((x0 + x1) / 2, 0.05, 0);
+      part.add(new THREE.Mesh(new THREE.BoxGeometry(len, 0.16, 16), asphalt));
+      addRoadsides(part, { length: len, width: 16, axis: "x" }, 0, isEvening, 2.4);
+      stretch.add(part);
+      // planted divider down the middle, open at both ends for crossing traffic
+      add(new THREE.BoxGeometry(len - 26, 0.34, 0.9), kerb, (x0 + x1) / 2, 0.24, 0);
+      for (let x = x0 + 16; x < x1 - 14; x += 2.4) {
+        add(new THREE.IcosahedronGeometry(0.42 + rnd() * 0.12, 0), hedge, x, 0.66, 0);
+      }
+      for (let x = x0 + 14; x < x1 - 8; x += 26) {
+        for (const side of [-1, 1]) lamps.push({ ...toScene(x, side * 9.4), rotY: road.rot + (side * Math.PI) / 2 });
+      }
+    }
+
+    // ---- Kotecha Circle
+    const cx = CIRCLE_LX;
+    add(new THREE.CylinderGeometry(RING_R, RING_R, 0.16, 56), plain, cx, 0.05, 0);
+    for (let q = 0; q < 4; q++) {
+      const arc = new THREE.RingGeometry(RING_R - 0.2, RING_R + 2.6, 14, 1, 0.62 + (q * Math.PI) / 2, 0.55).rotateX(-Math.PI / 2);
+      add(arc, foot, cx, 0.16, 0);
+    }
+    add(new THREE.CylinderGeometry(ISLAND_R, ISLAND_R + 0.12, 0.42, 48), kerb, cx, 0.3, 0);
+    add(new THREE.CylinderGeometry(ISLAND_R - 0.45, ISLAND_R - 0.45, 0.1, 48), lawn, cx, 0.52, 0);
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      add(new THREE.IcosahedronGeometry(0.5, 0), hedge, cx + Math.cos(a) * 7.7, 0.82, Math.sin(a) * 7.7);
+    }
+    const blooms = [0xf97316, 0xfacc15, 0xec4899].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
+    for (let i = 0; i < 66; i++) {
+      const a = (i / 66) * Math.PI * 2;
+      const r = 4.4 + (i % 3) * 0.55;
+      add(new THREE.IcosahedronGeometry(0.24, 0), blooms[i % 3], cx + Math.cos(a) * r, 0.7, Math.sin(a) * r);
+    }
+    add(new THREE.CylinderGeometry(2.1, 2.4, 0.7, 24), kerb, cx, 0.9, 0);
+    add(new THREE.CylinderGeometry(0.16, 0.3, 15, 10), metal, cx, 8.7, 0);
+    const glow = new THREE.MeshStandardMaterial({ color: 0xfff2c4, emissive: 0xffd998, emissiveIntensity: isEvening ? 2.4 : 0 });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      add(new THREE.BoxGeometry(0.95, 0.18, 0.4), glow, cx + Math.cos(a) * 1.15, 16.1, Math.sin(a) * 1.15, -a);
+    }
+    if (isEvening) {
+      const light = new THREE.PointLight(0xffd9a0, 260, 60, 1.6);
+      light.position.set(cx, 13, 0);
+      stretch.add(light);
+    }
+    // Name board, readable from both directions of Kalawad Road
+    const [c, g] = canvas(1024, 256);
+    g.fillStyle = "#14532d";
+    g.fillRect(0, 0, 1024, 256);
+    g.strokeStyle = "#f8fafc";
+    g.lineWidth = 10;
+    g.strokeRect(16, 16, 992, 224);
+    g.fillStyle = "#ffffff";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.font = "bold 104px system-ui, sans-serif";
+    g.fillText("કોટેચા ચોક", 512, 92);
+    g.font = "bold 58px system-ui, sans-serif";
+    g.fillText("KOTECHA CIRCLE", 512, 190);
+    const board = new THREE.MeshBasicMaterial({ map: toTexture(c) });
+    for (const dir of [-1, 1]) {
+      add(new THREE.PlaneGeometry(6.4, 1.6), board, cx + dir * 5.72, 2.6, 0, (dir * Math.PI) / 2);
+      add(new THREE.BoxGeometry(0.1, 1.72, 6.52), metal, cx + dir * 5.66, 2.6, 0);
+      for (const z of [-2.6, 2.6]) add(new THREE.CylinderGeometry(0.07, 0.07, 2.6, 8), metal, cx + dir * 5.62, 1.3, z);
+    }
+    // Signals and zebra crossings on both arms of Kalawad Road
+    const red = new THREE.MeshBasicMaterial({ color: 0xff3b2f });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.6 });
+    for (const dir of [-1, 1]) {
+      for (let z = -7; z <= 7; z += 1.4) add(new THREE.BoxGeometry(3, 0.02, 0.7), paint, cx + dir * 31, 0.145, z);
+      const z = dir * 9.2;
+      const x = cx + dir * 34;
+      add(new THREE.CylinderGeometry(0.08, 0.1, 4.6, 8), metal, x, 2.3, z);
+      add(new THREE.BoxGeometry(0.3, 1.1, 0.4), dark, x, 4.4, z);
+      ["#ff3b2f", "#3a2f14", "#12331c"].forEach((_, i) => {
+        add(new THREE.SphereGeometry(0.11, 8, 6), i === 0 ? red : dark, x + dir * 0.16, 4.74 - i * 0.33, z);
+      });
+    }
+
+    // Shops and flats on both sides, leaving every real side street open
+    const open = (x: number, w: number, side: number) =>
+      Math.abs(x - cx) > w / 2 + 31 && !data.gaps.some(([gx, gs, gw]) => gs === side && Math.abs(gx - x) < w / 2 + gw / 2 + 1.5);
+    for (const side of [-1, 1]) {
+      for (const [front, minF, maxF, shopRow] of [[19.5, 2, 5, true], [42, 3, 7, false]] as const) {
+        for (let x = -600; x < -204; ) {
+          const w = 12 + rnd() * 9;
+          const d = 12 + rnd() * 4;
+          const mid = x + w / 2;
+          if (open(mid, w, side)) {
+            const floors = minF + Math.floor(rnd() * (maxF - minF + 1));
+            const z = side * (front + d / 2);
+            building(stretch, mid, z, w, d, floors, side === 1 ? Math.PI : 0, shopRow);
+            footprints.push({ ...toScene(mid, z), w, d, h: floors * FLOOR + (shopRow ? 3.4 : 0) + 1, rotY: road.rot });
+            x += w + 1.4 + rnd() * 2;
+          } else x += 3;
+        }
+      }
+    }
+    batchStatic(stretch);
+    group.add(stretch, buildStreetLamps(lamps, isEvening));
+    return footprints;
+  };
+
+  const house = (k: number) => {
+    const { w, d, floors } = HOUSE_SHAPES[k];
+    const h = floors * FLOOR;
+    return { geometry: walls(w, h, d, TILE, TILE, k).translate(0, h / 2, 0), material: facades[k] };
+  };
+  return { group, update, addStretch, house };
 }
 
 /* ------------------------------------------------------------- vehicles (facing +x) */
