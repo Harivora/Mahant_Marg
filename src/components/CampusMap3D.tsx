@@ -1014,11 +1014,14 @@ export function CampusMap3D({
   return (
     <div className="relative w-full h-full overflow-hidden">
       <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+      {/* The city map's licence asks for this credit; phones carry it in the header menu instead */}
       <a
         href="https://www.openstreetmap.org/copyright"
         target="_blank"
         rel="noreferrer"
-        className="absolute left-1 top-1/2 z-10 origin-top-left -rotate-90 whitespace-nowrap text-[10px] leading-none text-white/85 [text-shadow:0_0_3px_rgb(0_0_0/0.9)]"
+        className={`absolute bottom-0.5 right-2 z-10 whitespace-nowrap text-[9px] leading-none text-white/80 [text-shadow:0_0_3px_rgb(0_0_0/0.9)] ${
+          isKioskMode ? "" : "max-sm:hidden"
+        }`}
       >
         © OpenStreetMap
       </a>

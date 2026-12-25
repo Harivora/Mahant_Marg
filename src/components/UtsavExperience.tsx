@@ -477,6 +477,16 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
               <Maximize2 className="w-3.5 h-3.5" />
               <span className="sm:hidden">{t("Full", "ફુલ")}</span>
             </button>
+            {viewDimension === "3d" && (
+              <a
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noreferrer"
+                className="col-span-3 py-1 text-center text-[10px] leading-none opacity-70 sm:hidden"
+              >
+                {t("Map data © OpenStreetMap", "નકશા ડેટા © OpenStreetMap")}
+              </a>
+            )}
           </div>
           </div>
         </header>
