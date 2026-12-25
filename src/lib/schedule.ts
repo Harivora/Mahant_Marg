@@ -96,12 +96,29 @@ export function formatTimeSlot(startHHmm: string, endHHmm: string): { en: string
 }
 
 /** Single clock time for the UI, e.g. "6:15 PM" (en) or "સાંજે ૬:૧૫" (gu). */
-export function formatInstant(ms: number, lang: "en" | "gu"): string {
+export function formatInstant(ms: number, lang: "en" | "gu", withSeconds = false): string {
   const ist = new Date(ms + 330 * MIN_MS);
   const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
   const t = to12h(mins);
-  const base = `${t.h}:${String(t.m).padStart(2, "0")}`;
+  const seconds = withSeconds ? `:${String(ist.getUTCSeconds()).padStart(2, "0")}` : "";
+  const base = `${t.h}:${String(t.m).padStart(2, "0")}${seconds}`;
   return lang === "gu" ? `${guPeriod(mins)} ${gu(base)}` : `${base} ${t.pm ? "PM" : "AM"}`;
+}
+
+const WEEKDAYS = {
+  en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+  gu: ["રવિ", "સોમ", "મંગળ", "બુધ", "ગુરુ", "શુક્ર", "શનિ"],
+};
+const MONTHS = {
+  en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+  gu: ["જાન્યુ", "ફેબ્રુ", "માર્ચ", "એપ્રિલ", "મે", "જૂન", "જુલાઈ", "ઑગસ્ટ", "સપ્ટે", "ઑક્ટો", "નવે", "ડિસે"],
+};
+
+/** India date for the clock, e.g. "Fri, 25 Dec". */
+export function formatDay(ms: number, lang: "en" | "gu"): string {
+  const ist = new Date(ms + 330 * MIN_MS);
+  const date = String(ist.getUTCDate());
+  return `${WEEKDAYS[lang][ist.getUTCDay()]}, ${lang === "gu" ? gu(date) : date} ${MONTHS[lang][ist.getUTCMonth()]}`;
 }
 
 /** Short "in 25 min" / "in 2 h 10 min" text. */

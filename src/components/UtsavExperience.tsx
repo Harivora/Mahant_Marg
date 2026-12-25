@@ -17,7 +17,7 @@ import {
 import type { CampusVenue, FlattenedStop, UtsavDataset } from "@/types/utsav";
 import { flattenUtsavStops } from "@/lib/flatten";
 import { toGujaratiDigits } from "@/lib/gujarati";
-import { buildSchedule, demoLimitAt, formatInstant, istDateISO, locate, loopShareBetween, type LiveSource } from "@/lib/schedule";
+import { buildSchedule, demoLimitAt, istDateISO, locate, loopShareBetween, type LiveSource } from "@/lib/schedule";
 import { isAfterDark } from "@/lib/sun";
 import { useLiveClock } from "@/lib/useLiveClock";
 import { fitGpsToCanvas, OFF_PATH_VENUE, type LiveGps, type MapGps } from "@/lib/gps";
@@ -34,6 +34,7 @@ import { ShareQrModal } from "@/components/ShareQrModal";
 import { LiveCard } from "@/components/LiveCard";
 import { DemoClockPanel } from "@/components/DemoClockPanel";
 import { DayStrip } from "@/components/DayStrip";
+import { SkyClock } from "@/components/SkyClock";
 import { getUi, type ThemeName } from "@/components/uiTheme";
 
 interface UtsavExperienceProps {
@@ -392,6 +393,8 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
             {clock.mode === "demo" && !showDemo && liveBadge}
           </div>
 
+          <SkyClock nowMs={clock.nowMs} language={language} dark={isEvening} />
+
           <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           <button
             type="button"
@@ -478,19 +481,22 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
           </div>
         </header>
       ) : (
-        <div className="pointer-events-none absolute left-3 right-3 top-3 z-40 flex items-center justify-between gap-3">
-          <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-amber-400/40 bg-stone-950/85 px-4 py-2 text-xs font-bold text-amber-200 shadow-xl backdrop-blur-md sm:text-sm 2xl:text-base">
-            <span>{isGu ? dataset.config.siteTitleGu : dataset.config.siteTitleEn}</span>
+        <div className="pointer-events-none absolute left-3 right-3 top-3 z-40 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="pointer-events-auto flex min-w-0 items-center gap-2 rounded-full border border-amber-400/40 bg-stone-950/85 px-3 py-2 sm:px-4 text-xs font-bold text-amber-200 shadow-xl backdrop-blur-md sm:text-sm 2xl:text-base">
+            <span className="max-sm:hidden">{isGu ? dataset.config.siteTitleGu : dataset.config.siteTitleEn}</span>
             {liveBadge}
             {activeDay && (
-              <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-extrabold text-stone-950">
+              <span className="whitespace-nowrap rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-extrabold text-stone-950">
                 {isGu
                   ? `દિવસ ${toGujaratiDigits(activeDay.dayNumber)}/${toGujaratiDigits(daysSorted.length)}`
                   : `Day ${activeDay.dayNumber}/${daysSorted.length}`}
               </span>
             )}
           </div>
-          <div className="pointer-events-auto flex items-center gap-2">
+          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div className="rounded-full border border-amber-400/40 bg-stone-950/85 px-3 py-1.5 text-amber-100 shadow-xl sm:px-5">
+              <SkyClock nowMs={clock.nowMs} language={language} dark large />
+            </div>
             <button
               type="button"
               onClick={() => setLanguage((l) => (l === "en" ? "gu" : "en"))}
@@ -544,7 +550,6 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
           </div>
           <div className="shrink-0 text-right text-base font-extrabold text-amber-300 sm:text-xl 2xl:text-3xl">
             {isGu ? shownStop.session.timeSlotGu : shownStop.session.timeSlotEn}
-            <div className="text-xs font-semibold text-amber-100/70 2xl:text-lg">{formatInstant(clock.nowMs, language)}</div>
           </div>
         </div>
       )}

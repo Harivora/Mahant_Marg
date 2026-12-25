@@ -29,5 +29,15 @@ export function sunAt(ms: number, lat = RAJKOT.lat, lng = RAJKOT.lng): SunPositi
 /** The sun's upper edge touches the horizon here, allowing for the bending of light by the air. */
 export const SUNRISE_ALTITUDE = -0.833;
 
+export type SkyPhase = "sunrise" | "day" | "sunset" | "night";
+
+/** What the sky is doing, for the small picture beside the clock. */
+export function skyPhase(ms: number): SkyPhase {
+  const { altitude, azimuth } = sunAt(ms);
+  if (altitude > 6) return "day";
+  if (altitude < -6) return "night";
+  return azimuth < 180 ? "sunrise" : "sunset";
+}
+
 /** Lamps are lit from sunset until sunrise. */
 export const isAfterDark = (ms: number): boolean => sunAt(ms).altitude < SUNRISE_ALTITUDE;

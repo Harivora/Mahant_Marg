@@ -1,4 +1,4 @@
-import { SUNRISE_ALTITUDE, isAfterDark, sunAt } from "../src/lib/sun.ts";
+import { SUNRISE_ALTITUDE, isAfterDark, skyPhase, sunAt } from "../src/lib/sun.ts";
 import assert from "node:assert/strict";
 
 const crossing = (fromIso: string, rising: boolean) => {
@@ -23,6 +23,8 @@ assert.ok(sunAt(Date.parse("2027-01-10T08:00:00+05:30")).azimuth < 130);
 assert.ok(sunAt(Date.parse("2027-01-10T17:30:00+05:30")).azimuth > 230);
 assert.equal(isAfterDark(Date.parse("2027-01-10T12:00:00+05:30")), false);
 assert.equal(isAfterDark(Date.parse("2027-01-10T20:00:00+05:30")), true);
+const phaseAt = (time: string) => skyPhase(Date.parse(`2027-01-10T${time}:00+05:30`));
+assert.deepEqual(["03:00", "07:25", "12:00", "18:20", "22:00"].map(phaseAt), ["night", "sunrise", "day", "sunset", "night"]);
 const r = crossing("2026-12-31T04:00:00+05:30", true);
 const s = crossing("2026-12-31T13:00:00+05:30", false);
 near(r, "07:25", 6);

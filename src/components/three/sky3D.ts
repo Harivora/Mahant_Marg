@@ -65,7 +65,8 @@ const FRAG = /* glsl */ `
 
     // sun disc, halo and bloom
     float sd = max(dot(d, uSunDir), 0.0);
-    col += uSunColor * (pow(sd, 6.0) * 0.16 + pow(sd, 48.0) * 0.34 + pow(sd, 900.0) * 2.4);
+    col += uSunColor * (pow(sd, 6.0) * 0.2 + pow(sd, 48.0) * 0.42 + pow(sd, 900.0) * 2.4);
+    col += (uSunColor + 0.25) * smoothstep(0.99965, 0.99985, sd) * smoothstep(-0.02, 0.0, uSunDir.y) * 5.0;
 
     // drifting clouds projected on a flat layer
     float cloudMask = 0.0;
@@ -114,9 +115,10 @@ const MOODS: Mood[] = [
   { alt: -14, zenith: 0x050916, mid: 0x0b1330, horizon: 0x22264a, ground: 0x14141f, glow: 0x000000, cloudLit: 0x252c4c, cloudShade: 0x0d1226, stars: 1, key: 0x9fb4ff, keyI: 1.7, hemiSky: 0x8c96d8, hemiGround: 0x5a4450, hemiI: 1.15, env: 0.3, far: 0x23202c },
   { alt: -6, zenith: 0x111a40, mid: 0x3a3468, horizon: 0x9a5f5c, ground: 0x2e2833, glow: 0x7a3a24, cloudLit: 0x7a5470, cloudShade: 0x2c2547, stars: 0.7, key: 0x9fb4ff, keyI: 0.9, hemiSky: 0x8a88d0, hemiGround: 0x543c48, hemiI: 1.0, env: 0.3, far: 0x3e3440 },
   { alt: -2.2, zenith: 0x1c2a5c, mid: 0x6b4272, horizon: 0xe08a58, ground: 0x4d3c44, glow: 0xd87a40, cloudLit: 0xe89a74, cloudShade: 0x5b3f6b, stars: 0.25, key: 0xffa763, keyI: 0, hemiSky: 0x8b7fd0, hemiGround: 0x4a3036, hemiI: 0.72, env: 0.3, far: 0x6a5560 },
-  { alt: 0, zenith: 0x2c4a8a, mid: 0x9a7596, horizon: 0xf4a566, ground: 0x7d6a5e, glow: 0xff9a4d, cloudLit: 0xffb98a, cloudShade: 0x7a6288, stars: 0, key: 0xff9d58, keyI: 0.9, hemiSky: 0xb3a5d2, hemiGround: 0x7a5a4a, hemiI: 0.8, env: 0.32, far: 0x9a8272 },
-  { alt: 7, zenith: 0x3a6fb8, mid: 0x9db6d6, horizon: 0xf6d6a8, ground: 0xc2ae8c, glow: 0xffc98a, cloudLit: 0xffecd2, cloudShade: 0xa9a6bc, stars: 0, key: 0xffcb92, keyI: 2.1, hemiSky: 0xe2e2ee, hemiGround: 0xcfa680, hemiI: 0.85, env: 0.32, far: 0xbdae8a },
-  { alt: 20, zenith: 0x2f6fc4, mid: 0x79aee3, horizon: 0xe6ecf0, ground: 0xcfc3a6, glow: 0xfff0cf, cloudLit: 0xffffff, cloudShade: 0xa9bad0, stars: 0, key: 0xfff0d2, keyI: 2.15, hemiSky: 0xeef1f5, hemiGround: 0xdab48a, hemiI: 0.9, env: 0.3, far: 0xc6bc98 },
+  { alt: 0, zenith: 0x2c4a8a, mid: 0xa07a92, horizon: 0xf8a35c, ground: 0x7d6a5e, glow: 0xff8a3c, cloudLit: 0xffb07c, cloudShade: 0x80638a, stars: 0, key: 0xff8a42, keyI: 1.5, hemiSky: 0xc4a8b4, hemiGround: 0x80583e, hemiI: 0.72, env: 0.3, far: 0x9a8272 },
+  { alt: 7, zenith: 0x3a6fb8, mid: 0xa3b8d2, horizon: 0xfad3a0, ground: 0xc2ae8c, glow: 0xffb968, cloudLit: 0xffe6c4, cloudShade: 0xa9a2b4, stars: 0, key: 0xffb566, keyI: 3.5, hemiSky: 0xdcdce8, hemiGround: 0xcf9c70, hemiI: 0.62, env: 0.26, far: 0xbdae8a },
+  { alt: 20, zenith: 0x2f6fc4, mid: 0x79aee3, horizon: 0xe6ecf0, ground: 0xcfc3a6, glow: 0xffeabf, cloudLit: 0xffffff, cloudShade: 0xa9bad0, stars: 0, key: 0xffe6bc, keyI: 3.7, hemiSky: 0xe8eef6, hemiGround: 0xdab48a, hemiI: 0.6, env: 0.25, far: 0xc6bc98 },
+  { alt: 42, zenith: 0x2a69c0, mid: 0x70a9e2, horizon: 0xe2ebf2, ground: 0xcfc3a6, glow: 0xfff4da, cloudLit: 0xffffff, cloudShade: 0xadbdd2, stars: 0, key: 0xfff6e4, keyI: 3.7, hemiSky: 0xeaf0f8, hemiGround: 0xdab48a, hemiI: 0.64, env: 0.26, far: 0xc6bc98 },
 ];
 
 export interface SkyLight {
