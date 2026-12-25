@@ -1,4 +1,4 @@
-import { SUNRISE_ALTITUDE, isAfterDark, skyPhase, sunAt } from "../src/lib/sun.ts";
+import { SUNRISE_ALTITUDE, isAfterDark, moonAt, skyPhase, sunAt } from "../src/lib/sun.ts";
 import assert from "node:assert/strict";
 
 const crossing = (fromIso: string, rising: boolean) => {
@@ -29,4 +29,13 @@ const r = crossing("2026-12-31T04:00:00+05:30", true);
 const s = crossing("2026-12-31T13:00:00+05:30", false);
 near(r, "07:25", 6);
 near(s, "18:14", 6);
+// Angle between sun and moon: opposite at full moon, together at new moon
+const apart = (iso: string) => {
+  const [a, b] = [sunAt(Date.parse(iso)), moonAt(Date.parse(iso))];
+  const k = Math.PI / 180;
+  const cos = Math.sin(a.altitude * k) * Math.sin(b.altitude * k) + Math.cos(a.altitude * k) * Math.cos(b.altitude * k) * Math.cos((a.azimuth - b.azimuth) * k);
+  return Math.acos(cos) / k;
+};
+assert.ok(apart("2026-12-24T01:28:00Z") > 173, `full moon ${apart("2026-12-24T01:28:00Z")}`);
+assert.ok(apart("2027-01-07T20:24:00Z") < 7, `new moon ${apart("2027-01-07T20:24:00Z")}`);
 console.log(`sun OK, Rajkot 31 Dec: sunrise ${r}, sunset ${s}`);

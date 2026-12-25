@@ -501,30 +501,3 @@ export function buildStreetLamps(lamps: LampPlacement[], isEvening: boolean): TH
   group.add(poles, heads);
   return group;
 }
-
-/** A handful of soft cumulus clouds drifting far above the campus (daytime only). */
-export function buildClouds(): THREE.Group {
-  const group = new THREE.Group();
-  group.name = "clouds";
-  const rnd = seededRandom(31);
-  const parts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 5; i++) {
-    const b = lumpy(1, rnd, 1, 0.55);
-    b.scale(14 + rnd() * 10, 6, 9 + rnd() * 5);
-    b.translate((i - 2) * 11, rnd() * 3, rnd() * 6 - 3);
-    parts.push(paint(b, [0.86, 0.88, 0.92], [1, 1, 1], rnd, 0.03));
-  }
-  const geo = mergeParts(parts);
-  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.92 });
-  const spots: Array<[number, number, number, number]> = [
-    [-190, 95, -170, 1.2], [150, 110, -220, 1.5], [-60, 120, 210, 1.3], [230, 100, 90, 1.1], [-250, 105, 40, 1.4],
-  ];
-  spots.forEach(([x, y, z, s]) => {
-    const c = new THREE.Mesh(geo, mat);
-    c.position.set(x, y, z);
-    c.scale.setScalar(s);
-    c.rotation.y = rnd() * 3;
-    group.add(c);
-  });
-  return group;
-}

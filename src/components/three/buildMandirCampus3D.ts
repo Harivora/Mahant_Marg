@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { buildGlowSprites } from "./vfx3D";
+import { MANDAP_Z, createAbhishekMandap3D, inMandap } from "./abhishek3D";
 import { applyWorldScaleUVs, createMarbleMap, createStoneMaps } from "./materials3D";
 import type { CampusVenue } from "@/types/utsav";
 import {
@@ -10,7 +11,6 @@ import {
   type DevoteeRole,
 } from "./buildCampusDevotees3D";
 import {
-  createAbhishekAlcove3D,
   createCarvedEntranceDoor3D,
   createSwaminarayanGarbhagruh3D,
 } from "./buildSanctumAndDoors3D";
@@ -19,7 +19,9 @@ import { addDepthFirst, batchStatic, instances } from "./batch3D";
 import { buildMandir3D, onSideStair, PODIUM, SHRINE_Z, STEPS, TERRACE } from "./mandir3D";
 import { buildWalls3D, type Walls3D } from "./walls3D";
 import { RAMPS } from "./kalawad3D";
-import { buildCity3D, type City3D, buildParkedScooters } from "./city3D";
+import { buildCity3D, type City3D } from "./city3D";
+import { marigoldToran, windowMaterial } from "./joinery3D";
+import { buildParkedScooters } from "./vehicles3D";
 import {
   buildGrandRangoli3D,
   buildLanterns3D,
@@ -46,7 +48,6 @@ import {
 
 import {
   addRoadsides,
-  buildClouds,
   buildStreetLamps,
   buildVegetation,
   bushMaterial,
@@ -287,32 +288,6 @@ function createBalusterWall3D(
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, height - 0.2, 6), rodMat);
     rod.position.set(x, height / 2, 0);
     g.add(rod);
-  }
-  return g;
-}
-
-function createMarigoldToran3D(width: number, y: number, z: number): THREE.Group {
-  const g = new THREE.Group();
-  const pts: THREE.Vector3[] = [];
-  const count = 16;
-  for (let i = 0; i < count; i++) {
-    const t = i / (count - 1) - 0.5;
-    const bx = t * width;
-    const sag = Math.cos(t * Math.PI) * -0.45;
-    pts.push(new THREE.Vector3(bx, y + sag, z));
-  }
-  const curve = new THREE.CatmullRomCurve3(pts);
-  const garland = new THREE.Mesh(
-    new THREE.TubeGeometry(curve, 24, 0.14, 8, false),
-    new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.55 })
-  );
-  g.add(garland);
-  const matYellow = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 });
-  for (let i = 1; i < count - 1; i += 2) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.055, 6, 10), matYellow);
-    ring.position.copy(pts[i]);
-    ring.rotation.y = Math.PI / 2;
-    g.add(ring);
   }
   return g;
 }
@@ -726,9 +701,7 @@ export function buildMandirCampus3D(
     trim: haveliDarkMat,
     gold: goldMat,
     opening: jaliGlowMat,
-    glass: isEvening
-      ? jaliGlowMat
-      : new THREE.MeshStandardMaterial({ color: 0x2c363c, roughness: 0.62, metalness: 0, envMapIntensity: 0.35 }),
+    glass: windowMaterial(isEvening),
     wood: new THREE.MeshStandardMaterial({ color: 0x5b3317, roughness: 0.7 }),
   };
 
@@ -935,7 +908,6 @@ export function buildMandirCampus3D(
       );
     }
   }
-  if (!isEvening) root.add(buildClouds());
 
   // 2. MONUMENTAL WIDE NORTH SABHAGRUH (Slightly Tilted +0.24 rad, 82x34 Authentic Scale!)
   const sabhaComplex = new THREE.Group();
@@ -1088,7 +1060,7 @@ export function buildMandirCampus3D(
 
   detailSabhagruh(sabhaComplex, facadeMats);
   finishSabhagruh(sabhaComplex, facadeMats, terraceMat);
-  const sabhaToran = createMarigoldToran3D(13.6, 4.25, 22.2);
+  const sabhaToran = marigoldToran(13.6, 4.25, 22.2);
   sabhaToran.position.x = 6;
   sabhaComplex.add(sabhaToran);
   carveWindows(sabhaComplex, facadeMats);
@@ -1164,7 +1136,7 @@ export function buildMandirCampus3D(
   placeDarshanDevotee(ashramGroup, animatedDarshans, "man", "darshan-sitting", 1.6, 0.24, 3.4, -0.9, 16);
   detailAshram(ashramGroup, facadeMats);
   finishAshram(ashramGroup, facadeMats, terraceMat, 36, 15);
-  ashramGroup.add(createMarigoldToran3D(11, 4.05, 22.35));
+  ashramGroup.add(marigoldToran(11, 4.05, 22.35));
   carveWindows(ashramGroup, facadeMats);
   addShadows(ashramGroup);
   root.add(ashramGroup);
@@ -1198,11 +1170,11 @@ export function buildMandirCampus3D(
     })
   );
 
-  // Abhishek Mandapam with Nilkanth Varni in the lower storey on the west side
-  const abhishekAlcove = createAbhishekAlcove3D(mandirShadeMat, marbleMat, goldMat);
-  abhishekAlcove.position.set(-20.05, 0.08, 4.5);
-  abhishekAlcove.rotation.y = -Math.PI / 2;
-  mandirGroup.add(abhishekAlcove);
+  // Abhishek Mandap with Nilkanth Varni Maharaj, a room inside the lower storey on the west side
+  const abhishekMandap = createAbhishekMandap3D({ stone: mandirStoneMat, trim: mandirShadeMat, marble: marbleMat, gold: goldMat });
+  abhishekMandap.position.set(-20, 0, MANDAP_Z);
+  abhishekMandap.rotation.y = -Math.PI / 2;
+  mandirGroup.add(abhishekMandap);
 
   const garbhagruhChamber = createSwaminarayanGarbhagruh3D(
     mandirStoneMat,
@@ -1355,19 +1327,35 @@ export function buildMandirCampus3D(
     306
   );
 
-  // Devotees queued at Underground Abhishek Mandapam portal (facing +X into Sanctum)
-  [2.0, 3.8, 5.6, 7.4, 9.0].forEach((az, idx) => {
-    placeDarshanDevotee(
-      mandirGroup,
-      animatedDarshans,
-      idx < 3 ? "man" : "woman",
-      "darshan-standing",
-      -22.2 - idx * 1.15,
-      0.08,
-      az,
-      Math.PI / 2,
-      70 + idx
-    );
+  // Abhishek: men stand by the basin; more men wait on one side of the door and women on the other
+  const abhishekers: Array<[DevoteeRole, number, number, number, number]> = [
+    ["man", -1.75, -4.6, 0.3, 0],
+    ["boy", -1.7, -3.7, 0.3, 0.45],
+    ["man", 1.75, -4.6, 0.3, Math.PI],
+    ["man", -4.1, 2.1, 0.08, 0.75],
+    ["man", -4.6, 3.2, 0.08, 0.75],
+    ["woman", 4.1, 2.1, 0.08, 2.4],
+    ["woman", 4.6, 3.2, 0.08, 2.4],
+  ];
+  abhishekers.forEach(([role, x, z, y, turn], idx) => {
+    const [mx, mz] = inMandap(x, z);
+    placeDarshanDevotee(mandirGroup, animatedDarshans, role, "darshan-standing", mx, y, mz, turn, 70 + idx);
+    if (z > 0) return;
+    // Those inside stand in the room's lamplight
+    mandirGroup.children[mandirGroup.children.length - 1].traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial)) return;
+      const lit = o.material.clone();
+      lit.emissive.copy(lit.color);
+      lit.emissiveIntensity = 0.42;
+      if (lit.vertexColors) {
+        // Clothes and skin are coloured point by point: the light must take that colour too
+        lit.onBeforeCompile = (shader) => {
+          shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;");
+        };
+        lit.customProgramCacheKey = () => "lamplitPeople";
+      }
+      o.material = lit;
+    });
   });
 
   if (isEvening) {
@@ -1397,8 +1385,8 @@ export function buildMandirCampus3D(
     towerDoor.position.set(tx, 0, -2.22);
     gateGroup.add(towerDoor);
   });
-  gateGroup.add(createMarigoldToran3D(9.4, 5.4, 1.9));
-  gateGroup.add(createMarigoldToran3D(9.4, 5.4, -1.9));
+  gateGroup.add(marigoldToran(9.4, 5.4, 1.9));
+  gateGroup.add(marigoldToran(9.4, 5.4, -1.9));
   const gateSignTex = createSignTexture("બી.એ.પી.એસ. શ્રી સ્વામિનારાયણ મંદિર • રાજકોટ", "#7f1d1d", "#fde9c8", 9 / 1.8);
   [1, -1].forEach((face) => {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.8), new THREE.MeshBasicMaterial({ map: gateSignTex }));
@@ -1468,7 +1456,7 @@ export function buildMandirCampus3D(
   premSign.rotation.y = Math.PI;
   premSign.position.set(-5.0, 4.4, 5.15);
   chhatralayGroup.add(hostelN, hostelE, premvatiPavilion, premvatiRoof, premvatiDoorC, premvatiDoorW, premSign);
-  chhatralayGroup.add(createMarigoldToran3D(11.5, 4.5, 5.05));
+  chhatralayGroup.add(marigoldToran(11.5, 4.5, 5.05));
 
   // BAPS Chhatralay Students, Outdoor Prasad Seating & Active Devotee Flow at Premvati
   const benchMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.7 });

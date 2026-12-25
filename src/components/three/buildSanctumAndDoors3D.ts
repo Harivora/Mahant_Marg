@@ -1,8 +1,9 @@
 import * as THREE from "three";
+import { teakLeafMaterial } from "./joinery3D";
 
 /**
- * Reusable Carved Heritage Entrance Doorway with Double Teak Panels,
- * Brass Knockers, Chhajja Eave, Transom Glow, and Optional Entry Steps.
+ * Reusable Carved Heritage Entrance Doorway with Double Teak Leaves (lotus panels, brass bands),
+ * Ring Handles, Chhajja Eave, Transom Glow, and Optional Entry Steps.
  */
 export function createCarvedEntranceDoor3D(
   width: number,
@@ -16,6 +17,7 @@ export function createCarvedEntranceDoor3D(
   // Lets the courtyard dressing keep the way in front of every door clear (the door faces +z)
   g.userData.doorWidth = width;
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x3b1808, roughness: 0.55 });
+  const leafMat = teakLeafMaterial();
   const darkRecessMat = new THREE.MeshStandardMaterial({ color: 0x1c0b04, roughness: 0.75 });
 
   // Carved Stone Architrave Side Jambs + Top Lintel + Sloped Chhajja Canopy
@@ -50,15 +52,24 @@ export function createCarvedEntranceDoor3D(
       woodMat
     );
     leaf.position.set(side * innerW * 0.245, leafH / 2, 0.12);
-    const panelTrim = new THREE.Mesh(
-      new THREE.BoxGeometry(innerW * 0.34, leafH * 0.72, 0.04),
-      matGold
-    );
-    panelTrim.position.set(side * innerW * 0.245, leafH / 2, 0.21);
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), matGold);
-    knob.position.set(side * 0.18, leafH * 0.46, 0.25);
-    g.add(leaf, panelTrim, knob);
+    const carving = new THREE.Mesh(new THREE.PlaneGeometry(innerW * 0.475, leafH * 0.985), leafMat);
+    carving.position.set(side * innerW * 0.245, leafH / 2, 0.203);
+    const boss = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), matGold);
+    boss.position.set(side * 0.17, leafH * 0.5, 0.22);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.018, 8, 18), matGold);
+    ring.position.set(side * 0.17, leafH * 0.5 - 0.11, 0.255);
+    g.add(leaf, carving, boss, ring);
   });
+  // Turned bars across the light above the doors, and a raised sill
+  const bars = Math.max(5, Math.round(width * 2.4));
+  for (let i = 0; i <= bars; i++) {
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, height * 0.18, 6), woodMat);
+    rod.position.set((i / bars - 0.5) * (width - jambW * 1.5), height * 0.88, 0.25);
+    g.add(rod);
+  }
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(innerW, 0.09, 0.3), woodMat);
+  sill.position.set(0, withSteps ? 0.44 : 0.045, 0.16);
+  g.add(sill);
 
   g.add(recessBack, leftJamb, rightJamb, lintel, chhajja, transom);
 
@@ -70,86 +81,6 @@ export function createCarvedEntranceDoor3D(
       g.add(step);
     }
   }
-
-  return g;
-}
-
-/** Sculpted Divine Murti with Sinhasan Cushion, Silk Vastra, Mukut/Halo & Garland */
-function createSacredMurti3D(
-  vastraColor: number,
-  trimColor: number,
-  matGold: THREE.Material,
-  withCrown: boolean,
-  raisedBlessingHand: boolean
-): THREE.Group {
-  const g = new THREE.Group();
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6a87c, roughness: 0.45 });
-  const robeMat = new THREE.MeshStandardMaterial({
-    color: vastraColor,
-    roughness: 0.45,
-    metalness: 0.1,
-  });
-  const khesMat = new THREE.MeshStandardMaterial({
-    color: trimColor,
-    roughness: 0.4,
-    metalness: 0.18,
-  });
-  const garlandMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.5 });
-
-  // Radiant Golden Prabhavali Halo behind Head
-  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.045, 8, 20), matGold);
-  halo.position.set(0, 1.56, -0.14);
-  const haloGlow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.38, 16),
-    new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.42 })
-  );
-  haloGlow.position.set(0, 1.56, -0.16);
-  g.add(halo, haloGlow);
-
-  // Lower Silk Dhoti & Upper Angarkhu / Khes
-  const lowerRobe = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.32, 0.72, 10), robeMat);
-  lowerRobe.position.y = 0.36;
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.21, 0.58, 10), robeMat);
-  torso.position.y = 0.98;
-  const shoulderKhes = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.18, 0.3), khesMat);
-  shoulderKhes.position.set(0, 1.2, 0);
-
-  // Sacred Marigold Garland (Har)
-  const har = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.055, 6, 12), garlandMat);
-  har.rotation.x = Math.PI * 0.38;
-  har.position.set(0, 1.06, 0.14);
-  g.add(lowerRobe, torso, shoulderKhes, har);
-
-  // Head + Mukut Crown (for Purushottam Bhagwan)
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 12, 12), skinMat);
-  head.position.y = 1.48;
-  g.add(head);
-
-  if (withCrown) {
-    const mukutBase = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.18, 0.12, 12), matGold);
-    mukutBase.position.y = 1.62;
-    const mukutSpire = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.32, 10), matGold);
-    mukutSpire.position.y = 1.82;
-    const kalgi = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), khesMat);
-    kalgi.position.set(0, 1.98, 0.02);
-    g.add(mukutBase, mukutSpire, kalgi);
-  }
-
-  // Arms (Ashirvad blessing or folded namaste)
-  const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.42, 6), robeMat);
-  const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.42, 6), robeMat);
-  if (raisedBlessingHand) {
-    rightArm.position.set(-0.27, 1.16, 0.12);
-    rightArm.rotation.set(-0.85, 0, -0.2);
-    leftArm.position.set(0.27, 1.04, 0.06);
-    leftArm.rotation.set(-0.25, 0, 0.15);
-  } else {
-    leftArm.position.set(-0.18, 1.08, 0.2);
-    leftArm.rotation.set(-1.05, 0, -0.45);
-    rightArm.position.set(0.18, 1.08, 0.2);
-    rightArm.rotation.set(-1.05, 0, 0.45);
-  }
-  g.add(leftArm, rightArm);
 
   return g;
 }
@@ -326,122 +257,4 @@ export function createSwaminarayanGarbhagruh3D(
   });
 
   return g;
-}
-
-/**
- * Recessed Underground Abhishek Mandapam Shrine Alcove with Golden Nilkanth Varni Murti
- */
-export function createAbhishekAlcove3D(
-  mandirShadeMat: THREE.Material,
-  marbleMat: THREE.Material,
-  goldMat: THREE.Material
-): THREE.Group {
-  const g = new THREE.Group();
-  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z);
-    g.add(m);
-    return m;
-  };
-  add(new THREE.BoxGeometry(5.4, 3.6, 1.0), mandirShadeMat, 0, 1.8, 0);
-  // Painted marble back wall with a halo behind the murti, softly lit
-  const wall = createShrineWallTexture();
-  add(
-    new THREE.PlaneGeometry(4.2, 2.8),
-    new THREE.MeshStandardMaterial({ map: wall, emissiveMap: wall, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.4 }),
-    0, 1.62, 0.52
-  );
-  // Floor, steps and a small pillared mandap standing out from the wall
-  add(new THREE.BoxGeometry(5.0, 0.24, 1.5), marbleMat, 0, 0.12, 1.2);
-  add(new THREE.BoxGeometry(5.6, 0.12, 0.42), marbleMat, 0, 0.06, 2.1);
-  for (const x of [-2.2, 2.2]) {
-    add(new THREE.BoxGeometry(0.46, 0.4, 0.46), mandirShadeMat, x, 0.44, 1.55);
-    add(new THREE.CylinderGeometry(0.15, 0.18, 2.1, 12), marbleMat, x, 1.65, 1.55);
-    for (const y of [0.78, 1.7, 2.6]) add(new THREE.TorusGeometry(0.18, 0.045, 6, 16).rotateX(Math.PI / 2), goldMat, x, y, 1.55);
-    add(new THREE.BoxGeometry(0.5, 0.24, 0.5), mandirShadeMat, x, 2.8, 1.55);
-    // brass lamp on a stand
-    add(new THREE.CylinderGeometry(0.03, 0.12, 0.8, 8), goldMat, x * 0.68, 0.64, 1.6);
-    add(new THREE.CylinderGeometry(0.14, 0.05, 0.08, 10), goldMat, x * 0.68, 1.06, 1.6);
-  }
-  const arch = new THREE.Shape();
-  arch.moveTo(-2.2, 0);
-  const cusps = 7;
-  for (let i = 0; i < cusps; i++) {
-    const from = Math.PI - (i / cusps) * Math.PI;
-    const to = Math.PI - ((i + 1) / cusps) * Math.PI;
-    const mid = (from + to) / 2;
-    arch.quadraticCurveTo(Math.cos(mid) * 2.42, Math.sin(mid) * 0.78, Math.cos(to) * 2.2, Math.sin(to) * 0.58);
-  }
-  arch.lineTo(2.42, 0);
-  arch.lineTo(2.42, 0.9);
-  arch.lineTo(-2.42, 0.9);
-  arch.lineTo(-2.42, 0);
-  add(new THREE.ExtrudeGeometry(arch, { depth: 0.16, bevelEnabled: false }), mandirShadeMat, 0, 2.05, 1.47);
-  add(new THREE.BoxGeometry(5.2, 0.26, 1.75), mandirShadeMat, 0, 3.06, 1.15);
-  add(new THREE.BoxGeometry(5.5, 0.1, 1.95), marbleMat, 0, 3.24, 1.15);
-  for (const x of [-2.2, 0, 2.2]) add(new THREE.SphereGeometry(0.14, 10, 8), goldMat, x, 3.42, 1.55);
-
-  add(new THREE.CylinderGeometry(0.62, 0.72, 0.42, 24), marbleMat, 0, 0.45, 1.1);
-  add(new THREE.TorusGeometry(0.64, 0.035, 6, 28).rotateX(Math.PI / 2), goldMat, 0, 0.62, 1.1);
-  const nilkanth = createSacredMurti3D(0xfef3c7, 0xfbbf24, goldMat, false, true);
-  nilkanth.position.set(0, 0.66, 1.1);
-  nilkanth.scale.setScalar(0.88);
-  g.add(nilkanth);
-  return g;
-}
-
-/** Cream marble panels with gold lines, and a rayed halo in the middle. */
-function createShrineWallTexture(): THREE.CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = 768;
-  c.height = 512;
-  const x = c.getContext("2d")!;
-  const warm = x.createRadialGradient(384, 220, 30, 384, 240, 430);
-  warm.addColorStop(0, "#fff3d6");
-  warm.addColorStop(0.55, "#f0d3a4");
-  warm.addColorStop(1, "#b9804f");
-  x.fillStyle = warm;
-  x.fillRect(0, 0, 768, 512);
-  x.strokeStyle = "#a8742a";
-  for (const [px, w] of [[18, 176], [574, 176]]) {
-    x.lineWidth = 7;
-    x.strokeRect(px, 22, w, 468);
-    x.lineWidth = 2.5;
-    x.strokeRect(px + 14, 36, w - 28, 440);
-    for (let k = 0; k < 4; k++) {
-      for (let p = 0; p < 8; p++) {
-        x.save();
-        x.translate(px + w / 2, 92 + k * 110);
-        x.rotate((p * Math.PI) / 4);
-        x.beginPath();
-        x.ellipse(24, 0, 20, 8, 0, 0, Math.PI * 2);
-        x.fillStyle = p % 2 ? "#b4552d" : "#c98a2e";
-        x.fill();
-        x.restore();
-      }
-    }
-  }
-  x.lineWidth = 9;
-  x.strokeRect(210, 14, 348, 484);
-  for (let i = 0; i < 36; i++) {
-    x.save();
-    x.translate(384, 225);
-    x.rotate((i / 36) * Math.PI * 2);
-    x.fillStyle = i % 2 ? "rgba(202,138,4,0.75)" : "rgba(234,88,12,0.5)";
-    x.beginPath();
-    x.moveTo(92, -7);
-    x.lineTo(i % 2 ? 158 : 138, 0);
-    x.lineTo(92, 7);
-    x.fill();
-    x.restore();
-  }
-  x.lineWidth = 6;
-  x.strokeStyle = "#b07a1c";
-  x.beginPath();
-  x.arc(384, 225, 90, 0, Math.PI * 2);
-  x.stroke();
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
 }

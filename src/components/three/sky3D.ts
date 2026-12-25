@@ -23,6 +23,8 @@ const FRAG = /* glsl */ `
   uniform vec3 uCloudShade;
   uniform float uCover;
   uniform float uStars;
+  uniform vec3 uMoonDir;
+  uniform float uMoon;
 
   float hash(vec3 p) {
     p = fract(p * 0.3183099 + 0.1);
@@ -87,9 +89,35 @@ const FRAG = /* glsl */ `
 
     // stars after dusk
     if (uStars > 0.0 && h > 0.05) {
-      float s = step(0.9972, hash(floor(d * 260.0)));
-      float tw = 0.6 + 0.4 * sin(uTime * 2.0 + hash(floor(d * 260.0)) * 40.0);
-      col += vec3(1.0, 0.95, 0.85) * s * tw * smoothstep(0.05, 0.4, h) * (1.0 - cloudMask) * uStars;
+      // one round star somewhere inside a few of the cells, of differing size and tint
+      vec3 cell = floor(d * 90.0);
+      float pick = hash(cell);
+      if (pick > 0.9) {
+        vec3 at = normalize((cell + 0.25 + 0.5 * vec3(hash(cell + 3.1), hash(cell + 7.7), hash(cell + 11.3))) / 90.0);
+        float mag = pow(hash(cell + 19.0), 5.0);
+        float size = mix(0.0009, 0.0021, mag);
+        float s = smoothstep(size, size * 0.25, length(d - at)) * mix(0.35, 1.5, mag);
+        float tw = 0.75 + 0.25 * sin(uTime * 1.7 + pick * 900.0);
+        vec3 tint = mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.88, 0.7), hash(cell + 29.0));
+        col += tint * s * tw * smoothstep(0.05, 0.4, h) * (1.0 - cloudMask) * uStars;
+      }
+    }
+
+    // the moon where it truly stands, lit from the side the sun is on
+    if (uMoon > 0.0) {
+      float md = dot(d, uMoonDir);
+      const float R = 0.021;
+      vec3 off = (d - uMoonDir * md) / R;
+      float r2 = dot(off, off);
+      if (md > 0.0 && r2 < 1.0) {
+        vec3 n = off - uMoonDir * sqrt(1.0 - r2);
+        float lit = smoothstep(-0.05, 0.22, dot(n, uSunDir));
+        float seas = smoothstep(0.38, 0.66, fbm(n * 2.3 + 4.0));
+        vec3 face = mix(vec3(1.0, 0.97, 0.9), vec3(0.66, 0.66, 0.69), seas) * (0.03 + lit * 1.15);
+        col = mix(col, max(col, face), smoothstep(1.0, 0.9, r2) * uMoon * (1.0 - cloudMask * 0.75));
+      }
+      float full = 0.5 - 0.5 * dot(uMoonDir, uSunDir);
+      col += vec3(0.55, 0.62, 0.8) * (pow(max(md, 0.0), 900.0) * 0.22 + pow(max(md, 0.0), 60.0) * 0.05) * full * uMoon;
     }
 
     gl_FragColor = vec4(col, 1.0);
@@ -131,8 +159,6 @@ export interface SkyLight {
   hemiIntensity: number;
   environment: number;
   horizon: THREE.Color;
-  /** Sunlit side of the clouds */
-  cloud: THREE.Color;
   /** Colour of the open land beyond the campus */
   far: THREE.Color;
 }
@@ -142,6 +168,8 @@ export interface Sky3D {
   light: SkyLight;
   /** Puts the sun at this height above the horizon and compass bearing, both in degrees */
   setSun: (altitude: number, azimuth: number) => void;
+  /** Puts the moon in the sky; call after setSun, which decides how bright it looks */
+  setMoon: (altitude: number, azimuth: number) => void;
   update: (tSec: number) => void;
 }
 
@@ -160,6 +188,8 @@ export function buildSky3D(): Sky3D {
     uCloudShade: color(),
     uCover: { value: 0.52 },
     uStars: { value: 0 },
+    uMoonDir: { value: new THREE.Vector3(0, -1, 0) },
+    uMoon: { value: 0 },
   };
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(400, 32, 20),
@@ -190,7 +220,6 @@ export function buildSky3D(): Sky3D {
     hemiIntensity: 0,
     environment: 0,
     horizon: new THREE.Color(),
-    cloud: new THREE.Color(),
     far: new THREE.Color(),
   };
   const from = new THREE.Color();
@@ -234,14 +263,19 @@ export function buildSky3D(): Sky3D {
     light.hemiIntensity = num("hemiI");
     light.environment = num("env");
     light.horizon.copy(uniforms.uHorizon.value);
-    light.cloud.copy(uniforms.uCloudLit.value);
     mix(light.far, "far");
+  };
+  const setMoon = (altitude: number, azimuth: number) => {
+    toward(uniforms.uMoonDir.value, altitude, azimuth);
+    // pale by day, bright once the sun is down, gone below the horizon
+    uniforms.uMoon.value = (0.3 + 0.7 * uniforms.uStars.value) * THREE.MathUtils.smoothstep(altitude, -1, 3);
   };
   setSun(45, 180);
   return {
     mesh,
     light,
     setSun,
+    setMoon,
     update: (t) => {
       uniforms.uTime.value = t;
     },

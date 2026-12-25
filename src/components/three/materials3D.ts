@@ -3,16 +3,16 @@ import { seededRandom } from "./environment3D";
 
 /** World units covered by one repeat of the surface textures. */
 const TILE = 4;
-const S = 512;
+export const S = 512;
 
-function canvas(): [HTMLCanvasElement, CanvasRenderingContext2D] {
+export function canvas(): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement("canvas");
   c.width = S;
   c.height = S;
   return [c, c.getContext("2d", { willReadFrequently: true })!];
 }
 
-function texture(c: HTMLCanvasElement, isColor: boolean): THREE.CanvasTexture {
+export function texture(c: HTMLCanvasElement, isColor: boolean): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
@@ -21,7 +21,7 @@ function texture(c: HTMLCanvasElement, isColor: boolean): THREE.CanvasTexture {
 }
 
 /** Tileable normal map from a grayscale height canvas. */
-function normalFromHeight(height: CanvasRenderingContext2D, strength: number): THREE.CanvasTexture {
+export function normalFromHeight(height: CanvasRenderingContext2D, strength: number): THREE.CanvasTexture {
   const src = height.getImageData(0, 0, S, S).data;
   const [c, g] = canvas();
   const out = g.createImageData(S, S);

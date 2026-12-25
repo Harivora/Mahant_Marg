@@ -3,6 +3,8 @@ import { batchStatic, instances, mergeTinted, tinted, type Placement3D } from ".
 import { figureDetail } from "./cloth3D";
 import { createDevoteeFigure3D, type AnimatedWalker3D, type DevoteeRole } from "./buildCampusDevotees3D";
 import { seededRandom } from "./environment3D";
+import { innerUv, leafMaterial, leafSprays } from "./foliage3D";
+import { marigold } from "./joinery3D";
 
 /** Answers "can something of radius r stand here?" against everything already built. */
 export function createFreeSpotTest(opts: {
@@ -18,7 +20,7 @@ export function createFreeSpotTest(opts: {
   const solids: Array<{ inv: THREE.Matrix4; local: THREE.Box3; world: THREE.Box3 }> = [];
   const size = new THREE.Vector3();
   const visit = (o: THREE.Object3D) => {
-    if (walkerGroups.has(o) || o.name === "vegetation" || o.name === "clouds") return;
+    if (walkerGroups.has(o) || o.name === "vegetation") return;
     const mesh = o as THREE.Mesh;
     if (mesh.isMesh) {
       const geo = mesh.geometry;
@@ -96,27 +98,45 @@ export function createFreeSpotTest(opts: {
 
 const vertexMat = (roughness = 0.8) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness });
 
-/** Terracotta pot with a marigold bush. */
+/** Shades leaves from dark inside and below to fresh green on top. */
+function leafTint(g: THREE.BufferGeometry, low: number, high: number): THREE.BufferGeometry {
+  const pos = g.getAttribute("position");
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox!;
+  const col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const k = low + ((high - low) * (pos.getY(i) - min.y)) / (max.y - min.y || 1);
+    col.set([0.3 * k, 0.6 * k, 0.2 * k], i * 3);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
+/** Points a solid part at the plain white corner of the leaf picture, so it keeps its own colour. */
+function plain(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(g.getAttribute("position").count * 2).fill(0.01), 2));
+  return g;
+}
+
+/** Terracotta pot with a leafy marigold bush. */
 function potGeometry(): THREE.BufferGeometry {
   const rnd = seededRandom(61);
+  const profile = [[0, 0], [0.19, 0], [0.21, 0.03], [0.29, 0.34], [0.29, 0.36], [0.345, 0.37], [0.35, 0.45], [0.3, 0.46], [0.28, 0.4]];
+  const bush = new THREE.Vector3(0, 0.6, 0);
+  const inner = new THREE.IcosahedronGeometry(0.27, 1).scale(1, 0.75, 1);
+  innerUv(inner, new THREE.Vector3());
   const parts = [
-    tinted(new THREE.CylinderGeometry(0.3, 0.2, 0.42, 10).translate(0, 0.21, 0), 0xa8532c),
-    tinted(new THREE.CylinderGeometry(0.34, 0.34, 0.07, 10).translate(0, 0.42, 0), 0xb96236),
-    tinted(new THREE.IcosahedronGeometry(0.34, 1).scale(1, 0.75, 1).translate(0, 0.62, 0), 0x2f6b2c),
+    plain(tinted(new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 16), 0xb05a30)),
+    plain(tinted(new THREE.TorusGeometry(0.262, 0.012, 5, 16).rotateX(Math.PI / 2).translate(0, 0.24, 0), 0xe9c9a0)),
+    plain(tinted(new THREE.CircleGeometry(0.29, 14).rotateX(-Math.PI / 2).translate(0, 0.42, 0), 0x3c2a1c)),
+    leafTint(inner.translate(0, bush.y, 0), 0.3, 0.75),
+    leafTint(leafSprays([{ x: 0, y: bush.y, z: 0, r: 0.34, squash: 0.8 }], 34, 0.32, rnd), 0.5, 1.2),
   ];
-  for (let i = 0; i < 12; i++) {
-    const a = rnd() * Math.PI * 2;
-    const e = 0.15 + rnd() * 1.25;
-    parts.push(
-      tinted(
-        new THREE.IcosahedronGeometry(0.075, 0).translate(
-          Math.cos(a) * Math.cos(e) * 0.34,
-          0.62 + Math.sin(e) * 0.27,
-          Math.sin(a) * Math.cos(e) * 0.34
-        ),
-        i % 3 === 0 ? 0xfbbf24 : 0xf97316
-      )
-    );
+  for (let i = 0; i < 13; i++) {
+    const up = 1 - (i / 13) * 0.95;
+    const flat = Math.sqrt(1 - up * up);
+    const a = i * 2.4;
+    parts.push(plain(marigold(0.062 + rnd() * 0.02, i % 3 === 0 ? 0xfbbf24 : 0xf0700f, Math.cos(a) * flat * 0.37, bush.y + up * 0.31, Math.sin(a) * flat * 0.37, i)));
   }
   return mergeTinted(parts);
 }
@@ -138,16 +158,20 @@ function treeBedGeometry(): THREE.BufferGeometry {
     tinted(new THREE.RingGeometry(1.24, 1.5, 20).rotateX(-Math.PI / 2).translate(0, 0.36, 0), 0xe0ad8f),
     tinted(new THREE.CircleGeometry(1.26, 18).rotateX(-Math.PI / 2).translate(0, 0.28, 0), 0x5c4330),
   ];
-  for (let i = 0; i < 26; i++) {
-    const a = rnd() * Math.PI * 2;
-    const r = 0.75 + rnd() * 0.42;
-    const x = Math.cos(a) * r;
-    const z = Math.sin(a) * r;
-    parts.push(tinted(new THREE.IcosahedronGeometry(0.15 + rnd() * 0.06, 0).translate(x, 0.36, z), 0x3c7a35));
-    parts.push(
-      tinted(new THREE.IcosahedronGeometry(0.065, 0).translate(x, 0.54, z), [0xf97316, 0xfacc15, 0xf472b6, 0xffffff][i % 4])
-    );
-  }
+  parts.forEach(plain);
+  const clumps = Array.from({ length: 13 }, (_, i) => {
+    const a = (i / 13) * Math.PI * 2 + rnd() * 0.25;
+    const r = 0.8 + rnd() * 0.24;
+    return { x: Math.cos(a) * r, y: 0.36, z: Math.sin(a) * r, r: 0.23, squash: 0.85 };
+  });
+  parts.push(leafTint(leafSprays(clumps, 13, 0.27, rnd), 0.5, 1.15));
+  clumps.forEach((c, i) => {
+    for (let k = 0; k < 3; k++) {
+      const a = k * 2.1 + i;
+      const color = [0xf97316, 0xfacc15, 0xf472b6, 0xffffff][i % 4];
+      parts.push(plain(marigold(0.052, color, c.x + Math.cos(a) * 0.12, 0.53 + rnd() * 0.05, c.z + Math.sin(a) * 0.12, k)));
+    }
+  });
   return mergeTinted(parts);
 }
 
@@ -332,8 +356,8 @@ export function buildCourtyard3D({ curve, stations, trees, spot, wind }: Courtya
     }
   });
 
-  if (beds.length) group.add(instances(treeBedGeometry(), vertexMat(), beds));
-  if (pots.length) group.add(instances(potGeometry(), vertexMat(), pots));
+  if (beds.length) group.add(instances(treeBedGeometry(), leafMaterial({ vertexColors: true }), beds));
+  if (pots.length) group.add(instances(potGeometry(), leafMaterial({ vertexColors: true }), pots));
   if (benches.length) group.add(instances(benchGeometry(), vertexMat(0.6), benches));
   if (flags.length) group.add(...pennants(flags, wind));
   const womenArea = new THREE.Group();

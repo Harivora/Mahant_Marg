@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { MANDAP_TOP, mandapRecess } from "./abhishek3D";
 
 /**
  * The Main Mandir of BAPS Rajkot, laid out from photographs of the real one: a pillared hall that steps
@@ -414,7 +415,11 @@ export function buildMandir3D(opts: {
     [0.55, 0], [0.55, 0.35], [0.4, 0.42], [0.4, 0.62], [0.12, 0.78], [0, 0.8], [0, top - 1.18],
     [0.16, top - 1.1], [0.16, top - 0.94], [0.02, top - 0.88], [0.02, top - 0.56], [0.34, top - 0.4], [0.42, top - 0.24], [0.42, top - 0.06], [0.3, top - 0.05],
   ];
-  m.add(stone, courses(base, storey(TERRACE)));
+  // The Abhishek Mandap is a room inside this storey: its walls stop round it, and the cornice carries on above
+  const roomy: P2[] = [...base, ...mandapRecess(-20)];
+  const rings = storey(TERRACE);
+  m.add(stone, courses(roomy, [...rings.slice(0, 6), [0, MANDAP_TOP]]));
+  m.add(stone, courses(base, [[0, MANDAP_TOP], ...rings.slice(6)], "move", true));
   m.add(stone, courses(front, storey(PODIUM)));
   m.add(marble, courses(base, [[-0.35, TERRACE - 0.06], [-0.35, TERRACE]]));
   m.add(marble, courses(front, [[-0.35, PODIUM - 0.06], [-0.35, PODIUM]]));

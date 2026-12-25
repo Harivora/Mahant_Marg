@@ -7,6 +7,7 @@ import { buildKalawadWest3D, WEST_FROM } from "./kalawadWest3D";
 import { at } from "./streetKit3D";
 import { AWAY, buildKalawad3D, KALAWAD_FROM, ROUND, roadDip, TOWARD } from "./kalawad3D";
 import { buildStreetLife } from "./streetLife3D";
+import { busGeometry, carGeometry, rickshawGeometry, scooterGeometry, scooterMat, scooterStand } from "./vehicles3D";
 import { HOUSE_SHAPES, ribbon, type RajkotData } from "./rajkot3D";
 
 /** Metres covered by one repeat of a facade texture: 4 bays by 4 floors. */
@@ -580,100 +581,4 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
     walk(t);
   };
   return { group, update: updateAll, addStretch, house };
-}
-
-/* ------------------------------------------------------------- vehicles (facing +x) */
-
-const b = (color: number, w: number, h: number, d: number, x: number, y: number, z = 0) =>
-  tinted(new THREE.BoxGeometry(w, h, d).translate(x, y, z), color);
-
-/** Box narrowed toward the top, for cabins and hoods. */
-function cabin(color: number, w: number, h: number, d: number, x: number, y: number, topW: number, topD: number) {
-  const g = new THREE.BoxGeometry(w, h, d);
-  const p = g.getAttribute("position") as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) {
-    if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * topW, p.getY(i), p.getZ(i) * topD);
-  }
-  g.computeVertexNormals();
-  return tinted(g.translate(x, y, 0), color);
-}
-
-const wheel = (x: number, z: number, r: number, w = 0.16) =>
-  tinted(new THREE.CylinderGeometry(r, r, w, 12).rotateX(Math.PI / 2).translate(x, r, z), 0x17181a);
-
-function carGeometry(): THREE.BufferGeometry {
-  const parts = [
-    b(0xffffff, 3.9, 0.5, 1.62, 0, 0.6),
-    cabin(0x27333d, 2.2, 0.52, 1.5, -0.2, 1.1, 0.74, 0.86),
-    b(0xffffff, 1.6, 0.06, 1.28, -0.2, 1.38),
-    b(0x2a2c2e, 3.96, 0.16, 1.56, 0, 0.36),
-    b(0xf6f3e2, 0.06, 0.14, 0.34, 1.95, 0.72, 0.58),
-    b(0xf6f3e2, 0.06, 0.14, 0.34, 1.95, 0.72, -0.58),
-    b(0xb3261e, 0.06, 0.14, 0.3, -1.95, 0.74, 0.6),
-    b(0xb3261e, 0.06, 0.14, 0.3, -1.95, 0.74, -0.6),
-  ];
-  for (const x of [-1.2, 1.2]) for (const z of [-0.76, 0.76]) parts.push(wheel(x, z, 0.31));
-  return mergeTinted(parts);
-}
-
-/** Green and yellow CNG auto-rickshaw. */
-function rickshawGeometry(): THREE.BufferGeometry {
-  return mergeTinted([
-    b(0x1f7a3d, 1.7, 0.62, 1.28, -0.35, 0.66),
-    cabin(0x1f7a3d, 0.95, 0.75, 1.05, 0.92, 0.72, 0.6, 0.8),
-    b(0xf2c21a, 2.15, 0.1, 1.32, -0.1, 1.74),
-    b(0xf2c21a, 0.1, 0.8, 1.28, -1.16, 1.34),
-    b(0x2b3a44, 0.05, 0.55, 1.02, 0.86, 1.36),
-    b(0x3b2a20, 0.5, 0.5, 1.15, -0.72, 1.16),
-    b(0x33507a, 0.28, 0.5, 0.4, 0.32, 1.2),
-    tinted(new THREE.SphereGeometry(0.13, 8, 6).translate(0.32, 1.56, 0), 0x8d5a34),
-    wheel(1.0, 0, 0.23, 0.12),
-    wheel(-0.75, 0.58, 0.23, 0.12),
-    wheel(-0.75, -0.58, 0.23, 0.12),
-  ]);
-}
-
-function scooterBody(): THREE.BufferGeometry[] {
-  return [
-    wheel(0.58, 0, 0.24, 0.1),
-    wheel(-0.58, 0, 0.24, 0.1),
-    b(0xd9d9d6, 0.75, 0.32, 0.32, -0.42, 0.56),
-    b(0x22252a, 0.7, 0.1, 0.28, -0.36, 0.77),
-    b(0xd9d9d6, 0.12, 0.7, 0.34, 0.46, 0.62),
-    b(0xd9d9d6, 0.5, 0.06, 0.28, 0.16, 0.32),
-    b(0x22252a, 0.05, 0.05, 0.62, 0.42, 1.0),
-  ];
-}
-
-/** Scooter with a helmeted rider. */
-function scooterGeometry(): THREE.BufferGeometry {
-  return mergeTinted([
-    ...scooterBody(),
-    b(0x3d5a80, 0.26, 0.52, 0.4, -0.25, 1.08),
-    b(0x3d5a80, 0.5, 0.1, 0.1, 0.08, 1.16, 0.22),
-    b(0x3d5a80, 0.5, 0.1, 0.1, 0.08, 1.16, -0.22),
-    b(0x2b2f38, 0.5, 0.14, 0.13, -0.02, 0.8, 0.14),
-    b(0x2b2f38, 0.5, 0.14, 0.13, -0.02, 0.8, -0.14),
-    tinted(new THREE.SphereGeometry(0.16, 10, 8).translate(-0.22, 1.5, 0), 0x1b1d20),
-  ]);
-}
-
-/** Red and white city bus. */
-function busGeometry(): THREE.BufferGeometry {
-  const parts = [
-    b(0xc62828, 9, 1.1, 2.3, 0, 1.0),
-    b(0x22303a, 8.8, 0.85, 2.32, 0, 1.95),
-    b(0xf5f1e6, 9, 0.45, 2.3, 0, 2.6),
-  ];
-  for (let x = -3.9; x <= 4; x += 1.3) parts.push(b(0xf5f1e6, 0.12, 0.85, 2.36, x, 1.95));
-  for (const x of [-2.9, 3]) for (const z of [-1.05, 1.05]) parts.push(wheel(x, z, 0.46, 0.26));
-  return mergeTinted(parts);
-}
-
-const scooterStand = () => mergeTinted(scooterBody());
-const scooterMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.2 });
-
-/** Visitors' two-wheelers parked in neat rows. */
-export function buildParkedScooters(places: Placement3D[]): THREE.InstancedMesh {
-  return instances(scooterStand(), scooterMat(), places);
 }

@@ -26,12 +26,13 @@ import {
   toWorldXZ,
   type BuiltCampus3D,
 } from "@/components/three/buildMandirCampus3D";
+import { MANDAP_Z } from "@/components/three/abhishek3D";
 import { buildGolfCart3D, type BuiltGolfCart3D } from "@/components/three/buildGolfCart3D";
 import { applyWalkPose, showFar } from "@/components/three/buildCampusDevotees3D";
 import { buildSky3D } from "@/components/three/sky3D";
 import { buildAmbientVfx, waveFlag } from "@/components/three/vfx3D";
 import { buildRajkot3D, CITY_LABELS, type Rajkot3D, type RajkotData } from "@/components/three/rajkot3D";
-import { sunAt } from "@/lib/sun";
+import { moonAt, sunAt } from "@/lib/sun";
 import { snapToPath, type MapGps } from "@/lib/gps";
 import { CAR_SPEED, driveEase, driveSeconds, locate, poseOf, type LiveSource } from "@/lib/schedule";
 
@@ -298,10 +299,12 @@ export function CampusMap3D({
 
     // Light for the real moment in Rajkot, or for the demo clock's moment while a demo runs
     const farGround = campus.root.getObjectByName("farGround") as THREE.Mesh | undefined;
-    const cloudPuff = campus.root.getObjectByName("clouds")?.children[0] as THREE.Mesh | undefined;
     const setDaylight = () => {
-      const { altitude, azimuth } = sunAt(liveRef.current?.getNow() ?? Date.now());
+      const now = liveRef.current?.getNow() ?? Date.now();
+      const { altitude, azimuth } = sunAt(now);
       sky.setSun(altitude, azimuth);
+      const moon = moonAt(now);
+      sky.setMoon(moon.altitude, moon.azimuth);
       const l = sky.light;
       sun.position.copy(l.direction).multiplyScalar(210);
       sun.color.copy(l.key);
@@ -312,7 +315,6 @@ export function CampusMap3D({
       scene.environmentIntensity = l.environment;
       (scene.fog as THREE.FogExp2).color.copy(l.horizon);
       (farGround?.material as THREE.MeshBasicMaterial | undefined)?.color.copy(l.far);
-      (cloudPuff?.material as THREE.MeshBasicMaterial | undefined)?.color.copy(l.cloud);
     };
     setDaylight();
 
@@ -443,6 +445,18 @@ export function CampusMap3D({
     let prevNow = performance.now();
     const desiredCamPos = new THREE.Vector3();
     const desiredLookAt = new THREE.Vector3();
+    const spot = new THREE.Vector3();
+    /** A point given in the Mandir's own measure. */
+    const onMandir = (out: THREE.Vector3, x: number, y: number, z: number) =>
+      out.set(MANDIR_X + x * MANDIR_COS + z * MANDIR_SIN, y, MANDIR_Z - x * MANDIR_SIN + z * MANDIR_COS);
+    /** Leads the view to the Abhishek Mandap: 0 leaves it as it is, 1 is before the door, 2 at the threshold. */
+    const abhishekView = (k: number) => {
+      if (k <= 0) return;
+      const [out, inside] = [Math.min(1, k), Math.max(0, k - 1)];
+      const mix = THREE.MathUtils.lerp;
+      desiredCamPos.lerp(onMandir(spot, mix(-31, -20.6, inside), mix(4, 2.15, inside), mix(8, MANDAP_Z, inside)), out);
+      desiredLookAt.lerp(onMandir(spot, mix(-18, -15.25, inside), mix(2.4, 1.85, inside), MANDAP_Z), out);
+    };
     const roamFwd = new THREE.Vector3();
     const roamRight = new THREE.Vector3();
     const roamDelta = new THREE.Vector3();
@@ -737,16 +751,16 @@ export function CampusMap3D({
           const fitM = THREE.MathUtils.clamp(1.35 / camera.aspect, 1, 1.7);
           const lerp = THREE.MathUtils.lerp;
           const ease = THREE.MathUtils.smoothstep;
-          const t = (tSec - mandirSince) % 36;
+          const t = (tSec - mandirSince) % 58;
           const near = ease(t, 3, 6) - ease(t, 32, 35);
           const aside = -ease(t, 11, 13.5) + 2 * ease(t, 18, 21.5) - ease(t, 26, 28.5);
           // For the side shrines step in between the hall pillars, so nothing stands before the murtis
           const inside = Math.min(1, Math.abs(aside) * 2);
           const back = lerp(10.2, 8.2, 1 - ease(camera.aspect, 1, 1.5));
-          const onMandir = (out: THREE.Vector3, x: number, y: number, z: number) =>
-            out.set(MANDIR_X + x * MANDIR_COS + z * MANDIR_SIN, y, MANDIR_Z - x * MANDIR_SIN + z * MANDIR_COS);
           onMandir(desiredCamPos, lerp(5, aside * 6.2, near), lerp(11.5, 6.9, near), lerp(44 * fitM, lerp(back, 2.8, inside), near));
           onMandir(desiredLookAt, aside * 7.16 * near, lerp(11.5, 7.2, near), lerp(-6, -10.7, near));
+          // Then down and round to the Abhishek Mandap below, for darshan of Nilkanth Varni Maharaj
+          abhishekView(ease(t, 35, 39) - ease(t, 54, 58) + ease(t, 39.5, 43) - ease(t, 51, 54));
           camera.position.lerp(desiredCamPos, 1 - Math.exp(-3.5 * dt));
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-3.5 * dt));
           camera.lookAt(controls.target);
@@ -789,6 +803,12 @@ export function CampusMap3D({
               isMandirStop ? 4.2 : 2.6,
               cartPos.z * 0.72 + wz * 0.28
             );
+            if (stop.venue.id === "abhishek-mandapam") {
+              // Now by the car, now at the abhishek itself
+              const t = tSec % 40;
+              const ease = THREE.MathUtils.smoothstep;
+              abhishekView(ease(t, 14, 18) - ease(t, 36, 40) + ease(t, 18.5, 22) - ease(t, 33, 36));
+            }
           }
 
           camera.position.lerp(desiredCamPos, 1 - Math.exp(-3.2 * dt));
