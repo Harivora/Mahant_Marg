@@ -6,18 +6,19 @@ import type { CampusVenue, FlattenedStop, UtsavDay } from "@/types/utsav";
 import { buildClosedTrackSegments, buildFullClosedPathD } from "@/lib/track-geometry";
 import { CampusLandmarkArt } from "@/components/CampusLandmarkArt";
 import { GolfCartSvg, type CarTransform } from "@/components/GolfCartSvg";
-import { OFF_PATH_VENUE, snapToPath, type MapGps } from "@/lib/gps";
+import { snapToPath, type MapGps } from "@/lib/gps";
 import { driveEase, driveSeconds, locate, poseOf, type LiveSource } from "@/lib/schedule";
 
 const CANVAS_W = 1800;
 const CANVAS_H = 1050;
 
 /** The path runs between the Main Mandir and the east wall, always inside the campus. */
-const EAST_OF_MANDIR = [
-  { x: 1238, y: 462 },
-  { x: 1273, y: 610 },
-  { x: 1254, y: 702 },
-];
+const AFTER_STOP: Record<string, Array<{ x: number; y: number }>> = {
+  "entry-gate": [{ x: 1069, y: 801 }],
+  "main-mandir": [{ x: 1231, y: 694 }, { x: 1253, y: 612 }, { x: 1206, y: 475 }],
+  "chhatralay-premvati": [{ x: 1106, y: 359 }],
+  "akshar-brahm-sankul": [{ x: 769, y: 756 }],
+};
 
 interface CampusMap2DProps {
   venues: CampusVenue[];
@@ -121,7 +122,7 @@ export function CampusMap2D({
     () =>
       venues.flatMap((v): Array<{ x: number; y: number; venueId?: string }> => {
         const stop = { x: v.stationX, y: v.stationY, venueId: v.id };
-        return v.id === OFF_PATH_VENUE ? [stop, ...EAST_OF_MANDIR] : [stop];
+        return [stop, ...(AFTER_STOP[v.id] ?? [])];
       }),
     [venues]
   );
@@ -701,8 +702,7 @@ export function CampusMap2D({
 
           {/* Real Campus Perimeter Trees & Palms along Roads & Courtyards */}
           <PalmTree x={620} y={950} scale={1.05} isEvening={isEvening} />
-          <PalmTree x={870} y={945} scale={1.05} isEvening={isEvening} />
-          <PalmTree x={1010} y={900} scale={1.05} isEvening={isEvening} />
+          <PalmTree x={790} y={955} scale={1.05} isEvening={isEvening} />
           <PalmTree x={1150} y={855} scale={1.05} isEvening={isEvening} />
 
           <BotanicalTree x={280} y={795} scale={1.05} isEvening={isEvening} />

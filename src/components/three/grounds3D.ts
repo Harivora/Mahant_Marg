@@ -21,74 +21,44 @@ export function createPavingTexture(isEvening: boolean, width: number, depth: nu
   const dim = isEvening ? 0.66 : 1;
   const tone = (r: number, gr: number, b: number, a = 1) => `rgba(${r * dim},${gr * dim},${b * dim},${a})`;
   const slab = (x: number, y: number, w: number, h: number, r: number, gr: number, b: number) => {
-    const v = (rnd() - 0.5) * 17;
+    const v = (rnd() - 0.5) * 13;
     g.fillStyle = tone(r + v, gr + v, b + v * 0.9);
     g.fillRect(x, y, w, h);
-    g.strokeStyle = tone(120, 100, 88, 0.55);
+    g.strokeStyle = tone(134, 118, 104, 0.6);
     g.lineWidth = 2;
     g.strokeRect(x, y, w, h);
     g.fillStyle = tone(255, 250, 240, 0.25);
     g.fillRect(x + 1.5, y + 1.5, w - 3, 1.6);
   };
-  const panel = (lotus: boolean) => {
-    const band = 34;
-    const inner = S - band * 2;
-    const n = 8;
-    const s = inner / n;
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) slab(band + x * s, band + y * s, s, s, 219, 208, 192);
-    // Bands: half on each side of the picture, so they join into one when it repeats
-    for (let k = 0; k < n; k++) {
-      slab(band + k * s, -band, s, band * 2, 200, 160, 142);
-      slab(-band, band + k * s, band * 2, s, 200, 160, 142);
-    }
-    for (let k = 0; k < n; k++) {
-      slab(band + k * s, S - band, s, band * 2, 200, 160, 142);
-      slab(S - band, band + k * s, band * 2, s, 200, 160, 142);
-    }
-    for (const x of [0, S]) {
-      for (const y of [0, S]) {
-        g.fillStyle = tone(236, 226, 210);
-        g.fillRect(x - band, y - band, band * 2, band * 2);
-        g.fillStyle = tone(160, 104, 86);
-        g.beginPath();
-        g.moveTo(x, y - band * 0.8);
-        g.lineTo(x + band * 0.8, y);
-        g.lineTo(x, y + band * 0.8);
-        g.lineTo(x - band * 0.8, y);
-        g.fill();
-      }
-    }
-    if (!lotus) return;
-    const petals = (count: number, from: number, to: number, wide: number, color: string, turn: number) => {
-      for (let i = 0; i < count; i++) {
-        g.save();
-        g.translate(S / 2, S / 2);
-        g.rotate(turn + (i / count) * Math.PI * 2);
-        g.beginPath();
-        g.moveTo(from, 0);
-        g.quadraticCurveTo((from + to) / 2, wide, to, 0);
-        g.quadraticCurveTo((from + to) / 2, -wide, from, 0);
-        g.fillStyle = color;
-        g.fill();
-        g.strokeStyle = tone(110, 74, 60, 0.6);
-        g.lineWidth = 1.6;
-        g.stroke();
-        g.restore();
-      }
+  /**
+   * The floor of the real courtyard: cream slabs, and taupe frames round four of them parted by a thin white-
+   * centred cross. Stepped taupe blocks lead cornerwise from one frame to the next.
+   */
+  const panel = (odd: boolean) => {
+    const s = S / 12;
+    const cell = (x: number, y: number, dark: boolean) => {
+      if (dark) slab(x * s, y * s, s, s, 172, 149, 134);
+      else if (rnd() < 0.045) slab(x * s, y * s, s, s, 226, 206, 168);
+      else slab(x * s, y * s, s, s, 227, 220, 208);
     };
-    g.beginPath();
-    g.arc(S / 2, S / 2, 158, 0, Math.PI * 2);
-    g.fillStyle = tone(231, 221, 206);
-    g.fill();
-    g.strokeStyle = tone(176, 118, 96);
-    g.lineWidth = 11;
-    g.stroke();
-    petals(16, 60, 146, 26, tone(206, 160, 138), Math.PI / 16);
-    petals(8, 20, 112, 40, tone(186, 126, 104), 0);
-    g.beginPath();
-    g.arc(S / 2, S / 2, 22, 0, Math.PI * 2);
-    g.fillStyle = tone(232, 205, 160);
-    g.fill();
+    const spots = [[6, 6], [0, 0], [12, 0], [0, 12], [12, 12]];
+    const dark = (x: number, y: number) =>
+      spots.some(([cx, cy], i) => {
+        const [a, b] = [Math.abs(x + 0.5 - cx), Math.abs(y + 0.5 - cy)];
+        if (Math.max(a, b) < 2) return Math.max(a, b) > 1;
+        // The step at two corners only, turned from field to field
+        const rising = (x + 0.5 - cx) * (y + 0.5 - cy) > 0;
+        return Math.max(a, b) < 3 && Math.min(a, b) > 1 && rising === (odd === (i === 0));
+      });
+    for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) cell(x, y, dark(x, y));
+    for (const [cx, cy] of spots) {
+      const [x, y] = [cx * s, cy * s];
+      for (const f of [-1, 1]) {
+        slab(x + (f * s) / 2 - s * 0.5, y - s * 0.09, s, s * 0.18, 172, 149, 134);
+        slab(x - s * 0.09, y + (f * s) / 2 - s * 0.5, s * 0.18, s, 172, 149, 134);
+      }
+      slab(x - s * 0.2, y - s * 0.2, s * 0.4, s * 0.4, 248, 245, 239);
+    }
   };
   for (const [px, pz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
     g.save();
@@ -234,8 +204,6 @@ const LAWNS: Point[][] = [
   [[-88, 47.5], [-71, 52], [-58, 61.5], [-58, 66.4], [-88, 58.3]],
   [[60.7, 11], [70.4, 34.8], [56.5, 39], [54.6, 36], [57.6, 24]],
 ];
-/** Flower bed behind the railing on Kalawad Road. */
-const ROADSIDE_BED: Point[] = [[33.7, 46.6], [-9.3, 62.3], [-9.9, 60.8], [33.1, 45.1]];
 
 /** Trees standing on the lawns. */
 export const LAWN_TREES: Array<[number, number, boolean]> = [
@@ -268,7 +236,7 @@ const edgeGap = (poly: Point[], x: number, z: number) => {
 };
 
 /** True on a lawn or a flower bed, where no pots, benches or people are placed. */
-export const onLawn = (x: number, z: number) => [...LAWNS, ROADSIDE_BED].some((p) => inside(p, x, z) || edgeGap(p, x, z) < 0.6);
+export const onLawn = (x: number, z: number) => LAWNS.some((p) => inside(p, x, z) || edgeGap(p, x, z) < 0.6);
 
 /** Clipped hedge, one block long. */
 function hedgeGeometry(): THREE.BufferGeometry {
@@ -352,7 +320,6 @@ export function buildLawns3D(isEvening: boolean): THREE.Group {
   const grass = createGrassTexture();
   const tint = isEvening ? 0x9fb0a4 : 0xffffff;
   const grassMat = new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95, color: tint });
-  const soilMat = new THREE.MeshStandardMaterial({ color: 0x5b4231, roughness: 1 });
   let hedges: Placement3D[] = [];
   let flowers: Placement3D[] = [];
   let tufts: Placement3D[] = [];
@@ -453,22 +420,8 @@ export function buildLawns3D(isEvening: boolean): THREE.Group {
     plant(cx, cz);
   });
 
-  surface(ROADSIDE_BED, soilMat);
-  kerb(ROADSIDE_BED);
-  eachEdge(ROADSIDE_BED, (ax, az, ux, uz, len) => {
-    if (len < 10) return;
-    for (let at = 0.5; at < len - 0.4; at += 0.52) {
-      for (const inset of [0.38, 0.74]) {
-        // both long sides lean toward each other
-        const side = Math.sign(-uz * (12 - ax) + ux * (53.7 - az));
-        bloom(ax + ux * at - uz * side * inset, az + uz * at + ux * side * inset, at / 4 + inset);
-      }
-    }
-  });
-
   const kerbMesh = new THREE.Mesh(mergeTinted(kerbs), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
   kerbMesh.receiveShadow = true;
-  plant(12, 53.7);
   group.add(kerbMesh);
   return group;
 }

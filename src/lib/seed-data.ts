@@ -11,75 +11,58 @@ import { sessionClockTimes } from "@/lib/schedule";
 export const DEFAULT_VENUES: CampusVenue[] = [
   {
     id: "entry-gate",
-    nameEn: "Main Entry Gate (Kalawad Rd)",
-    nameGu: "મુખ્ય પ્રવેશદ્વાર (કાલાવડ રોડ)",
-    shortEn: "Entry Gate",
-    shortGu: "પ્રવેશદ્વાર",
+    nameEn: "Gate No. 3 (Kalawad Rd)",
+    nameGu: "ગેટ નં. ૩ (કાલાવડ રોડ)",
+    shortEn: "Gate No. 3",
+    shortGu: "ગેટ નં. ૩",
     descriptionEn:
-      "Primary Kalawad Road entrance located right below Akshar Brahm Sankul, welcoming Param Pujya Mahant Swami Maharaj and devotees into the main marble plaza.",
+      "The iron gate on Kalawad Road, between the Mandir steps and Akshar Brahm Sankul, by which Param Pujya Mahant Swami Maharaj enters.",
     descriptionGu:
-      "અક્ષર બ્રહ્મ સંકુલની નીચે કાલાવડ રોડ પર આવેલ મુખ્ય પ્રવેશદ્વાર, જ્યાંથી પરમ પૂજ્ય મહંત સ્વામી મહારાજ અને હરિભક્તોનું સ્વાગત થાય છે.",
-    x: 725,
-    y: 963,
-    stationX: 750,
-    stationY: 875,
+      "મંદિરનાં પગથિયાં અને અક્ષર બ્રહ્મ સંકુલની વચ્ચે, કાલાવડ રોડ પરનો લોખંડનો દરવાજો, જ્યાંથી પરમ પૂજ્ય મહંત સ્વામી મહારાજ પધારશે.",
+    x: 980,
+    y: 893,
+    stationX: 963,
+    stationY: 839,
     trackFraction: 0,
     iconType: "gate",
     accentColor: "#f59e0b",
   },
   {
-    id: "akshar-brahm-sankul",
-    nameEn: "Akshar Brahm Sankul",
-    nameGu: "અક્ષર બ્રહ્મ સંકુલ",
-    shortEn: "Akshar Brahm Sankul",
-    shortGu: "અક્ષર બ્રહ્મ સંકુલ",
+    id: "main-mandir",
+    nameEn: "Main Mandir & Shikhars",
+    nameGu: "મુખ્ય મંદિર અને શિખર",
+    shortEn: "Main Mandir",
+    shortGu: "મુખ્ય મંદિર",
     descriptionEn:
-      "Three-story pink-sandstone courtyard complex beside the Kalawad Road entrance featuring covered verandas, carved jharokhas, and satsang facilities.",
+      "Iconic pink-sandstone Shikharbaddha Mandir facing Kalawad Road with its grand staircase, 5 soaring shikhars, central ribbed dome, and carved terrace railings.",
     descriptionGu:
-      "મુખ્ય પ્રવેશદ્વાર પાસે આવેલું ત્રણ માળનું ગુલાબી પથ્થરનું અક્ષર બ્રહ્મ સંકુલ ભવન, જ્યાં આતિથ્ય અને સત્સંગ સેવાઓ ચાલે છે.",
-    x: 538,
-    y: 725,
-    stationX: 694,
-    stationY: 663,
-    trackFraction: 0.125,
-    iconType: "prasad",
-    accentColor: "#fb923c",
+      "કાલાવડ રોડ તરફ મુખ ધરાવતું ભવ્ય ગુલાબી પથ્થરનું શિખરબદ્ધ મુખ્ય મંદિર, વિશાળ પગથિયાં અને ૫ દિવ્ય શિખરો.",
+    x: 1038,
+    y: 575,
+    stationX: 1166,
+    stationY: 756,
+    trackFraction: 0.124,
+    iconType: "mandir",
+    accentColor: "#f97316",
   },
   {
-    id: "sant-ashram",
-    nameEn: "Sant Ashram (Mahant Swami Niwas)",
-    nameGu: "સંત આશ્રમ (મહંત સ્વામી નિવાસ)",
-    shortEn: "Sant Ashram",
-    shortGu: "સંત આશ્રમ",
+    id: "chhatralay-premvati",
+    nameEn: "BAPS Chhatralay & Premvati",
+    nameGu: "બી.એ.પી.એસ. છાત્રાલય અને પ્રેમવતી",
+    shortEn: "Chhatralay & Premvati",
+    shortGu: "છાત્રાલય અને પ્રેમવતી",
     descriptionEn:
-      "Sacred courtyard residence where Param Pujya Mahant Swami Maharaj and senior sadhus stay during the Rajkot Vicharan.",
+      "East campus block across Sahakar Nagar Main Rd housing the BAPS Student Living Hostel (Chhatralay) and Premvati sanctified dining pavilion.",
     descriptionGu:
-      "રાજકોટ વિચરણ દરમિયાન પરમ પૂજ્ય મહંત સ્વામી મહારાજ અને પૂજ્ય સંતોનું નિવાસ સ્થાન — સંત આશ્રમ.",
-    x: 450,
-    y: 331,
-    stationX: 600,
-    stationY: 475,
-    trackFraction: 0.25,
-    iconType: "kutir",
-    accentColor: "#34d399",
-  },
-  {
-    id: "yogi-sabhagruh",
-    nameEn: "Yogi Sabhagruh (Ground Floor)",
-    nameGu: "યોગી સભાગૃહ (ભોંયતળિયું)",
-    shortEn: "Yogi Sabhagruh",
-    shortGu: "યોગી સભાગૃહ",
-    descriptionEn:
-      "Ground-floor assembly auditorium beneath Pramukh Swami Sabhagruh hosting youth conventions, kirtan aradhana, and satsang assemblies.",
-    descriptionGu:
-      "પ્રમુખ સ્વામી સભાગૃહની નીચે ભોંયતળિયે આવેલું યોગી સભાગૃહ — યુવા અધિવેશન અને સત્સંગ સભાનું કેન્દ્ર.",
-    x: 788,
-    y: 163,
-    stationX: 800,
-    stationY: 438,
-    trackFraction: 0.375,
-    iconType: "yogi-hall",
-    accentColor: "#fbbf24",
+      "સહકાર નગર મેઈન રોડની પૂર્વ બાજુએ આવેલું બી.એ.પી.એસ. વિદ્યાર્થી છાત્રાલય અને પ્રેમવતી ભોજન પ્રસાદ ભવન.",
+    x: 1625,
+    y: 488,
+    // The golf car never leaves the Mandir campus: it waits inside the Sabhagruh Gate
+    stationX: 1163,
+    stationY: 400,
+    trackFraction: 0.355,
+    iconType: "sabha",
+    accentColor: "#22c55e",
   },
   {
     id: "pramukh-swami-sabhagruh",
@@ -95,46 +78,63 @@ export const DEFAULT_VENUES: CampusVenue[] = [
     y: 138,
     stationX: 1025,
     stationY: 363,
-    trackFraction: 0.5,
+    trackFraction: 0.441,
     iconType: "pramukh-hall",
     accentColor: "#f472b6",
   },
   {
-    id: "chhatralay-premvati",
-    nameEn: "BAPS Chhatralay & Premvati",
-    nameGu: "બી.એ.પી.એસ. છાત્રાલય અને પ્રેમવતી",
-    shortEn: "Chhatralay & Premvati",
-    shortGu: "છાત્રાલય અને પ્રેમવતી",
+    id: "yogi-sabhagruh",
+    nameEn: "Yogi Sabhagruh (Ground Floor)",
+    nameGu: "યોગી સભાગૃહ (ભોંયતળિયું)",
+    shortEn: "Yogi Sabhagruh",
+    shortGu: "યોગી સભાગૃહ",
     descriptionEn:
-      "East campus block across Sahakar Nagar Main Rd housing the BAPS Student Living Hostel (Chhatralay) and Premvati sanctified dining pavilion.",
+      "Ground-floor assembly auditorium beneath Pramukh Swami Sabhagruh hosting youth conventions, kirtan aradhana, and satsang assemblies.",
     descriptionGu:
-      "સહકાર નગર મેઈન રોડની પૂર્વ બાજુએ આવેલું બી.એ.પી.એસ. વિદ્યાર્થી છાત્રાલય અને પ્રેમવતી ભોજન પ્રસાદ ભવન.",
-    x: 1625,
-    y: 488,
-    // The golf car never leaves the Mandir campus: it waits inside the Sabhagruh Gate
-    stationX: 1160,
-    stationY: 366,
-    trackFraction: 0.65,
-    iconType: "sabha",
-    accentColor: "#22c55e",
+      "પ્રમુખ સ્વામી સભાગૃહની નીચે ભોંયતળિયે આવેલું યોગી સભાગૃહ — યુવા અધિવેશન અને સત્સંગ સભાનું કેન્દ્ર.",
+    x: 788,
+    y: 163,
+    stationX: 800,
+    stationY: 438,
+    trackFraction: 0.574,
+    iconType: "yogi-hall",
+    accentColor: "#fbbf24",
   },
   {
-    id: "main-mandir",
-    nameEn: "Main Mandir & Shikhars",
-    nameGu: "મુખ્ય મંદિર અને શિખર",
-    shortEn: "Main Mandir",
-    shortGu: "મુખ્ય મંદિર",
+    id: "sant-ashram",
+    nameEn: "Sant Ashram (Mahant Swami Niwas)",
+    nameGu: "સંત આશ્રમ (મહંત સ્વામી નિવાસ)",
+    shortEn: "Sant Ashram",
+    shortGu: "સંત આશ્રમ",
     descriptionEn:
-      "Iconic pink-sandstone Shikharbaddha Mandir facing Kalawad Road with its grand staircase, 5 soaring shikhars, central ribbed dome, and carved terrace railings.",
+      "Sacred courtyard residence where Param Pujya Mahant Swami Maharaj and senior sadhus stay during the Rajkot Vicharan.",
     descriptionGu:
-      "કાલાવડ રોડ તરફ મુખ ધરાવતું ભવ્ય ગુલાબી પથ્થરનું શિખરબદ્ધ મુખ્ય મંદિર, વિશાળ પગથિયાં અને ૫ દિવ્ય શિખરો.",
-    x: 1038,
-    y: 575,
-    stationX: 1175,
-    stationY: 738,
-    trackFraction: 0.79,
-    iconType: "mandir",
-    accentColor: "#f97316",
+      "રાજકોટ વિચરણ દરમિયાન પરમ પૂજ્ય મહંત સ્વામી મહારાજ અને પૂજ્ય સંતોનું નિવાસ સ્થાન — સંત આશ્રમ.",
+    x: 450,
+    y: 331,
+    stationX: 600,
+    stationY: 475,
+    trackFraction: 0.691,
+    iconType: "kutir",
+    accentColor: "#34d399",
+  },
+  {
+    id: "akshar-brahm-sankul",
+    nameEn: "Akshar Brahm Sankul",
+    nameGu: "અક્ષર બ્રહ્મ સંકુલ",
+    shortEn: "Akshar Brahm Sankul",
+    shortGu: "અક્ષર બ્રહ્મ સંકુલ",
+    descriptionEn:
+      "Three-story pink-sandstone courtyard complex beside the Kalawad Road entrance featuring covered verandas, carved jharokhas, and satsang facilities.",
+    descriptionGu:
+      "મુખ્ય પ્રવેશદ્વાર પાસે આવેલું ત્રણ માળનું ગુલાબી પથ્થરનું અક્ષર બ્રહ્મ સંકુલ ભવન, જ્યાં આતિથ્ય અને સત્સંગ સેવાઓ ચાલે છે.",
+    x: 538,
+    y: 725,
+    stationX: 694,
+    stationY: 663,
+    trackFraction: 0.811,
+    iconType: "prasad",
+    accentColor: "#fb923c",
   },
   {
     id: "abhishek-mandapam",
@@ -148,9 +148,9 @@ export const DEFAULT_VENUES: CampusVenue[] = [
       "મુખ્ય મંદિરના પ્લિન્થની નીચે આવેલ પવિત્ર અભિષેક મંડપમ, જ્યાં ભક્તો શ્રી નીલકંઠ વર્ણી મહારાજનો અભિષેક કરે છે.",
     x: 950,
     y: 663,
-    stationX: 938,
-    stationY: 825,
-    trackFraction: 0.9,
+    stationX: 856,
+    stationY: 805,
+    trackFraction: 0.936,
     iconType: "mandapam",
     accentColor: "#38bdf8",
   },
@@ -178,8 +178,8 @@ const RAW_DAYS: DayTemplate[] = [
     dateLabelGu: "૩૧ ડિસેમ્બર ૨૦૨૬",
     titleEn: "Grand Swagat & Vicharan Prarambh",
     titleGu: "ભવ્ય સ્વાગત અને વિચરણ પ્રારંભ",
-    subtitleEn: "Arrival at Main Entry Gate, Welcome Sabha & Main Mandir Darshan",
-    subtitleGu: "મુખ્ય પ્રવેશદ્વારે પધરામણી, સ્વાગત સભા અને મુખ્ય મંદિર દર્શન",
+    subtitleEn: "Arrival at Gate No. 3, Welcome Sabha & Main Mandir Darshan",
+    subtitleGu: "ગેટ નં. ૩ પર પધરામણી, સ્વાગત સભા અને મુખ્ય મંદિર દર્શન",
     sessions: [
       {
         venueId: "entry-gate",
@@ -188,9 +188,9 @@ const RAW_DAYS: DayTemplate[] = [
         eventNameEn: "Param Pujya Mahant Swami Maharaj Swagat",
         eventNameGu: "પરમ પૂજ્ય મહંત સ્વામી મહારાજનું ભવ્ય સ્વાગત",
         descriptionEn:
-          "Ceremonial welcome at the Kalawad Road Main Entry Gate below Akshar Brahm Sankul with Vedic chanting and floral welcome arches.",
+          "Ceremonial welcome at Gate No. 3 on Kalawad Road with Vedic chanting and flowers.",
         descriptionGu:
-          "અક્ષર બ્રહ્મ સંકુલની નીચે કાલાવડ રોડ મુખ્ય પ્રવેશદ્વારે વૈદિક મંત્રોચ્ચાર અને પુષ્પવર્ષા સાથે ભવ્ય સ્વાગત.",
+          "કાલાવડ રોડ પર ગેટ નં. ૩ પર વૈદિક મંત્રોચ્ચાર અને પુષ્પવર્ષા સાથે ભવ્ય સ્વાગત.",
         darshanNotesEn:
           "Devotees lined along the entrance promenade for first padharamani darshan.",
         darshanNotesGu:
@@ -604,8 +604,8 @@ function buildAllDays(): UtsavDay[] {
         dateLabelGu: `${toGujaratiDigits(dayOfMonth)} ${guMonths[0]} ૨૦૨૭`,
         titleEn: "Vidai Ashirvad & Gratitude Finale",
         titleGu: "વિદાય આશીર્વાદ અને કૃતજ્ઞતા સમાપન",
-        subtitleEn: "Sant Ashram, Concluding Morning Puja @ PSM Sabhagruh & Kalawad Rd Gate",
-        subtitleGu: "સંત આશ્રમ, અંતિમ પ્રાતઃ પૂજા અને મુખ્ય પ્રવેશદ્વારથી મંગળ પ્રસ્થાન",
+        subtitleEn: "Sant Ashram, Concluding Morning Puja @ PSM Sabhagruh & Gate No. 3",
+        subtitleGu: "સંત આશ્રમ, અંતિમ પ્રાતઃ પૂજા અને ગેટ નં. ૩ થી મંગળ પ્રસ્થાન",
         published: true,
         sessions: [
           {
@@ -666,14 +666,14 @@ function buildAllDays(): UtsavDay[] {
             order: 3,
             timeSlotEn: "10:15 AM – 11:00 AM",
             timeSlotGu: "સવારે ૧૦:૧૫ – ૧૧:૦૦",
-            eventNameEn: "Mangal Prasthan from Kalawad Rd Gate",
-            eventNameGu: "કાલાવડ રોડ પ્રવેશદ્વારથી મંગળ પ્રસ્થાન",
+            eventNameEn: "Mangal Prasthan from Gate No. 3",
+            eventNameGu: "ગેટ નં. ૩ થી મંગળ પ્રસ્થાન",
             descriptionEn:
-              "Devotees bid a joyous farewell below Akshar Brahm Sankul as the journey completes full circle.",
+              "Devotees bid a joyous farewell at Gate No. 3 as the journey completes full circle.",
             descriptionGu:
-              "અક્ષર બ્રહ્મ સંકુલ નીચે મુખ્ય પ્રવેશદ્વાર પર યાત્રાની મંગળ પૂર્ણાહુતિ.",
-            darshanNotesEn: "Full circle back to Kalawad Road Main Entry Gate.",
-            darshanNotesGu: "કાલાવડ રોડ મુખ્ય પ્રવેશદ્વાર પર સમાપન.",
+              "ગેટ નં. ૩ પર યાત્રાની મંગળ પૂર્ણાહુતિ.",
+            darshanNotesEn: "Full circle back to Gate No. 3.",
+            darshanNotesGu: "ગેટ નં. ૩ પર સમાપન.",
             quoteEn: "“Jay Swaminarayan! Until the next divine padharamani.”",
             quoteGu: "“જય સ્વામિનારાયણ! આગામી પાવન પધરામણીની પ્રતીક્ષામાં.”",
             photos: [],
@@ -737,8 +737,36 @@ function buildAllDays(): UtsavDay[] {
   }));
 }
 
+/** Seeded words about the old arrival gate, and what they say now. Words an admin wrote are never touched. */
+export const GATE_WORDS: Record<string, string> = {
+  "Arrival at Main Entry Gate, Welcome Sabha & Main Mandir Darshan":
+    "Arrival at Gate No. 3, Welcome Sabha & Main Mandir Darshan",
+  "મુખ્ય પ્રવેશદ્વારે પધરામણી, સ્વાગત સભા અને મુખ્ય મંદિર દર્શન":
+    "ગેટ નં. ૩ પર પધરામણી, સ્વાગત સભા અને મુખ્ય મંદિર દર્શન",
+  "Ceremonial welcome at the Kalawad Road Main Entry Gate below Akshar Brahm Sankul with Vedic chanting and floral welcome arches.":
+    "Ceremonial welcome at Gate No. 3 on Kalawad Road with Vedic chanting and flowers.",
+  "અક્ષર બ્રહ્મ સંકુલની નીચે કાલાવડ રોડ મુખ્ય પ્રવેશદ્વારે વૈદિક મંત્રોચ્ચાર અને પુષ્પવર્ષા સાથે ભવ્ય સ્વાગત.":
+    "કાલાવડ રોડ પર ગેટ નં. ૩ પર વૈદિક મંત્રોચ્ચાર અને પુષ્પવર્ષા સાથે ભવ્ય સ્વાગત.",
+  "Mangal Prasthan from Kalawad Rd Gate":
+    "Mangal Prasthan from Gate No. 3",
+  "કાલાવડ રોડ પ્રવેશદ્વારથી મંગળ પ્રસ્થાન":
+    "ગેટ નં. ૩ થી મંગળ પ્રસ્થાન",
+  "Devotees bid a joyous farewell below Akshar Brahm Sankul as the journey completes full circle.":
+    "Devotees bid a joyous farewell at Gate No. 3 as the journey completes full circle.",
+  "અક્ષર બ્રહ્મ સંકુલ નીચે મુખ્ય પ્રવેશદ્વાર પર યાત્રાની મંગળ પૂર્ણાહુતિ.":
+    "ગેટ નં. ૩ પર યાત્રાની મંગળ પૂર્ણાહુતિ.",
+  "Full circle back to Kalawad Road Main Entry Gate.":
+    "Full circle back to Gate No. 3.",
+  "કાલાવડ રોડ મુખ્ય પ્રવેશદ્વાર પર સમાપન.":
+    "ગેટ નં. ૩ પર સમાપન.",
+  "Sant Ashram, Concluding Morning Puja @ PSM Sabhagruh & Kalawad Rd Gate":
+    "Sant Ashram, Concluding Morning Puja @ PSM Sabhagruh & Gate No. 3",
+  "સંત આશ્રમ, અંતિમ પ્રાતઃ પૂજા અને મુખ્ય પ્રવેશદ્વારથી મંગળ પ્રસ્થાન":
+    "સંત આશ્રમ, અંતિમ પ્રાતઃ પૂજા અને ગેટ નં. ૩ થી મંગળ પ્રસ્થાન",
+};
+
 /** Bump when venues or the seed schedule change in a way old stored data cannot follow. */
-export const LAYOUT_VERSION = 7;
+export const LAYOUT_VERSION = 8;
 
 /** Titles used before the golf-car redesign; replaced once on upgrade if an admin never changed them. */
 export const LEGACY_SITE_TITLES = {

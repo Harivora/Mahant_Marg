@@ -435,25 +435,33 @@ export function CampusLandmarkArt({
           </g>
         );
 
-      case "gate":
+      case "gate": {
+        // Gate No. 3: two leaves of rust-red bars between low piers, a champo in a red pot on each side
+        const iron = isEvening ? "#6b2f1f" : "#8c4026";
         return (
-          <g>
-            {/* Kalawad Road Carved Pink-Sandstone Pravesh Dwar */}
-            <rect x="-112" y="34" width="224" height="14" rx="3" fill={haveliShade} />
-            <rect x="-100" y="-24" width="200" height="60" rx="3" fill={haveliMain} stroke={haveliShade} strokeWidth="1.4" />
-            <rect x="-104" y="-52" width="42" height="88" rx="3" fill={haveliLight} stroke={haveliShade} strokeWidth="1.2" />
-            <rect x="62" y="-52" width="42" height="88" rx="3" fill={haveliLight} stroke={haveliShade} strokeWidth="1.2" />
-            <SamranDome cx={-83} baseY={-52} rx={22} ry={22} fill={haveliMain} shade={haveliShade} />
-            <SamranDome cx={83} baseY={-52} rx={22} ry={22} fill={haveliMain} shade={haveliShade} />
-            <SamranDome cx={0} baseY={-24} rx={28} ry={20} fill={marble} shade={marbleShade} />
-            <path d="M -42 36 V -8 Q 0 -36 42 -8 V 36 Z" fill={isEvening ? "#27151b" : "#2b1410"} />
-            <path d="M -44 -8 Q -22 9 0 -6 Q 22 9 44 -8" stroke="#fb923c" strokeWidth="4.5" strokeDasharray="5 3" fill="none" />
-            <line x1="-83" y1="-77" x2="-83" y2="-98" stroke="#fef3c7" strokeWidth="1.8" />
-            <path d="M -83 -98 L -62 -91 L -82 -84 Z" fill="#f97316" />
-            <line x1="83" y1="-77" x2="83" y2="-98" stroke="#fef3c7" strokeWidth="1.8" />
-            <path d="M 83 -98 L 104 -91 L 84 -84 Z" fill="#f97316" />
+          <g transform="translate(0, 4)">
+            <ellipse cx="0" cy="8" rx="84" ry="7" fill="#000" opacity="0.18" />
+            {[-1, 1].map((s) => (
+              <g key={s}>
+                <rect x={s * 46 - 8} y="-22" width="16" height="28" rx="1.5" fill={isEvening ? "#7a3524" : "#a3492f"} />
+                <rect x={s * 46 - 10} y="-26" width="20" height="5" rx="1.5" fill={iron} />
+                <path d={`M ${s * 46} -15 l 5 6 l -5 6 l -5 -6 Z`} fill={iron} />
+                <path d={`M ${s * 72 - 7} -8 h 14 l -2.5 14 h -9 Z`} fill="#a63b22" />
+                <path d={`M ${s * 72} -8 V -24`} stroke="#8f8375" strokeWidth="2.4" />
+                <circle cx={s * 72} cy="-30" r="10" fill={isEvening ? "#1d5434" : "#3f9a4b"} />
+                <circle cx={s * 72 - 4} cy="-33" r="1.9" fill="#fbd3dd" />
+                <circle cx={s * 72 + 4} cy="-29" r="1.9" fill="#fbd3dd" />
+                {Array.from({ length: 8 }, (_, i) => (
+                  <path key={i} d={`M ${s * (3.5 + i * 4.8)} 5 V -34 l -1.6 0 l 1.6 -5 l 1.6 5 Z`} stroke={iron} strokeWidth="1.5" fill={iron} />
+                ))}
+                {[-30, -12, 3].map((y) => (
+                  <rect key={y} x={s > 0 ? 1 : -38} y={y} width="37" height="2.6" fill={iron} />
+                ))}
+              </g>
+            ))}
           </g>
         );
+      }
 
       case "mandapam":
       default:
@@ -491,8 +499,12 @@ export function CampusLandmarkArt({
         </ellipse>
       )}
 
-      <ellipse cx="0" cy="44" rx="142" ry="26" fill={isEvening ? "#2f242c" : "#e5ceb0"} stroke="#b45309" strokeOpacity="0.35" strokeWidth="1.5" />
-      <ellipse cx="14" cy="49" rx="130" ry="22" fill="#000" opacity={isEvening ? 0.5 : 0.2} />
+      {venue.iconType !== "gate" && (
+        <>
+          <ellipse cx="0" cy="44" rx="142" ry="26" fill={isEvening ? "#2f242c" : "#e5ceb0"} stroke="#b45309" strokeOpacity="0.35" strokeWidth="1.5" />
+          <ellipse cx="14" cy="49" rx="130" ry="22" fill="#000" opacity={isEvening ? 0.5 : 0.2} />
+        </>
+      )}
 
       <g className="transition-transform duration-300 group-hover:scale-[1.03]">
         {renderArchitecture()}

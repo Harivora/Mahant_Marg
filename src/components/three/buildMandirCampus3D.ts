@@ -1,4 +1,7 @@
 import * as THREE from "three";
+import { buildMandirCourt3D } from "./mandirCourt3D";
+import { buildCabin3D, buildRoadside3D, buildSpearRailing3D, GATE3 } from "./roadside3D";
+import { buildSankulFront3D, SANKUL_DOORS, SANKUL_PLINTH, SANKUL_TOP } from "./sankulFront3D";
 import { buildGlowSprites } from "./vfx3D";
 import { MANDAP_Z, createAbhishekMandap3D, inMandap } from "./abhishek3D";
 import { applyWorldScaleUVs, createMarbleMap, createStoneMaps } from "./materials3D";
@@ -326,131 +329,65 @@ function createAksharBrahmSankul3D(
   width: number,
   depth: number,
   matLight: THREE.Material,
-  matDark: THREE.Material,
+  matDark: THREE.MeshStandardMaterial,
   matGold: THREE.Material,
   jaliGlowMat: THREE.Material,
   isEvening: boolean
 ): THREE.Group {
   const g = new THREE.Group();
 
-  // Main 3-story Sandstone Core (height 9.2)
-  const core = new THREE.Mesh(new THREE.BoxGeometry(width, 9.2, depth), matLight);
-  core.position.y = 4.6;
+  // Main 3-story Sandstone Core (height SANKUL_TOP)
+  const core = new THREE.Mesh(new THREE.BoxGeometry(width, SANKUL_TOP, depth), matLight);
+  core.position.y = SANKUL_TOP / 2;
   g.add(core);
 
   // Rear SW L-Wing Step-Out matching Google Maps Satellite Silhouette
   const wingW = width * 0.44;
   const wingD = depth * 0.72;
-  const rearWing = new THREE.Mesh(new THREE.BoxGeometry(wingW, 9.2, wingD), matLight);
-  rearWing.position.set(width * 0.22, 4.6, -depth / 2 - wingD / 2 + 0.5);
+  const rearWing = new THREE.Mesh(new THREE.BoxGeometry(wingW, SANKUL_TOP, wingD), matLight);
+  rearWing.position.set(width * 0.22, SANKUL_TOP / 2, -depth / 2 - wingD / 2 + 0.5);
   g.add(rearWing);
 
   // Horizontal Floor Cornices
-  [3.4, 6.5].forEach((cy) => {
-    const ledge = new THREE.Mesh(new THREE.BoxGeometry(width + 0.7, 0.28, depth + 0.7), matDark);
-    ledge.position.y = cy;
+  [3.9, 6.2].forEach((cy) => {
+    const ledge = new THREE.Mesh(new THREE.BoxGeometry(width + 0.7, 0.28, depth + 0.35), matDark);
+    ledge.position.set(0, cy, -0.175);
     g.add(ledge);
   });
 
-  // Ground Covered Veranda Colonnade along Front (+Z Courtyard) & SE (-X Kalawad Rd) faces with Open Entry Gap
-  const verandaDepth = 4.0;
-  const verandaRoof = new THREE.Mesh(
-    new THREE.BoxGeometry(width + 2.2, 0.42, verandaDepth),
-    matDark
-  );
-  verandaRoof.position.set(0, 3.35, depth / 2 + verandaDepth / 2);
-  // Railing along the veranda edge, open in front of the main door and both side doors
-  const sideDoorX = width * 0.3;
-  const railEnd = width / 2 + 0.9;
-  const gaps: Array<[number, number]> = [
-    [-sideDoorX - 1.8, -sideDoorX + 1.8],
-    [-3.4, 3.4],
-    [sideDoorX - 1.8, sideDoorX + 1.8],
-  ];
-  let from = -railEnd;
-  [...gaps, [railEnd, railEnd] as [number, number]].forEach(([gapStart, gapEnd]) => {
-    const len = gapStart - from;
-    if (len > 1) {
-      const rail = createBalusterWall3D(len, 1.15, matDark, matLight);
-      rail.position.set(from + len / 2, 0, depth / 2 + verandaDepth - 0.15);
-      g.add(rail);
-    }
-    from = gapEnd;
-  });
-  g.add(verandaRoof);
+  // Veranda, balconies, screens and boards of the courtyard front
+  g.add(buildSankulFront3D(width, depth, matDark, isEvening));
 
   // Carved Courtyard Doors & Entry Steps into Akshar Brahm Sankul (Center Grand Door + Flanking + SE Side)
-  const sankulMainDoor = createCarvedEntranceDoor3D(4.2, 2.8, matDark, matGold, jaliGlowMat, true);
-  sankulMainDoor.position.set(0, 0, depth / 2 + 0.05);
-  const sankulSideL = createCarvedEntranceDoor3D(2.8, 2.55, matDark, matGold, jaliGlowMat, false);
-  sankulSideL.position.set(-width * 0.3, 0, depth / 2 + 0.05);
-  const sankulSideR = createCarvedEntranceDoor3D(2.8, 2.55, matDark, matGold, jaliGlowMat, false);
-  sankulSideR.position.set(width * 0.3, 0, depth / 2 + 0.05);
+  const frontDoors = SANKUL_DOORS.map((x, i) => {
+    const door = createCarvedEntranceDoor3D(i ? 2.4 : 3, 2.35, matDark, matGold, jaliGlowMat, false);
+    door.position.set(x, SANKUL_PLINTH, depth / 2 + 0.05);
+    return door;
+  });
   const sankulSeDoor = createCarvedEntranceDoor3D(3.2, 2.7, matDark, matGold, jaliGlowMat, true);
   sankulSeDoor.rotation.y = -Math.PI / 2;
   sankulSeDoor.position.set(-width / 2 - 0.05, 0, 0);
-  g.add(sankulMainDoor, sankulSideL, sankulSideR, sankulSeDoor);
-
-  // Warm Ground & 2nd-Floor Arched Windows along Sankul Courtyard Facade
-  [-width * 0.4, -width * 0.18, width * 0.18, width * 0.4].forEach((wx) => {
-    const win1 = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.4, 0.25), jaliGlowMat);
-    win1.position.set(wx, 1.85, depth / 2 + 0.08);
-    g.add(win1);
-  });
-
-  const pillarCount = Math.max(7, Math.floor(width / 3.8));
-  for (let i = 0; i < pillarCount; i++) {
-    const px = -width / 2 - 0.5 + (i / (pillarCount - 1)) * (width + 1.0);
-    const col = createCarvedPillar3D(3.25, 0.22, matLight, matDark);
-    col.position.set(px, 0, depth / 2 + verandaDepth - 0.22);
-    g.add(col);
-  }
-
-  // Green Veranda Roof Planters (visible along 1st floor terrace in Photo 1)
-  const bushMat = bushMaterial(isEvening);
-  const bushGeo = createBushGeometry(0.5);
-  for (let sx = -width / 2 + 1.5; sx <= width / 2 - 1.5; sx += 3.2) {
-    const shrub = new THREE.Mesh(bushGeo, bushMat);
-    shrub.rotation.y = sx;
-    shrub.position.set(sx, 3.68, depth / 2 + verandaDepth - 0.5);
-    g.add(shrub);
-  }
-
-  // 2nd Floor Projecting Carved Jharokha Balconies + Sloped Window Chhajjas
-  [-width * 0.34, -width * 0.11, width * 0.11, width * 0.34].forEach((jx) => {
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.26, 1.55), matDark);
-    slab.position.set(jx, 4.4, depth / 2 + 0.72);
-    const rail = createBalusterWall3D(4.6, 0.98, matDark, matLight);
-    rail.position.set(jx, 4.5, depth / 2 + 1.38);
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.22, 1.25), matDark);
-    hood.position.set(jx, 6.2, depth / 2 + 0.62);
-    hood.rotation.x = 0.25;
-    const win = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.25, 0.25), jaliGlowMat); // opens onto the balcony
-    win.position.set(jx, 5.2, depth / 2 + 0.08);
-    g.add(slab, rail, hood, win);
-  });
+  g.add(...frontDoors, sankulSeDoor);
 
   // End Jharokha on SE Side facing Main Gate & Kalawad Rd
   const endSlab = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.26, 5.2), matDark);
-  endSlab.position.set(-width / 2 - 0.72, 4.4, 0);
+  endSlab.position.set(-width / 2 - 0.72, 6.2, 0);
   const endRail = createBalusterWall3D(5.0, 0.98, matDark, matLight);
   endRail.rotation.y = Math.PI / 2;
-  endRail.position.set(-width / 2 - 1.38, 4.5, 0);
+  endRail.position.set(-width / 2 - 1.38, 6.3, 0);
   g.add(endSlab, endRail);
 
   // 3rd Floor Continuous Projecting Red-Sandstone Jali Gallery + Brackets
-  const galFloor = new THREE.Mesh(new THREE.BoxGeometry(width + 1.4, 0.36, depth + 1.4), matDark);
-  galFloor.position.set(0, 6.75, 0);
-  const galRailF = createBalusterWall3D(width + 1.2, 1.55, matDark, jaliGlowMat);
-  galRailF.position.set(0, 6.95, depth / 2 + 0.55);
+  const galFloor = new THREE.Mesh(new THREE.BoxGeometry(width + 1.4, 0.36, depth + 0.7), matDark);
+  galFloor.position.set(0, 8.75, -0.35);
   const galRailL = createBalusterWall3D(depth + 1.0, 1.55, matDark, jaliGlowMat);
   galRailL.rotation.y = Math.PI / 2;
-  galRailL.position.set(-width / 2 - 0.55, 6.95, 0);
+  galRailL.position.set(-width / 2 - 0.55, 8.95, 0);
   const galRailR = galRailL.clone();
   galRailR.position.x = width / 2 + 0.55;
   const topCornice = new THREE.Mesh(new THREE.BoxGeometry(width + 1.9, 0.4, depth + 1.9), matDark);
-  topCornice.position.y = 9.15;
-  g.add(galFloor, galRailF, galRailL, galRailR, topCornice);
+  topCornice.position.y = SANKUL_TOP - 0.05;
+  g.add(galFloor, galRailL, galRailR, topCornice);
 
   // Four Ornate Corner Rooftop Chhatri Pavilions + Roof Signboard (Photo 1!)
   [
@@ -460,17 +397,9 @@ function createAksharBrahmSankul3D(
     [width * 0.36, -depth * 0.26],
   ].forEach(([cx, cz]) => {
     const ch = createRooftopChhatri3D(3.2, matLight, matDark, matGold, isEvening);
-    ch.position.set(cx, 9.35, cz);
+    ch.position.set(cx, SANKUL_TOP + 0.15, cz);
     g.add(ch);
   });
-
-  const signTex = createSignTexture("અક્ષર બ્રહ્મ સંકુલ", "#7c2d12", "#fef3c7", 11.5 / 2.2);
-  const sankulSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(11.5, 2.2),
-    new THREE.MeshBasicMaterial({ map: signTex })
-  );
-  sankulSign.position.set(0, 10.6, depth / 2 - 0.6);
-  g.add(sankulSign);
 
   return g;
 }
@@ -829,8 +758,15 @@ export function buildMandirCampus3D(
   buildCompoundWall(31.2, -88, 31.8, -84.4);  // to the Sabhagruh's North-East corner
   buildCompoundWall(39.9, -51.2, 44, -45);    // Sabhagruh's South-East corner to North pillar of Gate near Sabhagruh
   buildCompoundWall(48, -26, 73, 36);    // resumes from South pillar of Gate near Sabhagruh (100% solid!)
-  buildRailing(73, 36, 38, 46);     // SE Mandir corner
-  buildRailing(38, 46, -14, 65);    // along Kalawad Road to East pillar of Main Entry Gate near Sankul
+  // Along Kalawad Road: Gate No. 3, by which Swamishri comes in, with its railing and planters
+  root.add(buildSpearRailing3D(73, 36, 38, 46, isEvening));
+  const roadside = buildRoadside3D(isEvening);
+  animatedFlags.push(...roadside.flags);
+  root.add(roadside.gate, roadside.rest);
+  const cabin = buildCabin3D(isEvening);
+  cabin.position.set(-41, 0, 66.5);
+  cabin.rotation.y = 2.75;
+  root.add(cabin);
   buildCompoundWall(-42, 74, -108, 56);  // West pillar of Main Entry Gate near Sankul to SW corner
 
   // Premvati / Chhatralay Compound Walls   ONLY 1 GATE (Premvati Gate opposite Sabhagruh Gate!)
@@ -846,12 +782,13 @@ export function buildMandirCampus3D(
     [-4, -36, false], [24, -41, false], // none in front of the Yogi Sabhagruh doors
     [60, -2, false], [61.6, 19, false],
     [96, 19, false], [120, 13, false], [138, 5, false], [134, -30, false],
-    [32.9, 45.7, true], [20, 48.5, true], [-3.4, 58, true], [-46, 68, true],
+    [-46, 68, true],
     // Flanking green gardens around Main Mandir perimeter (each spot checked clear of plinths, walls and porticos)
     [-0.8, -10, false], [5, -14.3, false], [10.9, -17.3, false],
-    [-2.3, 20.4, false], [12.5, 35.1, false, 0.62], [36.8, -14.8, false],
+    [12.5, 35.1, false, 0.62], [36.8, -14.8, false],
     ...LAWN_TREES,
-    [15.2, 39, false, 0.62], // with the small tree above, in line with the foot of the left front stairs
+    // Slim palms between the west wall and its hedges
+    [-0.5, 16.9, true, 0.6], [-3.4, 10.9, true, 0.6],
   ];
   const plantRnd = seededRandom(4242);
   const plants: PlantPlacement[] = treeCoords.map(([tx, tz, isPalm, scale]) => ({
@@ -878,7 +815,7 @@ export function buildMandirCampus3D(
     const onSahakar = (x: number, z: number) =>
       Math.abs((x - 66) * Math.cos(sth) - (z + 12) * Math.sin(sth)) < 8.5;
     const nearMainGate = (x: number, z: number) =>
-      [[-34.8, 74.5], [-21.2, 69.5]].some(([gx, gz]) => Math.hypot(x - gx, z - gz) < 5);
+      [[-34.8, 74.5], [-21.2, 69.5], [14.5, 61.5]].some(([gx, gz]) => Math.hypot(x - gx, z - gz) < 5);
     for (let lx = -160; lx <= 160; lx += 30) {
       for (const side of [-1, 1]) {
         const lz = side * 10.9;
@@ -1170,6 +1107,9 @@ export function buildMandirCampus3D(
     })
   );
 
+  // Charanarvind, carved pillars, elephants, gardens, shoe house and the granite floor round the Mandir
+  mandirGroup.add(buildMandirCourt3D({ stone: mandirStoneMat, trim: mandirShadeMat, marble: marbleMat, gold: goldMat, steel: silverMat }, isEvening));
+
   // Abhishek Mandap with Nilkanth Varni Maharaj, a room inside the lower storey on the west side
   const abhishekMandap = createAbhishekMandap3D({ stone: mandirStoneMat, trim: mandirShadeMat, marble: marbleMat, gold: goldMat });
   abhishekMandap.position.set(-20, 0, MANDAP_Z);
@@ -1312,8 +1252,8 @@ export function buildMandirCampus3D(
     mandirGroup,
     animatedWalkers,
     "man",
-    new THREE.Vector3(-15, 0.08, 21.6),
-    new THREE.Vector3(-10.4, 0.08, 27.4),
+    new THREE.Vector3(-20.4, 0.08, 25.6),
+    new THREE.Vector3(-11, 0.08, 27.6),
     0.48,
     305
   );
@@ -1321,8 +1261,8 @@ export function buildMandirCampus3D(
     mandirGroup,
     animatedWalkers,
     "woman",
-    new THREE.Vector3(10.2, 0.08, 27),
-    new THREE.Vector3(15.2, 0.08, 21.6),
+    new THREE.Vector3(11, 0.08, 27.4),
+    new THREE.Vector3(18.4, 0.08, 24.4),
     0.44,
     306
   );
@@ -1582,7 +1522,7 @@ export function buildMandirCampus3D(
     );
   });
 
-  landmarkGroups.set("entry-gate", gateGroup);
+  landmarkGroups.set("entry-gate", roadside.gate);
   landmarkGroups.set("akshar-brahm-sankul", sankulGroup);
   landmarkGroups.set("sant-ashram", ashramGroup);
   landmarkGroups.set("yogi-sabhagruh", sabhaComplex);
@@ -1593,19 +1533,23 @@ export function buildMandirCampus3D(
 
   // 7. PAVED GOLF-CAR PATH LOOP: stays inside the Mandir campus and never crosses Sahakar Nagar Rd.
   const PATH_Y = 0.11;
+  // Swamishri comes in by Gate No. 3 and passes the Charanarvind and the Mandir steps first.
   const trackControlPoints = [
-    new THREE.Vector3(-24, PATH_Y, 56),  // 0: Main Entry Gate (near Sankul)
-    new THREE.Vector3(-33, PATH_Y, 22),  // 1: Akshar Brahm Sankul
-    new THREE.Vector3(-48, PATH_Y, -8),  // 2: Sant Ashram / Sant Kutir
-    new THREE.Vector3(-16, PATH_Y, -14), // 3: Yogi Sabhagruh
-    new THREE.Vector3(20, PATH_Y, -26),  // 4: Pramukh Swami Sabhagruh
-    new THREE.Vector3(33, PATH_Y, -26.5), // Turns south before the Sabhagruh Gate
-    new THREE.Vector3(42, PATH_Y, -20),   // 5: Inside the gate, the nearest point to Premvati
-    new THREE.Vector3(49, PATH_Y, -8),   // East courtyard of the main campus
-    new THREE.Vector3(54, PATH_Y, 14),   // Between Main Mandir East corner & East Wall
-    new THREE.Vector3(44, PATH_Y, 34),   // 6: Main Mandir SE Grand Steps
-    new THREE.Vector3(6, PATH_Y, 48),    // 7: Underground Abhishek Mandapam
-  ];
+    [10.1, 50.3],  // 0: just inside Gate No. 3
+    [27, 44.2],    // along the planters
+    [42.6, 36.9],  // 1: Main Mandir grand steps and Charanarvind
+    [53, 27],
+    [56.5, 14],    // between the Mandir's east corner and the east wall
+    [49, -8],      // east courtyard
+    [42, -20],     // 2: inside the Sabhagruh Gate, the nearest point to Premvati
+    [33, -26.5],
+    [20, -26],     // 3: Pramukh Swami Sabhagruh
+    [-16, -14],    // 4: Yogi Sabhagruh
+    [-48, -8],     // 5: Sant Ashram
+    [-33, 22],     // 6: Akshar Brahm Sankul
+    [-21, 37],
+    [-7, 44.8],    // 7: Abhishek Mandap
+  ].map(([x, z]) => new THREE.Vector3(x, PATH_Y, z));
   const trackCurve = new THREE.CatmullRomCurve3(trackControlPoints, true, "catmullrom", 0.45);
 
   const stationUByVenueId = new Map<string, number>();
@@ -1635,7 +1579,8 @@ export function buildMandirCampus3D(
     const s = Math.sin(0.34);
     return { lx: dx * c - dz * s, lz: dx * s + dz * c + 18 };
   };
-  root.add(buildCartPath3D(trackCurve, { width: 4.0, isEvening }));
+  // A paved mouth joins the path to Gate No. 3
+  root.add(buildCartPath3D(trackCurve, { width: 4.0, isEvening, spur: { x: GATE3.x, z: GATE3.z, rotY: GATE3.turn, from: 0.1, to: 3.7, width: 5.4 } }));
 
   const rangoliMat = new THREE.MeshStandardMaterial({
     map: createRangoliTexture(),
@@ -1655,7 +1600,9 @@ export function buildMandirCampus3D(
     // Flat rangoli stop mark beside the path, on the building's side
     const perp = new THREE.Vector3(-tan.z, 0, tan.x);
     const toBuilding = new THREE.Vector3(wx - trackPt.x, 0, wz - trackPt.z);
-    const sideSign = perp.dot(toBuilding) >= 0 ? 1 : -1;
+    // Across the path at the gate (its paved mouth) and at the Mandir (the Charanarvind)
+    const across = venue.id === "entry-gate" || venue.id === "main-mandir";
+    const sideSign = perp.dot(toBuilding) >= 0 !== across ? 1 : -1;
     const markPos = trackPt.clone().addScaledVector(perp, sideSign * 3.75);
     const rangoli = new THREE.Mesh(rangoliGeo, rangoliMat);
     rangoli.rotation.x = -Math.PI / 2;
@@ -1709,7 +1656,7 @@ export function buildMandirCampus3D(
   };
   const useful = new THREE.Group();
   useful.name = "courtyardDressing";
-  const racks = [...settle(7.2, 36.4, 2.1, 0.62), ...settle(45, 14, 1.75, 0.62), ...settle(10.1, 40.4, 2.1, 0.62)];
+  const racks = settle(45, 14, 1.75, 0.62); // on the west side the shoe house does this work
   const water = [...settle(-22, 37, 2, 2.2), ...settle(15, -38.5, 2, 0.24)];
   if (racks.length) useful.add(shoeRack3D(racks));
   if (water.length) useful.add(waterStand3D(water));
@@ -1729,7 +1676,7 @@ export function buildMandirCampus3D(
     const side = Math.floor(i / 3) % 2 ? 1 : -1;
     post(p.x - t.z * side * 5.4, p.z + t.x * side * 5.4, Math.atan2(t.x, t.z) + Math.PI / 2, 4.9);
   }
-  for (const [x, z] of [[-21, 9], [-3, 0], [-20, 24], [-1, 36], [-14, 40], [-89, 18], [-89, 40], [-104, -20], [-103, -50], [-77.3, -60.5], [-49, -76], [-82, -8], [-86, -30]]) {
+  for (const [x, z] of [[-3, 0], [-26, 46], [-89, 18], [-89, 40], [-104, -20], [-103, -50], [-77.3, -60.5], [-49, -76], [-82, -8], [-86, -30]]) {
     post(x, z, 0.4, 4.9);
   }
   root.add(buildLanterns3D(lanterns, isEvening));
@@ -1744,8 +1691,8 @@ export function buildMandirCampus3D(
         { on: sabhaComplex, path: [[-1.6, 4.75, 21.95], [13.6, 4.75, 21.95]] },
         { on: ashramGroup, path: loop(18.45, 18.45, 6.75) },
         { on: ashramGroup, path: [[-6.2, 4.35, 22.1], [6.2, 4.35, 22.1]] },
-        { on: sankulGroup, path: loop(25.05, 9.55, 9.1) },
-        { on: sankulGroup, path: [[-25.2, 3.3, 12.65], [25.2, 3.3, 12.65]] },
+        { on: sankulGroup, path: loop(25.05, 9.55, SANKUL_TOP - 0.1) },
+        { on: sankulGroup, path: [[-25.2, 3.7, 13.05], [25.2, 3.7, 13.05]] },
         // Round the lower storey, broken where the side stairs stand
         { on: mandirGroup, path: [[-20.6, 4.5, 10.3], [-20.6, 4.5, -2.7]] },
         { on: mandirGroup, path: [[-20.6, 4.5, -12.8], [-20.6, 4.5, -22.6], [20.6, 4.5, -22.6], [20.6, 4.5, -4.2]] },

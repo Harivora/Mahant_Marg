@@ -22,12 +22,14 @@ export const SIDE_STAIRS = {
   leftWall: { x: -21.35, z: -5, dir: [0, -1], out: [-1, 0] },
   rightWall: { x: 21.35, z: 3.6, dir: [0, -1], out: [1, 0] },
 } as const;
-const FLIGHT = { count: 14, tread: 0.56, half: 1.15, landing: 2 };
+const FLIGHT = { count: 14, half: 1.15, landing: 2 };
+/** How far down the way each step ends: three flights with a deeper step to rest on between them. */
+const STEP_ENDS = Array.from({ length: FLIGHT.count - 1 }, (_, i) => i + 1).reduce<number[]>((ends, i) => [...ends, ends[ends.length - 1] + (i === 5 || i === 9 ? 1 : 0.48)], [0]);
 /** Where someone stands on step i (counted from the top) of a side stair: x, y, z. */
 export const onSideStair = (stair: keyof typeof SIDE_STAIRS, i: number): [number, number, number] => {
-  const { x, z, dir } = SIDE_STAIRS[stair];
-  const d = FLIGHT.tread * (i - 0.5);
-  return [x + dir[0] * d, (TERRACE * (FLIGHT.count - i)) / FLIGHT.count, z + dir[1] * d];
+  const { x, z, dir, out } = SIDE_STAIRS[stair];
+  const d = (STEP_ENDS[i - 1] + STEP_ENDS[i]) / 2;
+  return [x + dir[0] * d + out[0] * 0.72, (TERRACE * (FLIGHT.count - i)) / FLIGHT.count, z + dir[1] * d + out[1] * 0.72];
 };
 /** Middle of the shrine room behind the hall. */
 export const SHRINE_Z = -9;
@@ -38,8 +40,8 @@ const STEP_UP = 10.6;
 const EAVE = TERRACE + 4.75;
 const ROOF = TERRACE + 5.75;
 
-type P2 = [number, number];
-type Ring = [number, number];
+export type P2 = [number, number];
+export type Ring = [number, number];
 
 export interface MandirMaterials {
   stone: THREE.Material;
@@ -50,10 +52,10 @@ export interface MandirMaterials {
   opening: THREE.Material;
 }
 
-const rect = (x0: number, x1: number, z0: number, z1: number): P2[] => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+export const rect = (x0: number, x1: number, z0: number, z1: number): P2[] => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 /** Right half of an outline that is the same on both sides, listed from back to front. */
 const mirrored = (half: P2[]): P2[] => [...half, ...half.map(([x, z]): P2 => [-x, z]).reverse()];
-const ngon = (r: number, n: number, x = 0, z = 0): P2[] =>
+export const ngon = (r: number, n: number, x = 0, z = 0): P2[] =>
   Array.from({ length: n }, (_, i): P2 => {
     const a = ((i + 0.5) / n) * Math.PI * 2;
     return [x + Math.cos(a) * r, z + Math.sin(a) * r];
@@ -66,7 +68,7 @@ const stepped = (quarter: P2[]): P2[] =>
 const SPIRE = stepped([[1, -0.24], [1, 0.24], [0.91, 0.24], [0.91, 0.52], [0.82, 0.52], [0.82, 0.82], [0.52, 0.82], [0.52, 0.91], [0.24, 0.91]]);
 const SMALL_SPIRE = stepped([[1, -0.4], [1, 0.4], [0.8, 0.4], [0.8, 0.8], [0.4, 0.8]]);
 
-function moved(pts: P2[], by: number): P2[] {
+export function moved(pts: P2[], by: number): P2[] {
   const n = pts.length;
   const normal = (i: number): P2 => {
     const [ax, az] = pts[i % n];
@@ -82,7 +84,7 @@ function moved(pts: P2[], by: number): P2[] {
 }
 
 /** Stone courses round an outline: every ring is the outline moved outwards (or scaled) at a height. */
-function courses(outline: P2[], rings: Ring[], how: "move" | "scale" = "move", bottom = false): THREE.BufferGeometry {
+export function courses(outline: P2[], rings: Ring[], how: "move" | "scale" = "move", bottom = false): THREE.BufferGeometry {
   const area = outline.reduce((s, [x, z], i) => {
     const [bx, bz] = outline[(i + 1) % outline.length];
     return s + x * bz - bx * z;
@@ -127,11 +129,11 @@ function courses(outline: P2[], rings: Ring[], how: "move" | "scale" = "move", b
   return geo;
 }
 
-const turned = (profile: Ring[], segments: number): THREE.BufferGeometry =>
+export const turned = (profile: Ring[], segments: number): THREE.BufferGeometry =>
   new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segments);
 
 /** Collects pieces per material so the whole Mandir is drawn in a handful of calls. */
-class Masonry {
+export class Masonry {
   private readonly parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
 
   add(mat: THREE.Material, geo: THREE.BufferGeometry, x = 0, y = 0, z = 0, turn = 0, scale = 1): void {
@@ -219,7 +221,7 @@ function archGeometry(width: number, drop: number): THREE.BufferGeometry {
 }
 
 /** Dome cut into broad flutes, as on the real ghummat. */
-function domeGeometry(r: number, h: number, flutes: number): THREE.BufferGeometry {
+export function domeGeometry(r: number, h: number, flutes: number): THREE.BufferGeometry {
   const profile: Ring[] = [];
   for (let i = 0; i <= 12; i++) {
     const a = (i / 12) * Math.PI * 0.5;
@@ -461,7 +463,10 @@ export function buildMandir3D(opts: {
   dress(front, PODIUM, false);
 
   // Doors and windows of the lower storey, each in a stone frame under a small pointed hood
-  const wood = new THREE.MeshStandardMaterial({ color: 0x4a2412, roughness: 0.6 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x5a2f18, roughness: 0.6 });
+  const panel = new THREE.MeshStandardMaterial({ color: 0x8a5230, roughness: 0.55 });
+  const rosette = new THREE.TorusGeometry(0.14, 0.035, 5, 10);
+  const stud = new THREE.SphereGeometry(0.05, 7, 5);
   const hood = new THREE.CylinderGeometry(0.001, 1.25, 0.55, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 0.28);
   const place = (x: number, z: number, turn: number, lx: number, ly: number, lz: number): [number, number, number] => [
     x + lx * Math.cos(turn) + lz * Math.sin(turn), ly, z - lx * Math.sin(turn) + lz * Math.cos(turn),
@@ -472,7 +477,13 @@ export function buildMandir3D(opts: {
     if (door) {
       for (const s of [-1, 1]) {
         part(wood, w / 2 - 0.02, h, 0.12, (s * w) / 4, y + h / 2, 0.1);
-        for (const f of [0.27, 0.7]) part(trim, w / 2 - 0.26, h * 0.3, 0.05, (s * w) / 4, y + h * f, 0.17);
+        // Three panels to a leaf, each with a carved rosette
+        for (const f of [0.18, 0.5, 0.82]) {
+          part(panel, w / 2 - 0.2, h * 0.26, 0.05, (s * w) / 4, y + h * f, 0.17);
+          m.add(wood, rosette, ...place(x, z, turn, (s * w) / 4, y + h * f, 0.2), turn);
+          m.add(wood, stud, ...place(x, z, turn, (s * w) / 4, y + h * f, 0.2), turn);
+        }
+        m.add(gold, stud, ...place(x, z, turn, s * 0.1, y + h * 0.46, 0.2), turn);
       }
       part(trim, w + 0.8, 0.35, 0.9, 0, 0.17, 0.45);
     } else {
@@ -488,7 +499,7 @@ export function buildMandir3D(opts: {
     if (s > 0) bay(s * 16.9, STEP_UP, 0, true); // on the left the side stairs stand here
     bay(s * 11.3, STEPS.top, 0, true);
     [12.6, 15.3, 18].forEach((z, i) => (s > 0 || i > 0) && bay(s * 13.6, z, (s * Math.PI) / 2, i === 1));
-    (s > 0 ? [-19, -13.2, -10.2] : [-19, -15.2]).forEach((z, i) => bay(s * 20, z, (s * Math.PI) / 2, i === 1));
+    (s > 0 ? [-19, -13.2, -10.2] : [-19, -15.2, -1.05]).forEach((z, i) => bay(s * 20, z, (s * Math.PI) / 2, s < 0 || i === 1));
   }
   for (const x of [-15.9, -10.1, -4.3, 1.5, 7.3, 13]) bay(x, -22, Math.PI, Math.abs(x) < 2);
   bay(20, 7.8, Math.PI / 2, false);
@@ -511,7 +522,10 @@ export function buildMandir3D(opts: {
       m.add(stone, courses(rect(x - 0.6, x + 0.6, z0 + 0.02, z0 + run / 3), [[0.02, 0], [0.02, 0.4], [0, 0.44], [0, h - 0.24], [0.1, h - 0.16], [0.1, h]]));
       m.add(trim, turned([[0.34, 0], [0.34, 0.12], [0.16, 0.2], [0.38, 0.5], [0.42, 0.66], [0.3, 0.7], [0.001, 0.7]], 12), x, h, z0 + run / 6);
     }
-    for (const x of [s * 2.4, s * 6.9]) {
+    // Low flat-topped wall at the foot
+    m.add(stone, courses(rect(s * (stepHalf + 0.62) - 0.42, s * (stepHalf + 0.62) + 0.42, stepTop + run + 0.02, stepTop + run + 1.5), [[0.06, 0.08], [0.06, 0.24], [0, 0.3], [0, 0.56], [0.08, 0.62], [0.08, 0.74]]));
+    // One steel rail down the middle of each pale strip
+    for (const x of [s * 4.9]) {
       const [a, b] = [new THREE.Vector3(x, PODIUM + 0.95, stepTop + 0.1), new THREE.Vector3(x, rise + 0.95, stepTop + run - 0.3)];
       for (const d of [0, 0.42]) {
         const pipe = new THREE.TubeGeometry(new THREE.LineCurve3(a, b), 1, 0.035, 8);
@@ -525,23 +539,37 @@ export function buildMandir3D(opts: {
   }
 
   // ---- Balustrades -------------------------------------------------------------------------------
-  const baluster = turned([[0.09, 0], [0.05, 0.1], [0.1, 0.32], [0.05, 0.52], [0.08, 0.62]], 6);
+  const baluster = turned([[0.09, 0], [0.05, 0.08], [0.1, 0.25], [0.05, 0.41], [0.08, 0.48]], 6);
+  const wheel = new THREE.TorusGeometry(0.1, 0.028, 4, 8);
   const lampGlass = isEvening ? bulbMat : marble;
+  /** Turned balusters under a band of carved rosettes. */
   const balustrade = (ax: number, az: number, bx: number, bz: number, y: number) => {
     const len = Math.hypot(bx - ax, bz - az);
     const turn = -Math.atan2(bz - az, bx - ax);
     const [mx, mz] = [(ax + bx) / 2, (az + bz) / 2];
-    m.box(stone, len, 0.2, 0.36, mx, y + 0.1, mz, turn);
-    m.box(stone, len, 0.18, 0.4, mx, y + 0.92, mz, turn);
+    const [nx, nz] = [(-(bz - az) / len) * 0.14, ((bx - ax) / len) * 0.14];
+    m.box(stone, len, 0.18, 0.36, mx, y + 0.09, mz, turn);
+    m.box(trim, len, 0.3, 0.24, mx, y + 0.8, mz, turn);
+    m.box(stone, len, 0.05, 0.32, mx, y + 0.675, mz, turn);
+    m.box(stone, len, 0.13, 0.42, mx, y + 1.01, mz, turn);
     const n = Math.max(2, Math.round(len / 0.42));
-    for (let i = 0; i < n; i++) m.add(trim, baluster, ax + ((bx - ax) * (i + 0.5)) / n, y + 0.2, az + ((bz - az) * (i + 0.5)) / n);
+    for (let i = 0; i < n; i++) {
+      const [x, z] = [ax + ((bx - ax) * (i + 0.5)) / n, az + ((bz - az) * (i + 0.5)) / n];
+      m.add(trim, baluster, x, y + 0.18, z);
+      for (const f of [-1, 1]) m.add(stone, wheel, x + nx * f, y + 0.82, z + nz * f, turn);
+    }
     const posts = Math.max(1, Math.round(len / 4.4));
-    for (let i = 0; i <= posts; i++) m.box(trim, 0.46, 1.12, 0.46, ax + ((bx - ax) * i) / posts, y + 0.56, az + ((bz - az) * i) / posts, turn);
+    for (let i = 0; i <= posts; i++) m.box(trim, 0.46, 1.18, 0.46, ax + ((bx - ax) * i) / posts, y + 0.59, az + ((bz - az) * i) / posts, turn);
   };
+  // Ringed column carrying a small open lantern
+  const ringed = turned([[0.2, 0], [0.13, 0.05], ...Array.from({ length: 11 }, (_, i): Ring[] => [[0.17, 0.1 + i * 0.1], [0.12, 0.15 + i * 0.1]]).flat(), [0.2, 1.24], [0.27, 1.34], [0.27, 1.42], [0.001, 1.42]], 10);
   const lampPost = (x: number, z: number, y: number) => {
-    m.add(stone, courses(rect(-0.3, 0.3, -0.3, 0.3), [[0.05, 0], [0.05, 0.3], [0, 0.34], [0, 1.4], [0.08, 1.46], [0.08, 1.58], [-0.08, 1.64]]), x, y, z);
-    m.add(lampGlass, new THREE.SphereGeometry(0.25, 12, 8), x, y + 1.86, z);
-    m.add(trim, finial, x, y + 2.06, z);
+    m.add(stone, courses(rect(-0.3, 0.3, -0.3, 0.3), [[0.05, 0], [0.05, 0.3], [0, 0.34], [0, 0.98], [0.08, 1.04], [0.08, 1.2], [-0.06, 1.26]]), x, y, z);
+    m.add(trim, ringed, x, y + 1.24, z);
+    for (const a of [-0.17, 0.17]) for (const b of [-0.17, 0.17]) m.box(stone, 0.06, 0.42, 0.06, x + a, y + 2.87, z + b);
+    m.add(lampGlass, new THREE.SphereGeometry(0.17, 12, 8), x, y + 2.86, z);
+    m.add(stone, courses(rect(-0.24, 0.24, -0.24, 0.24), [[0.03, 3.06], [0.08, 3.12], [0.08, 3.17], [-0.06, 3.24], [-0.06, 3.3], [-0.18, 3.38]]), x, y, z);
+    m.add(trim, finial, x, y + 3.36, z);
   };
   const T = TERRACE;
   balustrade(-19.6, -21.6, -19.6, -5.1, T);
@@ -561,39 +589,69 @@ export function buildMandir3D(opts: {
 
   // ---- Side stairs ---------------------------------------------------------------------------------
   for (const { x, z, dir, out } of Object.values(SIDE_STAIRS)) {
-    const { count: n, tread: d, half, landing } = FLIGHT;
-    const length = (n - 1) * d;
+    const { count: n, half, landing } = FLIGHT;
+    const length = STEP_ENDS[n - 1];
     // Point `along` the way down and `across` towards the open side
     const at = (along: number, across: number): P2 => [x + dir[0] * along + out[0] * across, z + dir[1] * along + out[1] * across];
     const block = (mat: THREE.Material, a0: number, a1: number, c0: number, c1: number, y0: number, y1: number) => {
       const [[ax, az], [bx, bz]] = [at(a0, c0), at(a1, c1)];
       m.box(mat, Math.abs(bx - ax), y1 - y0, Math.abs(bz - az), (ax + bx) / 2, (y0 + y1) / 2, (az + bz) / 2);
     };
-    const walls = (a0: number, a1: number, h: number) => {
-      const [[ax, az], [bx, bz]] = [at(a0, half), at(a1, half + 0.6)];
-      m.add(stone, courses(rect(Math.min(ax, bx), Math.max(ax, bx), Math.min(az, bz), Math.max(az, bz)), [[0.1, 0], [0.1, 0.35], [0, 0.42], [0, h - 0.26], [0.1, h - 0.18], [0.1, h]]));
+    /** A length of side wall under a cornice with a scalloped edge. */
+    const walls = (a0: number, a1: number, c0: number, c1: number, h: number) => {
+      const [[ax, az], [bx, bz]] = [at(a0, c0), at(a1, c1)];
+      m.add(stone, courses(rect(Math.min(ax, bx), Math.max(ax, bx), Math.min(az, bz), Math.max(az, bz)), [[0.08, 0], [0.08, 0.3], [0, 0.36], [0, h - 0.3], [0.05, h - 0.24], [0.1, h - 0.14], [0.1, h]]));
+      const n = Math.max(1, Math.round((a1 - a0) / 0.24));
+      for (let i = 0; i < n; i++) {
+        const [px, pz] = at(a0 + ((a1 - a0) * (i + 0.5)) / n, c1 + 0.03);
+        m.add(trim, scallop, px, h - 0.26, pz);
+      }
     };
+    const scallop = new THREE.SphereGeometry(0.085, 6, 4);
+    const inner = -half + 0.3;
     block(stone, -landing, 0, -half, half, 0, T - 0.06);
     block(marble, -landing, 0.03, -half, half, T - 0.06, T);
     for (let i = 1; i < n; i++) {
       const y = (T * (n - i)) / n;
-      block(stone, (i - 1) * d, i * d, -half, half, 0, y - 0.07);
-      block(trim, (i - 1) * d, i * d + 0.04, -half, half, y - 0.07, y);
+      const [from, to] = [STEP_ENDS[i - 1], STEP_ENDS[i]];
+      block(stone, from, to, -half, half, 0, y - 0.07);
+      block(trim, from, to + 0.04, inner, half, y - 0.07, y);
+      // Rounded nose of the step, and the white strip down the middle
+      const [ax, az] = at(to + 0.04, (inner + half) / 2);
+      const nose = new THREE.CylinderGeometry(0.035, 0.035, half - inner, 6).rotateX(Math.PI / 2);
+      m.add(trim, nose, ax, y - 0.035, az, dir[0] ? 0 : Math.PI / 2);
+      block(marble, from, to + 0.055, -0.15, 0.45, y - 0.068, y + 0.008);
+      if (i !== 5 && i !== 9) continue;
+      // Carved band with a lace edge under each resting step
+      block(trim, to, to + 0.09, inner, half, y - 0.26, y - 0.08);
+      for (let k = 0; k < 9; k++) {
+        const [px, pz] = at(to + 0.08, inner + ((k + 0.5) / 9) * (half - inner));
+        m.add(trim, scallop, px, y - 0.27, pz, 0, 0.8);
+      }
     }
-    // Wall on the open side, stepping down with the stairs
-    walls(-landing, 0, T + 0.95);
-    for (let k = 0; k < 4; k++) walls((length * k) / 4 + 0.02, (length * (k + 1)) / 4, T * (1 - k / 4) + 0.4);
-    const [ux, uz] = at(length * 0.875, half + 0.3);
-    m.add(trim, turned([[0.28, 0], [0.28, 0.1], [0.13, 0.17], [0.31, 0.42], [0.34, 0.55], [0.24, 0.6], [0.001, 0.6]], 12), ux, T / 4 + 0.4, uz);
-    // Steel hand rail against the building
-    const post = (t: number): THREE.Vector3 => {
-      const [px, pz] = at(length * t, 0.12 - half);
-      return new THREE.Vector3(px, T * (1 - t * ((n - 1) / n)) + 0.9, pz);
-    };
-    for (const drop of [0, 0.42]) m.add(steel, new THREE.TubeGeometry(new THREE.LineCurve3(post(0.02), post(0.97)), 1, 0.035, 8), 0, -drop, 0);
-    for (let i = 0; i <= 5; i++) {
-      const p = post(0.02 + (0.95 * i) / 5);
-      m.add(steel, new THREE.CylinderGeometry(0.03, 0.03, 1, 8), p.x, p.y - 0.5, p.z);
+    // Stepped walls on both sides, going down with the stairs
+    walls(-landing, 0, half, half + 0.6, T + 0.95);
+    const marks = [0, 2, 4, 6, 8, 10, n - 1];
+    for (let k = 0; k + 1 < marks.length; k++) {
+      const h = (T * (n - marks[k])) / n + 0.42;
+      walls(STEP_ENDS[marks[k]] + 0.01, STEP_ENDS[marks[k + 1]], half, half + 0.6, h);
+      walls(STEP_ENDS[marks[k]] + 0.01, STEP_ENDS[marks[k + 1]], -half, inner, h);
+    }
+    // Low, flat walls opening out at the foot
+    walls(length + 0.02, length + 1.05, half + 0.04, half + 0.66, 0.72);
+    walls(length + 0.02, length + 1.05, -half - 0.12, inner - 0.06, 0.72);
+    // One steel rail down the middle, in lengths with a gap at each resting step
+    for (const [a, b] of [[0, 4], [5, 8], [9, n - 1]]) {
+      const post = (i: number): THREE.Vector3 => {
+        const [px, pz] = at((STEP_ENDS[i] + STEP_ENDS[Math.min(i + 1, n - 1)]) / 2, 0.15);
+        return new THREE.Vector3(px, (T * (n - i - 1)) / n + 0.92, pz);
+      };
+      const [p, q] = [post(a), post(b === n - 1 ? n - 2 : b - 1)];
+      for (const drop of [0, 0.42]) m.add(steel, new THREE.TubeGeometry(new THREE.LineCurve3(p, q), 1, 0.035, 8), 0, -drop, 0);
+      for (let i = 0; i <= 2; i++) {
+        const c = p.clone().lerp(q, i / 2);
+        m.add(steel, new THREE.CylinderGeometry(0.03, 0.03, 0.94, 8), c.x, c.y - 0.46, c.z);
+      }
     }
   }
   // The front landing stands a little above the podium beside it
@@ -742,22 +800,6 @@ export function buildMandir3D(opts: {
       if (i) for (const z of [-20.55, -18.25]) arch(x - (b - a - 0.9) / (n - 1), z, x, z, 0.85, T + 2.95);
     }
     ghummat((a + b) / 2, T + 4.1, -19.4, 1.05, false);
-  }
-
-  // ---- Clipped round bushes in stone planters beside the podium ---------------------------------------
-  const leaf = new THREE.MeshStandardMaterial({ color: isEvening ? 0x2c4a2a : 0x3f7a35, roughness: 0.9, flatShading: true });
-  const bush = new THREE.IcosahedronGeometry(0.85, 2);
-  const bp = bush.getAttribute("position");
-  for (let i = 0; i < bp.count; i++) {
-    const f = 1 + 0.07 * Math.sin(bp.getX(i) * 9.1 + bp.getY(i) * 7.3 + bp.getZ(i) * 8.7);
-    bp.setXYZ(i, bp.getX(i) * f, bp.getY(i) * f * 0.92, bp.getZ(i) * f);
-  }
-  for (const s of [-1, 1]) {
-    for (const [x, z] of [[16.2, 13], [16.2, 15.8], [16.2, 18.6]]) {
-      if (s < 0 && z === 13) continue; // side stairs
-      m.add(trim, courses(rect(-0.8, 0.8, -0.8, 0.8), [[0.05, 0], [0.05, 0.2], [0, 0.24], [0, 0.5], [0.08, 0.55], [0.08, 0.65]]), s * x, 0, z);
-      m.add(leaf, bush, s * x, 1.25, z, z);
-    }
   }
 
   m.build(g);

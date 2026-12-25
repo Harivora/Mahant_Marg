@@ -20,11 +20,20 @@ const at = (d:string, hhmm:string) => { const [h,m]=hhmm.split(":").map(Number);
 
 // before event
 let s = locate(sch, at("2026-12-16","10:00"));
-assert.equal(s.phase,"before"); assert.equal(s.venueId,"sant-ashram"); assert.equal(s.nextStopIndex,0);
-// 4:20 pm: traveling ashram->gate (10 min before start, cap 5 -> starts 4:25)
+assert.equal(s.phase,"before"); assert.equal(s.venueId,"entry-gate"); assert.equal(s.nextStopIndex,0);
+// He has not come yet: the car waits at Gate No. 3 right up to the welcome
 s = locate(sch, at("2026-12-31","16:24")); assert.equal(s.phase,"before");
-s = locate(sch, at("2026-12-31","16:27:00".slice(0,5))); assert.equal(s.phase,"traveling"); assert.equal(s.toVenueId,"entry-gate"); assert.equal(s.fromVenueId,"sant-ashram");
-assert.ok(s.progress>0.3 && s.progress<0.5, String(s.progress));
+s = locate(sch, at("2026-12-31","16:27:00".slice(0,5))); assert.equal(s.phase,"before"); assert.equal(s.toVenueId,"entry-gate"); assert.equal(s.fromVenueId,null); assert.equal(s.progress,0);
+// if the first session is somewhere else, the car drives there from the gate in the last 5 minutes
+{
+  const other = buildSchedule([mk(0,"2026-12-31","mandir","16:30","17:15")], {});
+  s = locate(other, at("2026-12-31","16:24")); assert.equal(s.phase,"before"); assert.equal(s.venueId,"entry-gate");
+  s = locate(other, at("2026-12-31","16:27")); assert.equal(s.phase,"traveling"); assert.equal(s.fromVenueId,"entry-gate"); assert.equal(s.toVenueId,"mandir");
+  assert.ok(s.progress>0.3 && s.progress<0.5, String(s.progress));
+  // a site without that gate starts from the rest venue, as before
+  s = locate(buildSchedule([mk(0,"2026-12-31","mandir","16:30","17:15")], { knownVenueIds: new Set(["mandir","sant-ashram"]) }), at("2026-12-16","10:00"));
+  assert.equal(s.phase,"before"); assert.equal(s.venueId,"sant-ashram");
+}
 // session
 s = locate(sch, at("2026-12-31","16:45")); assert.equal(s.phase,"session"); assert.equal(s.stopIndex,0); assert.equal(s.nextStopIndex,1);
 // gap 60min: waiting at gate, then traveling 6:10-6:15

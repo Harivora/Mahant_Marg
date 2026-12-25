@@ -8,12 +8,15 @@ import type { FlattenedStop, UtsavConfig, UtsavDay, VenueSession } from "@/types
  *  - During a session the car is parked at that session's venue.
  *  - Before a session starts the car drives there, arriving exactly at the start time.
  *    The drive lasts the whole gap before the start, capped at TRAVEL_CAP_MS.
+ *  - Until the very first session the car waits at the gate Swamishri arrives by.
  *  - Long gaps (overnight, midday break) are spent resting at the rest venue (Sant Ashram).
  */
 
 export const TRAVEL_CAP_MS = 5 * 60_000;
 export const REST_GAP_MS = 90 * 60_000;
 export const DEFAULT_REST_VENUE_ID = "sant-ashram";
+/** Where Swamishri comes in: Gate No. 3 */
+export const ARRIVAL_VENUE_ID = "entry-gate";
 const DEFAULT_SESSION_MIN = 45;
 const MIN_MS = 60_000;
 
@@ -250,14 +253,15 @@ export function buildSchedule(
     push("travel", s, e, to, { fromVenueId: from, next });
   };
 
-  let curVenue = restId;
+  const arrivalKnown = !options.knownVenueIds || options.knownVenueIds.has(ARRIVAL_VENUE_ID);
+  let curVenue = arrivalKnown && timed.length > 0 ? ARRIVAL_VENUE_ID : restId;
   let curTime = -Infinity;
 
   for (const t of timed) {
     const gap = t.startMs - curTime;
     if (curVenue === t.venueId) {
       push("wait", curTime, t.startMs, curVenue, { next: t.index });
-    } else if (gap > REST_GAP_MS && curVenue !== restId) {
+    } else if (gap > REST_GAP_MS && curVenue !== restId && prevIdx !== null) {
       const leg = Math.min(TRAVEL_CAP_MS, gap / 2);
       travel(curVenue, restId, curTime, curTime + leg, t.index);
       if (t.venueId === restId) {
@@ -354,7 +358,8 @@ export function locate(schedule: Schedule, nowMs: number): LiveState {
   let phase: LivePhase;
   if (seg.kind === "session") phase = "session";
   else if (seg.kind === "travel") phase = "traveling";
-  else if (seg.atRest) phase = seg.prevStopIndex === null ? "before" : seg.nextStopIndex === null ? "finished" : "resting";
+  else if (seg.prevStopIndex === null) phase = "before";
+  else if (seg.atRest) phase = seg.nextStopIndex === null ? "finished" : "resting";
   else phase = "waiting";
 
   const progress =
@@ -400,17 +405,17 @@ export function statusAt(schedule: Schedule, stopIndex: number, nowMs: number): 
 /* ---------- how fast the golf car drives on screen ---------- */
 
 /** Length of the 3D campus loop. */
-export const LOOP_METRES = 298;
+export const LOOP_METRES = 284;
 /** Where each stop lies on that loop (0..1), measured on the 3D path. For Premvati: inside the Sabhagruh Gate. */
 const STOP_ON_LOOP: Record<string, number> = {
   "entry-gate": 0,
-  "akshar-brahm-sankul": 0.119,
-  "sant-ashram": 0.234,
-  "yogi-sabhagruh": 0.346,
-  "pramukh-swami-sabhagruh": 0.474,
-  "chhatralay-premvati": 0.543,
-  "main-mandir": 0.756,
-  "abhishek-mandapam": 0.893,
+  "main-mandir": 0.124,
+  "chhatralay-premvati": 0.355,
+  "pramukh-swami-sabhagruh": 0.441,
+  "yogi-sabhagruh": 0.574,
+  "sant-ashram": 0.691,
+  "akshar-brahm-sankul": 0.811,
+  "abhishek-mandapam": 0.936,
 };
 
 /** Share of the loop the car covers going forward from one venue to the next. */

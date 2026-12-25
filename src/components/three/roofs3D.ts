@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { SANKUL_TOP } from "./sankulFront3D";
 import { mergeTinted, tinted } from "./batch3D";
 import { box, type FacadeMaterials } from "./facade3D";
 import { seededRandom } from "./environment3D";
@@ -155,7 +156,7 @@ export function finishSankul(g: THREE.Group, m: FacadeMaterials, roof: THREE.Mat
   const wz = -depth / 2 - wingD / 2 + 0.5;
   const left = wx - wingW / 2;
   // Rear of the main block, beside the wing
-  for (let x = -width / 2 + 3; x < left - 1.6; x += 4.2) for (const y of [1.85, 5.0, 8.0]) win(g, m, "x", x, y, back);
+  for (let x = -width / 2 + 3; x < left - 1.6; x += 4.2) for (const y of [1.85, 5.0, 7.8, 10.5]) win(g, m, "x", x, y, back);
   for (const z of [-5.6, 5.6]) {
     win(g, m, "z", -width / 2 - 0.08, 1.85, z);
     win(g, m, "z", -width / 2 - 0.08, 5.0, z);
@@ -165,10 +166,10 @@ export function finishSankul(g: THREE.Group, m: FacadeMaterials, roof: THREE.Mat
     win(g, m, "z", width / 2 + 0.08, 5.0, z);
   }
   // Rear wing: three free sides
-  for (const y of [3.4, 6.5]) box(g, m.trim, wingW + 0.5, 0.28, wingD + 0.2, wx, y, wz - 0.15);
+  for (const y of [3.9, 6.2, 8.75]) box(g, m.trim, wingW + 0.5, 0.28, wingD + 0.2, wx, y, wz - 0.15);
   box(g, m.trim, wingW + 0.36, 0.7, wingD + 0.1, wx, 0.35, wz - 0.12);
-  box(g, m.trim, wingW + 0.8, 0.4, wingD + 0.2, wx, 9.15, wz - 0.3);
-  for (const y of [1.85, 5.0, 8.0]) {
+  box(g, m.trim, wingW + 0.8, 0.4, wingD + 0.2, wx, SANKUL_TOP - 0.05, wz - 0.3);
+  for (const y of [1.85, 5.0, 7.8, 10.5]) {
     for (let k = 0; k < 5; k++) win(g, m, "x", wx + (k - 2) * 4.1, y, wz - wingD / 2 - 0.08);
     for (const z of [-3.6, 0.4]) {
       win(g, m, "z", wx - wingW / 2 - 0.08, y, wz + z);
@@ -177,16 +178,16 @@ export function finishSankul(g: THREE.Group, m: FacadeMaterials, roof: THREE.Mat
   }
   for (const s of [-1, 1]) box(g, m.trim, 0.7, 9, 0.7, wx + s * (wingW / 2 - 0.25), 4.5, wz - wingD / 2 + 0.25);
 
-  terrace(g, roof, width + 1.3, depth + 1.3, 0, 9.37, 0);
-  parapet(g, m, width + 1.7, depth + 1.7, 0, 9.35, 0);
+  terrace(g, roof, width + 1.3, depth + 1.3, 0, SANKUL_TOP + 0.17, 0);
+  parapet(g, m, width + 1.7, depth + 1.7, 0, SANKUL_TOP + 0.15, 0);
   const wingBack = wz - 0.7;
-  terrace(g, roof, wingW + 0.4, wingD - 1.2, wx, 9.37, wingBack);
-  parapet(g, m, wingW + 0.7, wingD - 0.9, wx, 9.35, wingBack, 0.75, "s");
-  stairRoom(g, m, 0, 9.36, -4.6);
-  tanks(g, wx + 6.4, 9.37, wz - 2.6, 3);
-  solarHeaters(g, wx - 4, 9.37, wz - 2.4, 4);
-  solarPanels(g, 9.6, 9.37, 1.6, 2, 7);
-  coolers(g, -9.4, 9.37, -6.6, 5);
+  terrace(g, roof, wingW + 0.4, wingD - 1.2, wx, SANKUL_TOP + 0.17, wingBack);
+  parapet(g, m, wingW + 0.7, wingD - 0.9, wx, SANKUL_TOP + 0.15, wingBack, 0.75, "s");
+  stairRoom(g, m, 0, SANKUL_TOP + 0.16, -4.6);
+  tanks(g, wx + 6.4, SANKUL_TOP + 0.17, wz - 2.6, 3);
+  solarHeaters(g, wx - 4, SANKUL_TOP + 0.17, wz - 2.4, 4);
+  solarPanels(g, 9.6, SANKUL_TOP + 0.17, 1.6, 2, 7);
+  coolers(g, -9.4, SANKUL_TOP + 0.17, -6.6, 5);
 }
 
 /** Terrace for the Sant Ashram's four wings, and windows on its inner court. */

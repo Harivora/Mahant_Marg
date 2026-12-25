@@ -7,6 +7,8 @@ import * as THREE from "three";
 export interface CartPathOptions {
   width: number;
   isEvening: boolean;
+  /** Paved mouth from a gate to the path: the gate's place and direction, and how far it reaches inward */
+  spur?: { x: number; z: number; rotY: number; from: number; to: number; width: number };
 }
 
 function createPaverTexture(isEvening: boolean): THREE.CanvasTexture {
@@ -175,6 +177,20 @@ export function buildCartPath3D(curve: THREE.Curve<THREE.Vector3>, opts: CartPat
   const pavers = new THREE.Mesh(buildRibbon(opts.width, 0.004, false, opts.width), paverMat);
   pavers.receiveShadow = true;
   group.add(pavers);
+
+  if (opts.spur) {
+    const { x, z, rotY, from, to, width } = opts.spur;
+    for (const [mat, grow, y] of [[borderMat, 0.6, 0.098], [paverMat, 0, 0.106]] as const) {
+      const geo = new THREE.PlaneGeometry(width + grow, to - from).rotateX(-Math.PI / 2).translate(0, 0, (from + to) / 2);
+      const [p, uv] = [geo.getAttribute("position"), geo.getAttribute("uv")];
+      for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / opts.width, p.getZ(i) / opts.width);
+      const mouth = new THREE.Mesh(geo, mat);
+      mouth.position.set(x, y, z);
+      mouth.rotation.y = rotY;
+      mouth.receiveShadow = true;
+      group.add(mouth);
+    }
+  }
 
   return group;
 }

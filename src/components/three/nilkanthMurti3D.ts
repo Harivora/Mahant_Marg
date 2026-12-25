@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { coarser } from "./stoneFigures3D";
 
 /** Lowest corner and size of the box the points were stored in: see scripts/build-nilkanth.mjs. */
 const LO = [-0.3, -0.02, -0.18];
@@ -101,25 +102,6 @@ function eyeLook(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
-}
-
-/** The same shape with points closer than `step` drawn as one, for looking from afar. */
-function coarser(geo: THREE.BufferGeometry, step: number): THREE.BufferGeometry {
-  const pos = geo.getAttribute("position");
-  const first = new Map<string, number>();
-  const stand = Array.from({ length: pos.count }, (_, i) => {
-    const key = [pos.getX(i), pos.getY(i), pos.getZ(i)].map((v) => Math.round(v / step)).join("|");
-    if (!first.has(key)) first.set(key, i);
-    return first.get(key)!;
-  });
-  const kept: number[] = [];
-  for (let i = 0; i < geo.index!.count; i += 3) {
-    const [a, b, c] = [0, 1, 2].map((k) => stand[geo.index!.getX(i + k)]);
-    if (a !== b && b !== c && a !== c) kept.push(a, b, c);
-  }
-  const out = geo.clone();
-  out.setIndex(kept);
-  return out;
 }
 
 /**

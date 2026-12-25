@@ -1,27 +1,20 @@
 import fs from "fs/promises";
 import path from "path";
-import { createInitialDataset, DEFAULT_VENUES, LAYOUT_VERSION, LEGACY_SITE_TITLES } from "@/lib/seed-data";
+import { createInitialDataset, DEFAULT_VENUES, GATE_WORDS, LAYOUT_VERSION, LEGACY_SITE_TITLES } from "@/lib/seed-data";
 import { sessionClockTimes } from "@/lib/schedule";
 import type { UtsavDataset } from "@/types/utsav";
 
-/** Data that already has the current venue ids: take the new positions once, keep everything else. */
+/** Data that already has the current venue ids: take the venues as they are now, keep the schedule. */
 function withCurrentGeometry(dataset: UtsavDataset): UtsavDataset {
-  const byId = new Map(DEFAULT_VENUES.map((v) => [v.id, v]));
+  const known = new Set(DEFAULT_VENUES.map((v) => v.id));
+  const reword = <T extends object>(o: T): T =>
+    Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "string" && Object.hasOwn(GATE_WORDS, v) ? GATE_WORDS[v] : v])) as T;
   return {
     ...dataset,
     layoutVersion: LAYOUT_VERSION,
-    venues: dataset.venues.map((v) => {
-      const def = byId.get(v.id);
-      if (!def) return v;
-      return {
-        ...v,
-        x: def.x,
-        y: def.y,
-        stationX: def.stationX,
-        stationY: def.stationY,
-        trackFraction: def.trackFraction,
-      };
-    }),
+    // The order of the venues is the order of the stops along the path
+    venues: [...DEFAULT_VENUES, ...dataset.venues.filter((v) => !known.has(v.id))],
+    days: dataset.days.map((d) => ({ ...reword(d), sessions: d.sessions.map(reword) })),
   };
 }
 
