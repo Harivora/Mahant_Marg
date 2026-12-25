@@ -15,7 +15,7 @@ import {
   createSwaminarayanGarbhagruh3D,
 } from "./buildSanctumAndDoors3D";
 import { buildCartPath3D, createRangoliTexture } from "./buildCartPath3D";
-import { addDepthFirst, batchStatic, instances } from "./batch3D";
+import { addDepthFirst, batchStatic, instances, splitForView, type Seen } from "./batch3D";
 import { buildMandir3D, onSideStair, PODIUM, SHRINE_Z, STEPS, TERRACE } from "./mandir3D";
 import { buildWalls3D, type Walls3D } from "./walls3D";
 import { RAMPS } from "./kalawad3D";
@@ -75,23 +75,23 @@ export function toWorldXZ(x: number, y: number): { wx: number; wz: number } {
 /** `aspect` is the board's width / height, so letters are never stretched; the text shrinks to fit. */
 function createSignTexture(text: string, bg: string, fg: string, aspect: number): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
-  canvas.height = 256;
-  canvas.width = Math.round(256 * aspect);
+  canvas.height = 512;
+  canvas.width = Math.round(512 * aspect);
   const ctx = canvas.getContext("2d")!;
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.strokeStyle = "#fbbf24";
-  ctx.lineWidth = 10;
-  ctx.strokeRect(12, 12, canvas.width - 24, canvas.height - 24);
+  ctx.lineWidth = 20;
+  ctx.strokeRect(24, 24, canvas.width - 48, canvas.height - 48);
   ctx.fillStyle = fg;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  let size = 130;
+  let size = 260;
   do {
     ctx.font = `bold ${size}px system-ui, sans-serif`;
     size -= 4;
-  } while (size > 20 && ctx.measureText(text).width > canvas.width - 90);
-  ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 4);
+  } while (size > 40 && ctx.measureText(text).width > canvas.width - 180);
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 8);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
@@ -105,10 +105,10 @@ export function createLabelSpriteTexture(
   isEvening: boolean
 ): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 128;
+  canvas.width = 1024;
+  canvas.height = 256;
   const ctx = canvas.getContext("2d")!;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(2, 2);
 
   const x = 20;
   const y = 26;
@@ -141,7 +141,7 @@ export function createLabelSpriteTexture(
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const fullText = badge ? `${label}  [${badge}]` : label;
-  ctx.fillText(fullText, canvas.width / 2, canvas.height / 2 + 1);
+  ctx.fillText(fullText, 256, 65);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -604,7 +604,7 @@ export interface BuiltCampus3D {
   /** Time value that drives the foliage wind; set it every frame */
   windUniform: { value: number };
   /** Moves the Kalawad Road traffic; call every frame */
-  updateTraffic: (tSec: number) => void;
+  updateTraffic: (tSec: number, seen?: Seen) => void;
   /** Solid surfaces the free camera cannot pass */
   walls: Walls3D;
   city: City3D;
@@ -1811,6 +1811,8 @@ export function buildMandirCampus3D(
   const city = buildCity3D({ isEvening, lowQuality, road: { x: KALAWAD_X, z: KALAWAD_Z, rot: 0.343 } });
   root.add(city.group);
   const walls = buildWalls3D(root, new Set(people));
+  splitForView(city.group, 80);
+  splitForView(root, 36, new Set([...keep, city.group]));
 
   return {
     walls,

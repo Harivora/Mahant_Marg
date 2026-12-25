@@ -35,9 +35,9 @@ export const CART_LENGTH = 3.6;
 function createMandalaTexture(): THREE.CanvasTexture {
   const size = 128;
   const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = canvas.height = size * 4;
   const ctx = canvas.getContext("2d")!;
+  ctx.scale(4, 4);
   const c = size / 2;
   ctx.clearRect(0, 0, size, size);
 
@@ -73,7 +73,7 @@ function createMandalaTexture(): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
 }
 

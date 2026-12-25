@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { batchStatic, instances, mergeTinted, spreadInstances, tinted, type Placement3D } from "./batch3D";
+import { batchStatic, instances, mergeTinted, splitForView, spreadInstances, tinted, type Placement3D, type Seen } from "./batch3D";
 import { buildStreetLamps, buildVegetation, seededRandom, type LampPlacement } from "./environment3D";
 import { buildKotecha3D, ISLAND, laneSpread, REAL_TO } from "./kotecha3D";
 import { buildFlyover3D, flare, flyoverRise, westLane } from "./flyover3D";
@@ -195,7 +195,7 @@ interface CityOptions {
 export interface City3D {
   group: THREE.Group;
   /** Moves the Kalawad Road traffic */
-  update: (tSec: number) => void;
+  update: (tSec: number, seen?: Seen) => void;
   /** Builds Kalawad Road on to Kotecha Circle. Returns the building footprints, in the scene's frame. */
   addStretch: (data: RajkotData) => Footprint[];
   house: (shape: number) => { geometry: THREE.BufferGeometry; material: THREE.Material };
@@ -374,10 +374,12 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
 
   const o = new THREE.Object3D();
   o.rotation.order = "YZX"; // turn, then lean with the slope
-  const update = (t: number) => {
+  const paint = new THREE.Color();
+  const update = (t: number, seen?: Seen) => {
     fleets.forEach((set, k) => {
       if (!set.length) return;
-      movers[k].forEach((m, i) => {
+      let shown = 0;
+      movers[k].forEach((m) => {
         const lane = lanes[m.lane];
         const path = paths[m.lane];
         const last = path.length - 3;
@@ -387,6 +389,8 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
         const a = path[j];
         const b = path[j + 1];
         o.position.lerpVectors(a, b, s - j);
+        const place = toScene(o.position.x, o.position.z);
+        if (seen && !seen(place.x, o.position.y, place.z, 9)) return;
         // facing comes from a longer piece, so vehicles turn smoothly
         const p = path[Math.max(0, j - 2)];
         const q = path[Math.min(path.length - 1, j + 3)];
@@ -394,14 +398,19 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
         const dz = (q.z - p.z) * lane.dir;
         o.rotation.set(0, Math.atan2(-dz, dx), Math.atan2((q.y - p.y) * lane.dir, Math.hypot(dx, dz)));
         o.updateMatrix();
-        set.forEach((mesh) => mesh.setMatrixAt(i, o.matrix));
+        set.forEach((mesh) => mesh.setMatrixAt(shown, o.matrix));
+        set[0].setColorAt(shown++, paint.setHex(m.color));
       });
-      set.forEach((mesh) => (mesh.instanceMatrix.needsUpdate = true));
+      set.forEach((mesh) => {
+        mesh.count = shown;
+        mesh.instanceMatrix.needsUpdate = true;
+      });
+      set[0].instanceColor!.needsUpdate = true;
     });
   };
   update(0);
 
-  let walk: (t: number) => void = () => {};
+  let walk: (t: number, seen?: Seen) => void = () => {};
   const addStretch = (data: RajkotData): Footprint[] => {
     const stretch = new THREE.Group();
     stretch.position.set(road.x, 0, road.z);
@@ -568,6 +577,7 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
     group.add(real.group, west.group, flyover, surface, buildVegetation([...[...real.plants, ...west.plants].map((p) => ({ ...p, ...toScene(p.x, p.z) })), ...life.plants], isEvening));
     batchStatic(stretch);
     group.add(stretch, buildStreetLamps(lamps, isEvening));
+    splitForView(group, 80);
     return footprints;
   };
 
@@ -576,9 +586,9 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
     const h = floors * FLOOR;
     return { geometry: walls(w, h, d, TILE, TILE, k).translate(0, h / 2, 0), material: facades[k] };
   };
-  const updateAll = (t: number) => {
-    update(t);
-    walk(t);
+  const updateAll = (t: number, seen?: Seen) => {
+    update(t, seen);
+    walk(t, seen);
   };
   return { group, update: updateAll, addStretch, house };
 }

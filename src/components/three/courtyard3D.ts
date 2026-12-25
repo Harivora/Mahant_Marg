@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { batchStatic, instances, mergeTinted, tinted, type Placement3D } from "./batch3D";
+import { batchStatic, instances, mergeTinted, spreadInstances, tinted, type Placement3D } from "./batch3D";
 import { figureDetail } from "./cloth3D";
 import { createDevoteeFigure3D, type AnimatedWalker3D, type DevoteeRole } from "./buildCampusDevotees3D";
 import { seededRandom } from "./environment3D";
@@ -356,8 +356,8 @@ export function buildCourtyard3D({ curve, stations, trees, spot, wind }: Courtya
     }
   });
 
-  if (beds.length) group.add(instances(treeBedGeometry(), leafMaterial({ vertexColors: true }), beds));
-  if (pots.length) group.add(instances(potGeometry(), leafMaterial({ vertexColors: true }), pots));
+  if (beds.length) group.add(...spreadInstances(treeBedGeometry(), leafMaterial({ vertexColors: true }), beds, 45));
+  if (pots.length) group.add(...spreadInstances(potGeometry(), leafMaterial({ vertexColors: true }), pots, 45));
   if (benches.length) group.add(instances(benchGeometry(), vertexMat(0.6), benches));
   if (flags.length) group.add(...pennants(flags, wind));
   const womenArea = new THREE.Group();

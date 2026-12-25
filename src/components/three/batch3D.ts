@@ -167,9 +167,73 @@ export interface Placement3D {
   color?: number;
 }
 
+/** Whether anything within `r` of a spot in the scene can be in the picture. */
+export type Seen = (x: number, y: number, z: number, r: number) => boolean;
+
+const welded = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+
+/** The same shape with identical points stored once, so the graphics chip works each one out once. */
+export function weld(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const done = welded.get(geo);
+  if (done) return done;
+  const names = Object.keys(geo.attributes);
+  const attrs = names.map((n) => geo.getAttribute(n));
+  const plain = attrs.every((a) => a instanceof THREE.BufferAttribute && a.array instanceof Float32Array);
+  if (!plain || geo.morphAttributes.position || geo.groups.length > 1) return geo;
+  const count = attrs[0].count;
+  const bits = attrs.map((a) => {
+    const f = a.array as Float32Array;
+    return { b: new Uint32Array(f.buffer, f.byteOffset, f.length), n: a.itemSize };
+  });
+  let room = 1024;
+  while (room < count * 2) room *= 2;
+  const table = new Int32Array(room).fill(-1);
+  const remap = new Uint32Array(count);
+  const first: number[] = [];
+  const same = (i: number, j: number) => {
+    for (let u = 0; u < bits.length; u++) {
+      const { b, n } = bits[u];
+      for (let k = 0; k < n; k++) if (b[i * n + k] !== b[j * n + k]) return false;
+    }
+    return true;
+  };
+  for (let i = 0; i < count; i++) {
+    let h = 2166136261;
+    for (let u = 0; u < bits.length; u++) {
+      const { b, n } = bits[u];
+      for (let k = i * n; k < i * n + n; k++) h = Math.imul(h ^ b[k], 16777619) ^ (h >>> 15);
+    }
+    let at = (h >>> 0) & (room - 1);
+    while (table[at] >= 0 && !same(first[table[at]], i)) at = (at + 1) & (room - 1);
+    if (table[at] < 0) {
+      table[at] = first.length;
+      first.push(i);
+    }
+    remap[i] = table[at];
+  }
+  if (first.length > count * 0.9 && geo.index) return geo;
+  const out = new THREE.BufferGeometry();
+  names.forEach((name, a) => {
+    const n = attrs[a].itemSize;
+    const src = attrs[a].array as Float32Array;
+    const dst = new Float32Array(first.length * n);
+    first.forEach((i, j) => {
+      for (let k = 0; k < n; k++) dst[j * n + k] = src[i * n + k];
+    });
+    out.setAttribute(name, new THREE.BufferAttribute(dst, n, attrs[a].normalized));
+  });
+  const index = geo.index;
+  const total = index ? index.count : count;
+  const list = first.length > 65535 ? new Uint32Array(total) : new Uint16Array(total);
+  for (let i = 0; i < total; i++) list[i] = remap[index ? index.getX(i) : i];
+  out.setIndex(new THREE.BufferAttribute(list, 1));
+  welded.set(geo, out);
+  return out;
+}
+
 /** One draw call for any number of copies. */
 export function instances(geo: THREE.BufferGeometry, mat: THREE.Material, places: Placement3D[]): THREE.InstancedMesh {
-  const mesh = new THREE.InstancedMesh(geo, mat, places.length);
+  const mesh = new THREE.InstancedMesh(weld(geo), mat, places.length);
   const o = new THREE.Object3D();
   const c = new THREE.Color();
   places.forEach((p, i) => {
@@ -199,11 +263,93 @@ export function tiles<T extends { x: number; z: number }>(places: T[], size = 11
 }
 
 /** Copies spread over a wide area, drawn square by square. They must stand still. */
-export function spreadInstances(geo: THREE.BufferGeometry, mat: THREE.Material, places: Placement3D[]): THREE.InstancedMesh[] {
-  return tiles(places).map((list) => {
+export function spreadInstances(geo: THREE.BufferGeometry, mat: THREE.Material, places: Placement3D[], size = 110): THREE.InstancedMesh[] {
+  return tiles(places, size).map((list) => {
     const mesh = instances(geo, mat, list);
     mesh.computeBoundingSphere();
     mesh.frustumCulled = true;
     return mesh;
+  });
+}
+
+/**
+ * Cuts big still meshes into squares of ground that share the same points, so only the squares in view
+ * (or inside the shadow's reach) are drawn. Call it once everything is merged and measured.
+ */
+export function splitForView(root: THREE.Object3D, size: number, skip: ReadonlySet<THREE.Object3D> = new Set()): void {
+  const big: THREE.Mesh[] = [];
+  const visit = (o: THREE.Object3D) => {
+    if (skip.has(o)) return;
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh && !(o instanceof THREE.InstancedMesh) && !Array.isArray(mesh.material) && !mesh.material.transparent) {
+      const g = mesh.geometry;
+      if ((g.index?.count ?? g.getAttribute("position").count) > 24000) big.push(mesh);
+      else mesh.geometry = weld(g);
+    }
+    o.children.forEach(visit);
+  };
+  visit(root);
+
+  const [p, box] = [new THREE.Vector3(), new THREE.Box3()];
+  big.forEach((mesh) => {
+    const src = weld(mesh.geometry);
+    const pos = src.getAttribute("position");
+    const index = src.index;
+    const count = index ? index.count : pos.count;
+    const ids = new Map<number, number>();
+    const corner = index ? index.array : Uint32Array.from({ length: count }, (_, i) => i);
+    const cellOf = new Uint32Array(Math.floor(count / 3));
+    const sizes: number[] = [];
+    let [lastKey, last] = [-1, 0];
+    for (let t = 0; t < cellOf.length; t++) {
+      const a = corner[t * 3];
+      const b = corner[t * 3 + 1];
+      const c = corner[t * 3 + 2];
+      const cx = Math.floor((pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3 / size);
+      const cz = Math.floor((pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3 / size);
+      const key = (cx + 2048) * 4096 + cz + 2048;
+      // Neighbouring faces mostly share a square
+      if (key !== lastKey) {
+        lastKey = key;
+        last = ids.get(key) ?? ids.size;
+        if (last === ids.size) {
+          ids.set(key, last);
+          sizes.push(0);
+        }
+      }
+      cellOf[t] = last;
+      sizes[last] += 3;
+    }
+    if (sizes.length < 2) {
+      mesh.geometry = src;
+      return;
+    }
+    const lists = sizes.map((n) => (pos.count > 65535 ? new Uint32Array(n) : new Uint16Array(n)));
+    const filled = new Uint32Array(sizes.length);
+    for (let t = 0; t < cellOf.length; t++) {
+      const cell = cellOf[t];
+      const list = lists[cell];
+      for (let k = 0; k < 3; k++) list[filled[cell]++] = corner[t * 3 + k];
+    }
+    lists.forEach((list) => {
+      const g = new THREE.BufferGeometry();
+      for (const name of Object.keys(src.attributes)) g.setAttribute(name, src.getAttribute(name));
+      g.setIndex(new THREE.BufferAttribute(list, 1));
+      box.makeEmpty();
+      for (let i = 0; i < list.length; i++) box.expandByPoint(p.fromBufferAttribute(pos, list[i]));
+      g.boundingBox = box.clone();
+      g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      const part = new THREE.Mesh(g, mesh.material);
+      part.name = mesh.name;
+      part.castShadow = mesh.castShadow;
+      part.receiveShadow = mesh.receiveShadow;
+      part.renderOrder = mesh.renderOrder;
+      part.raycast = mesh.raycast;
+      mesh.add(part);
+    });
+    // The mesh stays as the holder of its squares, with nothing of its own left to draw
+    mesh.geometry = new THREE.BufferGeometry();
+    mesh.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(0), 3));
+    mesh.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0);
   });
 }

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { mergeTinted, tinted, type Placement3D } from "./batch3D";
+import { mergeTinted, tinted, weld, type Placement3D, type Seen } from "./batch3D";
 import { seededRandom, type PlantPlacement } from "./environment3D";
 
 /** A clear piece of a side street: points one after another, with the street's width. */
@@ -13,7 +13,7 @@ interface StreetLife {
   people: THREE.InstancedMesh | null;
   cars: Placement3D[];
   plants: PlantPlacement[];
-  update(t: number): void;
+  update(t: number, seen?: Seen): void;
 }
 
 const SKIN = 0x8d5a3a;
@@ -41,11 +41,11 @@ function walkerMaterial(time: { value: number }): THREE.Material {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWalk = time;
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uWalk;")
+      .replace("#include <common>", "#include <common>\nuniform float uWalk;\nattribute float aStep;")
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
-        float beat = sin(uWalk * 6.2 + float(gl_InstanceID) * 1.7) * (position.z > 0.0 ? 1.0 : -1.0);
+        float beat = sin(uWalk * 6.2 + aStep * 1.7) * (position.z > 0.0 ? 1.0 : -1.0);
         if (position.y < 0.86) transformed.x += beat * (0.86 - position.y) * 0.42;
         else if (abs(position.z) > 0.19 && position.y < 1.42) transformed.x -= beat * (1.42 - position.y) * 0.4;`
       );
@@ -141,15 +141,19 @@ export function buildStreetLife(opts: {
   if (!walkers.length) return { people: null, cars, plants, update: () => {} };
 
   const time = { value: 0 };
-  const people = new THREE.InstancedMesh(walkerGeometry(), walkerMaterial(time), walkers.length);
+  const people = new THREE.InstancedMesh(weld(walkerGeometry()), walkerMaterial(time), walkers.length);
   people.frustumCulled = false;
+  const steps = new THREE.InstancedBufferAttribute(new Float32Array(walkers.length), 1);
+  people.geometry.setAttribute("aStep", steps);
   people.receiveShadow = true;
   const shirts = [0xf6f4ee, 0xd7e4f2, 0xf2dcc6, 0xc7d9c4, 0xf0c9c0, 0xb9c4e0, 0xe9e2a8];
   const tint = new THREE.Color();
-  walkers.forEach((_, i) => people.setColorAt(i, tint.setHex(shirts[Math.floor(rnd() * shirts.length)])));
+  const wears = walkers.map(() => shirts[Math.floor(rnd() * shirts.length)]);
+  wears.forEach((c, i) => people.setColorAt(i, tint.setHex(c)));
   const o = new THREE.Object3D();
-  const update = (t: number) => {
+  const update = (t: number, seen?: Seen) => {
     time.value = t;
+    let shown = 0;
     walkers.forEach(({ run, from, dir, speed, off }, i) => {
       // to the end of the street and back again
       const loop = (from + t * speed) % (run.length * 2);
@@ -159,10 +163,16 @@ export function buildStreetLife(opts: {
       const forward = (dir === 1) !== back;
       const turn = place(run, flip, off, o.position);
       o.position.y = 0.11;
+      if (seen && !seen(o.position.x, 0, o.position.z, 3)) return;
       o.rotation.y = turn + (forward ? 0 : Math.PI);
       o.updateMatrix();
-      people.setMatrixAt(i, o.matrix);
+      people.setMatrixAt(shown, o.matrix);
+      steps.setX(shown, i);
+      people.setColorAt(shown++, tint.setHex(wears[i]));
     });
+    people.count = shown;
+    people.instanceColor!.needsUpdate = true;
+    steps.needsUpdate = true;
     people.instanceMatrix.needsUpdate = true;
   };
   update(0);

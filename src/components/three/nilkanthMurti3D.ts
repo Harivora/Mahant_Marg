@@ -103,6 +103,25 @@ function eyeLook(): THREE.CanvasTexture {
   return t;
 }
 
+/** The same shape with points closer than `step` drawn as one, for looking from afar. */
+function coarser(geo: THREE.BufferGeometry, step: number): THREE.BufferGeometry {
+  const pos = geo.getAttribute("position");
+  const first = new Map<string, number>();
+  const stand = Array.from({ length: pos.count }, (_, i) => {
+    const key = [pos.getX(i), pos.getY(i), pos.getZ(i)].map((v) => Math.round(v / step)).join("|");
+    if (!first.has(key)) first.set(key, i);
+    return first.get(key)!;
+  });
+  const kept: number[] = [];
+  for (let i = 0; i < geo.index!.count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => stand[geo.index!.getX(i + k)]);
+    if (a !== b && b !== c && a !== c) kept.push(a, b, c);
+  }
+  const out = geo.clone();
+  out.setIndex(kept);
+  return out;
+}
+
 /**
  * The gilded abhishek murti of Shri Nilkanth Varni Maharaj, modelled after the ones in BAPS mandirs: hair
  * gathered in a pointed knot, a cloth folded round the neck, the right hand before the chest, the kamandal
@@ -116,11 +135,15 @@ export function createNilkanthMurti3D(): THREE.Group {
   fetch("/models/nilkanth-varni.bin")
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
     .then((data) => {
+      const [close, away] = [new THREE.Group(), new THREE.Group()];
       for (const geo of unpack(data)) {
-        const m = new THREE.Mesh(geo, gold);
-        m.castShadow = true;
-        murti.add(m);
+        close.add(new THREE.Mesh(geo, gold));
+        away.add(new THREE.Mesh(coarser(geo, 0.022), gold));
       }
+      const lod = new THREE.LOD();
+      lod.addLevel(close, 0);
+      lod.addLevel(away, 18);
+      murti.add(lod);
       for (const s of [-1, 1]) {
         // Only the front of a ball, with the picture of the eye laid straight on it
         const ball = new THREE.SphereGeometry(0.0168, 20, 14);

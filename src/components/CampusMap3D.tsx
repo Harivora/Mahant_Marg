@@ -30,6 +30,7 @@ import { MANDAP_Z } from "@/components/three/abhishek3D";
 import { buildGolfCart3D, type BuiltGolfCart3D } from "@/components/three/buildGolfCart3D";
 import { applyWalkPose, showFar } from "@/components/three/buildCampusDevotees3D";
 import { buildSky3D } from "@/components/three/sky3D";
+import { skipIdleLights } from "@/components/three/lighting3D";
 import { buildAmbientVfx, waveFlag } from "@/components/three/vfx3D";
 import { buildRajkot3D, CITY_LABELS, type Rajkot3D, type RajkotData } from "@/components/three/rajkot3D";
 import { moonAt, sunAt } from "@/lib/sun";
@@ -170,6 +171,7 @@ export function CampusMap3D({
     camera.position.set(-28, 38, 92);
     cameraRef.current = camera;
 
+    skipIdleLights();
     const renderer = createRenderer(lowQuality);
     if (!renderer) {
       sky.mesh.geometry.dispose();
@@ -178,14 +180,20 @@ export function CampusMap3D({
       return;
     }
     renderer.setSize(width, height);
-    // Sharpness follows the speed of the device: it drops a little when frames come slowly
-    const maxRatio = Math.min(window.devicePixelRatio || 1, lowQuality ? 1 : 1.75);
-    const minRatio = Math.min(maxRatio, Math.max(0.75, maxRatio * 0.6));
-    let ratio = maxRatio;
-    let ratioCeiling = maxRatio;
+    // The picture starts as sharp as the screen. A fast device draws it finer still; only a really slow one
+    // goes a little below, and never under one drawn dot per screen dot.
+    const screenRatio = Math.min(window.devicePixelRatio || 1, lowQuality ? 1 : 2);
+    const minRatio = Math.min(screenRatio, Math.max(1, screenRatio * 0.75));
+    const slowFrame = 42; // ms
+    let ratio = screenRatio;
+    let ratioCeiling = lowQuality ? screenRatio : Math.max(1.5, screenRatio);
     let slowSum = 0;
     let slowCount = 0;
     let wasRaised = false;
+    let calmFrom = performance.now() + 8000; // loading is always slow: it says nothing about the device
+    let meanBefore = 0; // frame time before the last drop in sharpness, 0 once that is settled
+    let shadowEvery = 2;
+    let slowRuns = 0; // one slow moment is not a slow device
     renderer.setPixelRatio(ratio);
     renderer.shadowMap.enabled = !lowQuality;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -276,7 +284,9 @@ export function CampusMap3D({
 
     const sun = new THREE.DirectionalLight();
     sun.castShadow = !lowQuality;
-    sun.shadow.mapSize.set(2048, 2048);
+    // Twice as fine on big screens, where soft-edged shadows would show
+    const shadowSize = Math.min(renderer.capabilities.maxTextureSize, Math.min(width, height) < 600 ? 2048 : 4096);
+    sun.shadow.mapSize.set(shadowSize, shadowSize);
     sun.shadow.camera.near = 20;
     sun.shadow.camera.far = 420;
     const d = 165;
@@ -286,7 +296,7 @@ export function CampusMap3D({
     sun.shadow.camera.bottom = -d;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.35;
-    sun.shadow.radius = 2.5;
+    sun.shadow.radius = 1.6;
     scene.add(sun);
 
     const campus = buildMandirCampus3D(venues, isEvening, lowQuality);
@@ -429,6 +439,15 @@ export function CampusMap3D({
       return { x: p.x, y: p.z };
     });
     let frame = 0;
+    // Street traffic and people are drawn only where the camera looks
+    const viewMatrix = new THREE.Matrix4();
+    const viewFrustum = new THREE.Frustum();
+    const viewBall = new THREE.Sphere();
+    const inView = (x: number, y: number, z: number, r: number) => {
+      viewBall.center.set(x, y, z);
+      viewBall.radius = r;
+      return viewFrustum.intersectsSphere(viewBall);
+    };
     let prevMode: CameraViewMode = cameraModeRef.current;
     // Lamps come on at sunset by building the evening scene: keep the visitor's view through that
     jumpRef.current = true;
@@ -467,20 +486,27 @@ export function CampusMap3D({
       const dt = THREE.MathUtils.clamp((now - prevNow) / 1000, 0, 0.05);
       const frameMs = now - prevNow;
       prevNow = now;
-      if (frameMs > 0 && frameMs < 250) {
+      if (frameMs > 0 && frameMs < 250 && now > calmFrom) {
         slowSum += frameMs;
         if (++slowCount === 50) {
           const mean = slowSum / slowCount;
           slowSum = slowCount = 0;
+          shadowEvery = mean > 21 ? 4 : 2;
+          slowRuns = mean > slowFrame ? slowRuns + 1 : 0;
           let next = ratio;
-          if (mean > 23 && ratio > minRatio) {
-            next = Math.max(minRatio, ratio * (mean > 36 ? 0.8 : 0.9));
-            if (wasRaised) ratioCeiling = next; // it was too much: do not try again
+          if (meanBefore && mean > meanBefore * 0.9) {
+            next = screenRatio; // drawing fewer dots did not help, so keep the sharp picture
+            calmFrom = Infinity;
+          } else if (wasRaised && mean > 19) {
+            next = ratioCeiling = Math.max(screenRatio, ratio / 1.12); // too much: do not try again
             wasRaised = false;
+          } else if (slowRuns > 1 && ratio > minRatio) {
+            next = Math.max(minRatio, ratio * 0.87);
           } else if (mean < 17.6 && ratio < ratioCeiling) {
-            next = Math.min(ratioCeiling, ratio * 1.08);
+            next = Math.min(ratioCeiling, ratio * 1.12);
             wasRaised = true;
           }
+          meanBefore = next < ratio && slowRuns > 1 ? mean : 0;
           if (next !== ratio) {
             ratio = next;
             renderer.setPixelRatio(ratio);
@@ -589,7 +615,9 @@ export function CampusMap3D({
         setDaylight();
       }
       campus.windUniform.value = tSec;
-      campus.updateTraffic(tSec);
+      viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      viewFrustum.setFromProjectionMatrix(viewMatrix);
+      campus.updateTraffic(tSec, inView);
       vfx.update(tSec, dt);
 
       // Suspension: the body bobs over bumps, noses down when braking and leans into curves
@@ -860,7 +888,7 @@ export function CampusMap3D({
       }
 
       // Shadows keep up with the moving car; when it is parked a slower pace looks the same
-      renderer.shadowMap.needsUpdate = frame++ % (isMovingRef.current ? 2 : 4) === 0;
+      renderer.shadowMap.needsUpdate = frame++ % (isMovingRef.current ? shadowEvery : 4) === 0;
       renderer.render(scene, camera);
       rafId = requestAnimationFrame(animate);
     };

@@ -12,9 +12,10 @@ export interface CartPathOptions {
 function createPaverTexture(isEvening: boolean): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
+  const sharp = 4;
+  canvas.width = canvas.height = size * sharp;
   const ctx = canvas.getContext("2d")!;
+  ctx.scale(sharp, sharp);
   const mortar = isEvening ? "#3a3036" : "#9c8a74";
   const tones = isEvening
     ? ["#6b5a5c", "#716062", "#665557", "#77666a"]
@@ -38,7 +39,7 @@ function createPaverTexture(isEvening: boolean): THREE.CanvasTexture {
     }
   }
   // fine grain
-  const img = ctx.getImageData(0, 0, size, size);
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
   for (let i = 0; i < img.data.length; i += 4) {
     const n = (rnd() - 0.5) * 14;
     img.data[i] += n;
@@ -58,9 +59,10 @@ function createPaverTexture(isEvening: boolean): THREE.CanvasTexture {
 export function createRangoliTexture(): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
+  const sharp = 4;
+  canvas.width = canvas.height = size * sharp;
   const ctx = canvas.getContext("2d")!;
+  ctx.scale(sharp, sharp);
   const c = size / 2;
   const ring = (r: number, color: string) => {
     ctx.beginPath();
