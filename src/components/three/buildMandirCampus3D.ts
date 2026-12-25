@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { buildMandirCourt3D } from "./mandirCourt3D";
+import { CHARAN, buildMandirCourt3D } from "./mandirCourt3D";
 import { buildCabin3D, buildRoadside3D, buildSpearRailing3D, GATE3 } from "./roadside3D";
 import { buildSankulFront3D, SANKUL_DOORS, SANKUL_PLINTH, SANKUL_TOP } from "./sankulFront3D";
 import { buildGlowSprites } from "./vfx3D";
@@ -1022,7 +1022,7 @@ export function buildMandirCampus3D(
     animatedWalkers,
     "man",
     new THREE.Vector3(-18, 0.08, 15.2),
-    new THREE.Vector3(16, 0.08, 15.2),
+    new THREE.Vector3(6, 0.08, 15.2),
     0.52,
     5
   );
@@ -1030,13 +1030,19 @@ export function buildMandirCampus3D(
     sankulGroup,
     animatedWalkers,
     "man",
-    new THREE.Vector3(12, 0.08, 17.5),
+    new THREE.Vector3(5, 0.08, 17.5),
     new THREE.Vector3(-14, 0.08, 17.5),
     0.48,
     6
   );
   placeDarshanDevotee(sankulGroup, animatedDarshans, "man", "darshan-standing", -4, 0.08, 14.5, 0, 7);
   placeDarshanDevotee(sankulGroup, animatedDarshans, "boy", "darshan-standing", -2.5, 0.08, 14.5, 0, 8);
+  // Women and girls come up to the barriers at this end; beyond them is the way to the Sant Ashram
+  const byBarriers: Array<[DevoteeRole, number, number, number]> = [
+    ["woman", 10, 15.6, 0.7], ["woman", 11.3, 15.8, -0.8], ["girl", 10.7, 16.7, Math.PI], ["woman", 16.6, 15.6, Math.PI / 2], ["girl", 16.4, 16.6, Math.PI / 2],
+  ];
+  byBarriers.forEach(([role, x, z, turn], i) => placeDarshanDevotee(sankulGroup, animatedDarshans, role, "darshan-standing", x, 0.08, z, turn, 340 + i));
+  placeWalkingDevotee(sankulGroup, animatedWalkers, "woman", new THREE.Vector3(8, 0.08, 18.4), new THREE.Vector3(17, 0.08, 18.4), 0.44, 346);
   finishSankul(sankulGroup, facadeMats, terraceMat, 48, 17);
   carveWindows(sankulGroup, facadeMats);
   addShadows(sankulGroup);
@@ -1248,6 +1254,13 @@ export function buildMandirCampus3D(
       55 + idx
     );
   });
+  // Women and girls round the Charanarvind, on the Mandir's side of the path
+  const byCharan: Array<[DevoteeRole, number]> = [["woman", 1.45], ["girl", 1.78], ["woman", 2.12], ["woman", -1.45], ["woman", -1.8], ["girl", -2.12]];
+  byCharan.forEach(([role, a], i) => {
+    const [x, z] = [CHARAN.x + Math.sin(a) * 3.75, CHARAN.z + Math.cos(a) * 3.75];
+    placeDarshanDevotee(mandirGroup, animatedDarshans, role, "darshan-standing", x, 0.08, z, a + Math.PI, 350 + i);
+  });
+  placeWalkingDevotee(mandirGroup, animatedWalkers, "woman", new THREE.Vector3(5.2, 0.08, 27.4), new THREE.Vector3(5.2, 0.08, 31.6), 0.4, 357);
   placeWalkingDevotee(
     mandirGroup,
     animatedWalkers,
@@ -1499,7 +1512,7 @@ export function buildMandirCampus3D(
   });
 
   // Walking Haribhaktos & Families inside the courtyard and at the Main Gate (all clear of the golf-car path)
-  // Women and girls keep to the middle of the courtyard, far from the path and from every sant.
+  // Women and girls have the courtyard, the Charanarvind and the Sankul front up to the barriers; none beyond, by the ashram.
   const courtyardWalkPaths: Array<[DevoteeRole, number, number, number, number, number]> = [
     ["man", -25, -2.5, -10, -2.5, 0.52],
     ["man", -18, 12, -22, 1, 0.48],
