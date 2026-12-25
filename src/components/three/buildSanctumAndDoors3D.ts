@@ -196,7 +196,10 @@ export function createSwaminarayanGarbhagruh3D(
   rightOuter.position.x = 10.6;
   const innerBackdrop = new THREE.Mesh(new THREE.BoxGeometry(19.6, h - 0.5, 0.2), warmSanctumBgMat);
   innerBackdrop.position.set(0, h / 2, -3.3);
-  g.add(rearWall, leftOuter, rightOuter, innerBackdrop);
+  // Ceiling, so no sky shows over the murtis from close by
+  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(21.6, 0.24, 7.4), mandirStoneMat);
+  ceiling.position.set(0, h - 0.14, -0.4);
+  g.add(rearWall, leftOuter, rightOuter, innerBackdrop, ceiling);
 
   // Two Interior Divider Piers separating Left, Central, and Right Shrine Bays
   [-3.8, 3.8].forEach((dx) => {

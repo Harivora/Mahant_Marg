@@ -733,14 +733,20 @@ export function CampusMap3D({
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-4.5 * dt));
           camera.lookAt(controls.target);
         } else if (mode === "mandir") {
-          // Glides between the whole Mandir from the steps and a close darshan of the three shrines
+          // The whole Mandir from the steps, then darshan of the middle, left and right shrines in turn
           const fitM = THREE.MathUtils.clamp(1.35 / camera.aspect, 1, 1.7);
-          const near = THREE.MathUtils.smoothstep(Math.sin((tSec - mandirSince) * 0.21 - Math.PI / 2), -0.35, 0.35);
+          const lerp = THREE.MathUtils.lerp;
+          const ease = THREE.MathUtils.smoothstep;
+          const t = (tSec - mandirSince) % 36;
+          const near = ease(t, 3, 6) - ease(t, 32, 35);
+          const aside = -ease(t, 11, 13.5) + 2 * ease(t, 18, 21.5) - ease(t, 26, 28.5);
+          // For the side shrines step in between the hall pillars, so nothing stands before the murtis
+          const inside = Math.min(1, Math.abs(aside) * 2);
+          const back = lerp(10.2, 8.2, 1 - ease(camera.aspect, 1, 1.5));
           const onMandir = (out: THREE.Vector3, x: number, y: number, z: number) =>
             out.set(MANDIR_X + x * MANDIR_COS + z * MANDIR_SIN, y, MANDIR_Z - x * MANDIR_SIN + z * MANDIR_COS);
-          const lerp = THREE.MathUtils.lerp;
-          onMandir(desiredCamPos, lerp(5, 0, near), lerp(11.5, 6.9, near), lerp(44, 10.2, near) * fitM);
-          onMandir(desiredLookAt, 0, lerp(11.5, 7.1, near), -6);
+          onMandir(desiredCamPos, lerp(5, aside * 6.2, near), lerp(11.5, 6.9, near), lerp(44 * fitM, lerp(back, 2.8, inside), near));
+          onMandir(desiredLookAt, aside * 7.16 * near, lerp(11.5, 7.2, near), lerp(-6, -10.7, near));
           camera.position.lerp(desiredCamPos, 1 - Math.exp(-3.5 * dt));
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-3.5 * dt));
           camera.lookAt(controls.target);
