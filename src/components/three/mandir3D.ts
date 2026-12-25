@@ -11,6 +11,23 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 /** Floor of the hall and terrace, and of the lower podium in front of it. */
 export const TERRACE = 4.75;
 export const PODIUM = 3.85;
+/**
+ * The straight side stairs: top edge of the flight, the way down, and the side their stepped wall stands on.
+ * On the left one comes out from the front corner, its foot in line with the garden tree, and one follows
+ * the wall towards the back; on the right one follows the wall.
+ */
+export const SIDE_STAIRS = {
+  leftFront: { x: -15.6, z: 11.8, dir: [-1, 0], out: [0, 1] },
+  leftWall: { x: -21.35, z: -5, dir: [0, -1], out: [-1, 0] },
+  rightWall: { x: 21.35, z: 3.6, dir: [0, -1], out: [1, 0] },
+} as const;
+const FLIGHT = { count: 14, tread: 0.56, half: 1.15, landing: 2 };
+/** Where someone stands on step i (counted from the top) of a side stair: x, y, z. */
+export const onSideStair = (stair: keyof typeof SIDE_STAIRS, i: number): [number, number, number] => {
+  const { x, z, dir } = SIDE_STAIRS[stair];
+  const d = FLIGHT.tread * (i - 0.5);
+  return [x + dir[0] * d, (TERRACE * (FLIGHT.count - i)) / FLIGHT.count, z + dir[1] * d];
+};
 /** Middle of the shrine room behind the hall. */
 export const SHRINE_Z = -9;
 /** The grand steps: they start at the podium edge and come down to the courtyard. */
@@ -463,10 +480,10 @@ export function buildMandir3D(opts: {
     m.add(stone, hood, ...place(x, z, turn, 0, y + h + 0.42, 0.1), turn);
   };
   for (const s of [-1, 1]) {
-    bay(s * 16.9, STEP_UP, 0, true);
+    if (s > 0) bay(s * 16.9, STEP_UP, 0, true); // on the left the side stairs stand here
     bay(s * 11.3, STEPS.top, 0, true);
-    [12.6, 15.3, 18].forEach((z, i) => bay(s * 13.6, z, (s * Math.PI) / 2, i === 1));
-    [-19, -13.2, -10.2].forEach((z) => bay(s * 20, z, (s * Math.PI) / 2, z === -13.2));
+    [12.6, 15.3, 18].forEach((z, i) => (s > 0 || i > 0) && bay(s * 13.6, z, (s * Math.PI) / 2, i === 1));
+    (s > 0 ? [-19, -13.2, -10.2] : [-19, -15.2]).forEach((z, i) => bay(s * 20, z, (s * Math.PI) / 2, i === 1));
   }
   for (const x of [-15.9, -10.1, -4.3, 1.5, 7.3, 13]) bay(x, -22, Math.PI, Math.abs(x) < 2);
   bay(20, 7.8, Math.PI / 2, false);
@@ -502,20 +519,6 @@ export function buildMandir3D(opts: {
     }
   }
 
-  // Side steps from the terrace to the courtyard, along the east wall
-  const SIDE = { x: 21.25, z: 4.6, count: 13, tread: 0.56 };
-  for (let i = 0; i < SIDE.count; i++) {
-    const y = (TERRACE * (SIDE.count - i)) / (SIDE.count + 0) - 0.02;
-    m.box(i % 2 ? stone : trim, 2.1, y, SIDE.tread, SIDE.x, y / 2, SIDE.z - 1 - SIDE.tread * (i + 0.5));
-  }
-  m.box(stone, 2.1, TERRACE, 2, SIDE.x, TERRACE / 2, SIDE.z);
-  const sideLen = SIDE.count * SIDE.tread;
-  for (let i = 0; i <= 5; i++) {
-    const t = i / 5;
-    m.add(steel, new THREE.CylinderGeometry(0.03, 0.03, 1, 8), SIDE.x + 0.95, TERRACE * (1 - t * 0.93) + 0.48, SIDE.z - 1 - sideLen * t * 0.97);
-  }
-  m.add(steel, new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(SIDE.x + 0.95, TERRACE + 0.98, SIDE.z - 1), new THREE.Vector3(SIDE.x + 0.95, TERRACE * 0.07 + 0.98, SIDE.z - 1 - sideLen * 0.97)), 1, 0.035, 8));
-
   // ---- Balustrades -------------------------------------------------------------------------------
   const baluster = turned([[0.09, 0], [0.05, 0.1], [0.1, 0.32], [0.05, 0.52], [0.08, 0.62]], 6);
   const lampGlass = isEvening ? bulbMat : marble;
@@ -536,9 +539,10 @@ export function buildMandir3D(opts: {
     m.add(trim, finial, x, y + 2.06, z);
   };
   const T = TERRACE;
-  balustrade(-19.6, -21.6, -19.6, 3.8, T);
+  balustrade(-19.6, -21.6, -19.6, -5.1, T);
+  balustrade(-19.6, -2.9, -19.6, 3.8, T);
   balustrade(19.6, -21.6, 19.6, 3.5, T);
-  balustrade(-19.6, 10.2, -14, 10.2, T);
+  balustrade(-19.6, 10.2, -15.8, 10.2, T);
   balustrade(14, 10.2, 19.6, 10.2, T);
   for (const s of [-1, 1]) {
     balustrade(s * 13.2, 11.6, s * 13.2, 19.6, PODIUM);
@@ -549,6 +553,46 @@ export function buildMandir3D(opts: {
     lampPost(s * 19.6, -21.6, T);
     lampPost(s * 19.6, 10.2, T);
   }
+
+  // ---- Side stairs ---------------------------------------------------------------------------------
+  for (const { x, z, dir, out } of Object.values(SIDE_STAIRS)) {
+    const { count: n, tread: d, half, landing } = FLIGHT;
+    const length = (n - 1) * d;
+    // Point `along` the way down and `across` towards the open side
+    const at = (along: number, across: number): P2 => [x + dir[0] * along + out[0] * across, z + dir[1] * along + out[1] * across];
+    const block = (mat: THREE.Material, a0: number, a1: number, c0: number, c1: number, y0: number, y1: number) => {
+      const [[ax, az], [bx, bz]] = [at(a0, c0), at(a1, c1)];
+      m.box(mat, Math.abs(bx - ax), y1 - y0, Math.abs(bz - az), (ax + bx) / 2, (y0 + y1) / 2, (az + bz) / 2);
+    };
+    const walls = (a0: number, a1: number, h: number) => {
+      const [[ax, az], [bx, bz]] = [at(a0, half), at(a1, half + 0.6)];
+      m.add(stone, courses(rect(Math.min(ax, bx), Math.max(ax, bx), Math.min(az, bz), Math.max(az, bz)), [[0.1, 0], [0.1, 0.35], [0, 0.42], [0, h - 0.26], [0.1, h - 0.18], [0.1, h]]));
+    };
+    block(stone, -landing, 0, -half, half, 0, T - 0.06);
+    block(marble, -landing, 0.03, -half, half, T - 0.06, T);
+    for (let i = 1; i < n; i++) {
+      const y = (T * (n - i)) / n;
+      block(stone, (i - 1) * d, i * d, -half, half, 0, y - 0.07);
+      block(trim, (i - 1) * d, i * d + 0.04, -half, half, y - 0.07, y);
+    }
+    // Wall on the open side, stepping down with the stairs
+    walls(-landing, 0, T + 0.95);
+    for (let k = 0; k < 4; k++) walls((length * k) / 4 + 0.02, (length * (k + 1)) / 4, T * (1 - k / 4) + 0.4);
+    const [ux, uz] = at(length * 0.875, half + 0.3);
+    m.add(trim, turned([[0.28, 0], [0.28, 0.1], [0.13, 0.17], [0.31, 0.42], [0.34, 0.55], [0.24, 0.6], [0.001, 0.6]], 12), ux, T / 4 + 0.4, uz);
+    // Steel hand rail against the building
+    const post = (t: number): THREE.Vector3 => {
+      const [px, pz] = at(length * t, 0.12 - half);
+      return new THREE.Vector3(px, T * (1 - t * ((n - 1) / n)) + 0.9, pz);
+    };
+    for (const drop of [0, 0.42]) m.add(steel, new THREE.TubeGeometry(new THREE.LineCurve3(post(0.02), post(0.97)), 1, 0.035, 8), 0, -drop, 0);
+    for (let i = 0; i <= 5; i++) {
+      const p = post(0.02 + (0.95 * i) / 5);
+      m.add(steel, new THREE.CylinderGeometry(0.03, 0.03, 1, 8), p.x, p.y - 0.5, p.z);
+    }
+  }
+  // The front landing stands a little above the podium beside it
+  balustrade(-13.85, 10.8, -13.85, 12.8, T);
 
   // ---- The hall ----------------------------------------------------------------------------------
   const hall = mirrored([[13, -4.6], [13, 4.1], [7.6, 4.1], [7.6, 6.1], [3.9, 6.1], [3.9, 8]]);
@@ -705,6 +749,7 @@ export function buildMandir3D(opts: {
   }
   for (const s of [-1, 1]) {
     for (const [x, z] of [[16.2, 13], [16.2, 15.8], [16.2, 18.6]]) {
+      if (s < 0 && z === 13) continue; // side stairs
       m.add(trim, courses(rect(-0.8, 0.8, -0.8, 0.8), [[0.05, 0], [0.05, 0.2], [0, 0.24], [0, 0.5], [0.08, 0.55], [0.08, 0.65]]), s * x, 0, z);
       m.add(leaf, bush, s * x, 1.25, z, z);
     }

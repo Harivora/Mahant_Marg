@@ -238,7 +238,8 @@ function crowdMeshes(stops: Placement3D[][], crowd: Look[]): THREE.Object3D[] {
 export interface CourtyardOptions {
   curve: THREE.Curve<THREE.Vector3>;
   stations: Array<{ u: number; rangoli: THREE.Vector3 }>;
-  trees: Array<{ x: number; z: number }>;
+  /** `bed` marks a spot already checked by eye, close beside a building */
+  trees: Array<{ x: number; z: number; bed?: boolean }>;
   spot: ReturnType<typeof createFreeSpotTest>;
   wind: { value: number };
 }
@@ -253,7 +254,7 @@ export function buildCourtyard3D({ curve, stations, trees, spot, wind }: Courtya
 
   const beds: Placement3D[] = [];
   trees.forEach((t) => {
-    if (!spot.isFree(t.x, t.z, 1.6, 4.1, true)) return;
+    if (!t.bed && !spot.isFree(t.x, t.z, 1.6, 4.1, true)) return;
     beds.push({ x: t.x, y: 0.08, z: t.z, rotY: rnd() * 6 });
     spot.claim(t.x, t.z, 1.6);
   });

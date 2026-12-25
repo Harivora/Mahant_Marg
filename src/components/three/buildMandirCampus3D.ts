@@ -16,7 +16,7 @@ import {
 } from "./buildSanctumAndDoors3D";
 import { buildCartPath3D, createRangoliTexture } from "./buildCartPath3D";
 import { addDepthFirst, batchStatic, instances } from "./batch3D";
-import { buildMandir3D, PODIUM, SHRINE_Z, STEPS, TERRACE } from "./mandir3D";
+import { buildMandir3D, onSideStair, PODIUM, SHRINE_Z, STEPS, TERRACE } from "./mandir3D";
 import { buildWalls3D, type Walls3D } from "./walls3D";
 import { RAMPS } from "./kalawad3D";
 import { buildCity3D, type City3D, buildParkedScooters } from "./city3D";
@@ -868,7 +868,7 @@ export function buildMandirCampus3D(
   buildCompoundWall(144, -40, 64, -40);
 
   // Real Perimeter Shade Trees, Palms & Mandir Flanking Garden Islands (Satellite Photo!)
-  const treeCoords: Array<[number, number, boolean]> = [
+  const treeCoords: Array<[number, number, boolean, number?]> = [
     [-98, 45, false], [-98, 22, false], [-98, -12, false], [-98, -55, false],
     [-4, -36, false], [24, -41, false], // none in front of the Yogi Sabhagruh doors
     [60, -2, false], [61.6, 19, false],
@@ -876,14 +876,16 @@ export function buildMandirCampus3D(
     [32.9, 45.7, true], [20, 48.5, true], [-3.4, 58, true], [-46, 68, true],
     // Flanking green gardens around Main Mandir perimeter (each spot checked clear of plinths, walls and porticos)
     [-0.8, -10, false], [5, -14.3, false], [10.9, -17.3, false],
-    [-1.1, 19.6, false], [11.3, 33.5, false], [36.8, -14.8, false],
+    [-2.3, 20.4, false], [12.5, 35.1, false, 0.62], [36.8, -14.8, false],
     ...LAWN_TREES,
+    [15.2, 39, false, 0.62], // with the small tree above, in line with the foot of the left front stairs
   ];
   const plantRnd = seededRandom(4242);
-  const plants: PlantPlacement[] = treeCoords.map(([tx, tz, isPalm]) => ({
-    kind: isPalm ? "palm" : plantRnd() > 0.45 ? "neem" : "ashoka",
+  const plants: PlantPlacement[] = treeCoords.map(([tx, tz, isPalm, scale]) => ({
+    kind: isPalm ? "palm" : plantRnd() > 0.45 || scale ? "neem" : "ashoka",
     x: tx,
     z: tz,
+    scale,
   }));
   const treeRadius: Record<string, number> = { neem: 3.6, ashoka: 1.5, palm: 1.4, shrub: 0, flowerShrub: 0 };
   obstacles = plants
@@ -1313,6 +1315,10 @@ export function buildMandirCampus3D(
     );
   });
 
+  // Men on the left side stairs, on their way up
+  placeDarshanDevotee(mandirGroup, animatedDarshans, "man", "darshan-standing", ...onSideStair("leftFront", 9), Math.PI / 2, 52);
+  placeDarshanDevotee(mandirGroup, animatedDarshans, "man", "darshan-standing", ...onSideStair("leftWall", 6), 0, 53);
+
   // Devotees & Strolling Families across the Broad Marble Mandir Parisar Apron
   [
     [-12, 23.4, "man"], [-10.6, 24.2, "man"], [-13.2, 24.6, "boy"], [-11.4, 26, "man"],
@@ -1697,7 +1703,7 @@ export function buildMandirCampus3D(
     const across = (x - KALAWAD_X) * Math.sin(0.343) + (z - KALAWAD_Z) * Math.cos(0.343);
     return Math.abs(across) < 11.5 || Math.abs(toSahakarLocal(x, z).lx) < 8.6 || onLawn(x, z);
   };
-  const campusTrees = treeCoords.map(([x, z]) => ({ x, z }));
+  const campusTrees = treeCoords.map(([x, z, , small]) => ({ x, z, bed: !!small }));
   const spot = createFreeSpotTest({ root, walkers: animatedWalkers, curve: trackCurve, trees: campusTrees, onRoad });
   root.userData.doorways = spot.doorways;
   spot.claim(GRAND_RANGOLI.x, GRAND_RANGOLI.z, GRAND_RANGOLI.r + 0.5);
@@ -1715,7 +1721,7 @@ export function buildMandirCampus3D(
   };
   const useful = new THREE.Group();
   useful.name = "courtyardDressing";
-  const racks = [...settle(17.6, 32.6, 2.1, 0.62), ...settle(45, 14, 1.75, 0.62), ...settle(20.4, 36.4, 2.1, 0.62)];
+  const racks = [...settle(7.2, 36.4, 2.1, 0.62), ...settle(45, 14, 1.75, 0.62), ...settle(10.1, 40.4, 2.1, 0.62)];
   const water = [...settle(-22, 37, 2, 2.2), ...settle(15, -38.5, 2, 0.24)];
   if (racks.length) useful.add(shoeRack3D(racks));
   if (water.length) useful.add(waterStand3D(water));
@@ -1752,7 +1758,10 @@ export function buildMandirCampus3D(
         { on: ashramGroup, path: [[-6.2, 4.35, 22.1], [6.2, 4.35, 22.1]] },
         { on: sankulGroup, path: loop(25.05, 9.55, 9.1) },
         { on: sankulGroup, path: [[-25.2, 3.3, 12.65], [25.2, 3.3, 12.65]] },
-        { on: mandirGroup, path: [[-20.6, 4.5, 11.2], [-20.6, 4.5, -22.6], [20.6, 4.5, -22.6], [20.6, 4.5, 11.2]] },
+        // Round the lower storey, broken where the side stairs stand
+        { on: mandirGroup, path: [[-20.6, 4.5, 10.3], [-20.6, 4.5, -2.7]] },
+        { on: mandirGroup, path: [[-20.6, 4.5, -12.8], [-20.6, 4.5, -22.6], [20.6, 4.5, -22.6], [20.6, 4.5, -4.2]] },
+        { on: mandirGroup, path: [[20.6, 4.5, 5.8], [20.6, 4.5, 11.2]] },
         { on: gateGroup, path: [[-9.8, 9.25, 2.6], [9.8, 9.25, 2.6]] },
         { on: gateGroup, path: [[-9.8, 9.25, -2.6], [9.8, 9.25, -2.6]] },
       ])
