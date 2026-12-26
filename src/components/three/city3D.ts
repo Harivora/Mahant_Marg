@@ -582,7 +582,7 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
     group.add(real.group, west.group, flyover, surface, buildVegetation([...[...real.plants, ...west.plants].map((p) => ({ ...p, ...toScene(p.x, p.z) })), ...life.plants], isEvening));
     batchStatic(stretch);
     group.add(stretch, buildStreetLamps(lamps, isEvening));
-    splitForView(group, 80);
+    splitForView(group, lowQuality ? 130 : 80);
     return footprints;
   };
 

@@ -67,6 +67,50 @@ export function canvasTexture(c: HTMLCanvasElement, { shared, most, open }: Text
   return t;
 }
 
+let arriving: Promise<void>[] = [];
+
+/** A photograph from the site, stored smaller where memory is short. `most` is the number of dots to keep then. */
+export function photoTexture(url: string, most: number): THREE.Texture {
+  const limit = detail === "full" ? Infinity : most;
+  const t = new THREE.Texture();
+  arriving.push(
+    new THREE.ImageLoader().loadAsync(url).then(
+      (img) => {
+        let picture: HTMLImageElement | HTMLCanvasElement = img;
+        const k = Math.sqrt(limit / (img.width * img.height));
+        if (k < 1) {
+          const c = document.createElement("canvas");
+          c.width = Math.round(img.width * k);
+          c.height = Math.round(img.height * k);
+          const g = c.getContext("2d");
+          if (g) {
+            g.imageSmoothingQuality = "high";
+            g.drawImage(img, 0, 0, c.width, c.height);
+            picture = c;
+            t.onUpdate = () => freeCanvas(c);
+          }
+        }
+        t.image = picture;
+        t.needsUpdate = true;
+      },
+      (e: unknown) => console.warn("Photo did not load", url, e)
+    )
+  );
+  return t;
+}
+
+/** Settles once all photographs asked for so far are here. */
+export function photosIn(): Promise<unknown> {
+  const all = Promise.all(arriving);
+  arriving = [];
+  return all;
+}
+
+/** Sends all finished pictures to the graphics chip now, which frees their canvases before more are drawn. */
+export function sendPictures(renderer: THREE.WebGLRenderer): void {
+  alive.forEach((t) => t.image && (t.image as HTMLCanvasElement).width > 1 && renderer.initTexture(t));
+}
+
 /** Lets go of every picture of a scene that is being taken down. */
 export function disposeTextures(): void {
   [...alive].forEach((t) => t.dispose());

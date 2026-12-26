@@ -43,7 +43,8 @@ export interface Rajkot3D {
   group: THREE.Group;
   labels: Map<string, THREE.Sprite>;
   /** Shows only the parts of the city this camera can make out */
-  update: (camera: THREE.Camera) => void;
+  /** `share` brings the far houses and trees nearer, 1 is the full map */
+  update: (camera: THREE.Camera, share?: number) => void;
 }
 
 /** A flat strip along a line, with joined corners. */
@@ -190,9 +191,9 @@ export function buildRajkot3D(
   return {
     group,
     labels,
-    update: (camera) => {
-      const reach = 520 + Math.max(0, camera.position.y - 14) * 18;
-      const treeReach = 160 + Math.max(0, camera.position.y - 14) * 6;
+    update: (camera, share = 1) => {
+      const reach = (520 + Math.max(0, camera.position.y - 14) * 18) * (0.4 + 0.6 * share);
+      const treeReach = (160 + Math.max(0, camera.position.y - 14) * 6) * share;
       districts.forEach(({ node, trees, sphere }) => {
         const away = sphere.distanceToPoint(camera.position);
         node.visible = away < reach;

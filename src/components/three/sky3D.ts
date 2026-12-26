@@ -45,12 +45,12 @@ const FRAG = /* glsl */ `
   float fbm(vec3 p) {
     float a = 0.5;
     float s = 0.0;
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < OCTAVES; i++) {
       s += a * noise(p);
       p = p * 2.03 + vec3(1.7, 3.1, 2.3);
       a *= 0.5;
     }
-    return s;
+    return s * FBM_SCALE;
   }
 
   void main() {
@@ -174,7 +174,8 @@ export interface Sky3D {
 }
 
 /** Real sky for the hour: gradient, sun, drifting clouds and, after dusk, stars. */
-export function buildSky3D(): Sky3D {
+/** `plain` draws the clouds with less fine detail, for weaker graphics chips: the sky fills much of the screen. */
+export function buildSky3D(plain = false): Sky3D {
   const color = () => ({ value: new THREE.Color() });
   const uniforms = {
     uTime: { value: 0 },
@@ -194,6 +195,7 @@ export function buildSky3D(): Sky3D {
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(400, 32, 20),
     new THREE.ShaderMaterial({
+      defines: { OCTAVES: plain ? 3 : 5, FBM_SCALE: plain ? "1.107" : "1.0" },
       uniforms,
       vertexShader: VERT,
       fragmentShader: FRAG,

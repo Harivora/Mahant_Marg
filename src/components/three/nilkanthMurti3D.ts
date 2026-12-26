@@ -115,7 +115,7 @@ export function createNilkanthMurti3D(): THREE.Group {
   murti.name = "nilkanthVarni";
   const gold = new THREE.MeshMatcapMaterial({ matcap: goldLook(), vertexColors: true, fog: false });
   const eye = new THREE.MeshBasicMaterial({ map: eyeLook(), fog: false });
-  fetch("/models/nilkanth-varni.bin")
+  murti.userData.ready = fetch("/models/nilkanth-varni.bin")
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
     .then((data) => {
       const [close, away] = [new THREE.Group(), new THREE.Group()];

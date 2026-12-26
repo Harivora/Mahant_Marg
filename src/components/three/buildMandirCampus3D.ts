@@ -1773,8 +1773,9 @@ export function buildMandirCampus3D(
   obstacles.push(...crowns(city.group.userData.plants as PlantPlacement[])); // trees along Kalawad Road
   root.add(city.group);
   const walls = buildWalls3D(root, new Set(people));
-  splitForView(city.group, 80);
-  splitForView(root, 36, new Set([...keep, city.group]));
+  // Fewer, bigger pieces for weaker devices, where each piece costs more than the corners outside the view
+  splitForView(city.group, lowQuality ? 130 : 80);
+  splitForView(root, lowQuality ? 75 : 36, new Set([...keep, city.group]));
 
   return {
     walls,

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import {
   Box,
@@ -18,7 +18,7 @@ import type { CampusVenue, FlattenedStop, UtsavDataset } from "@/types/utsav";
 import { flattenUtsavStops } from "@/lib/flatten";
 import { toGujaratiDigits } from "@/lib/gujarati";
 import { buildSchedule, demoLimitAt, istDateISO, locate, loopShareBetween, type LiveSource } from "@/lib/schedule";
-import { forgive3dFailures, note3dFailure, readDevice, type DeviceProfile } from "@/lib/device";
+import { forgive3dFailures, measureTier, note3dFailure, readDevice, type DeviceProfile, type Tier } from "@/lib/device";
 import { isAfterDark } from "@/lib/sun";
 import { useLiveClock } from "@/lib/useLiveClock";
 import { fitGpsToCanvas, OFF_PATH_VENUE, type LiveGps, type MapGps } from "@/lib/gps";
@@ -63,7 +63,7 @@ function subscribeNever() {
 }
 
 // The 3D engine is large, so it loads only when the 3D view is actually shown.
-const CampusMap3D = dynamic(() => import("@/components/CampusMap3D").then((m) => m.CampusMap3D), {
+const CampusMap3D = dynamic(() => import("@/components/CampusMap3D").then((m) => memo(m.CampusMap3D)), {
   ssr: false,
   loading: () => <MapLoading />,
 });
@@ -81,11 +81,24 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
   const webgl = device?.webgl ?? true;
   const viewDimension: "3d" | "2d" =
     !webgl || failed3d ? "2d" : viewChoice ?? (device?.start2d ? "2d" : "3d");
+  // How much detail this device gets. A first visit measures it, once the loading sign is on screen.
+  const [tier, setTier] = useState<Tier | null>(null);
+  const wants3d = device !== null && viewDimension === "3d";
+  useEffect(() => {
+    if (!wants3d || tier) return;
+    let gone = false;
+    const id = setTimeout(() => void measureTier().then((found) => !gone && setTier(found)), 60);
+    return () => {
+      gone = true;
+      clearTimeout(id);
+    };
+  }, [wants3d, tier]);
   // The scene could not even be built: try the lighter one once, then the flat map
   const [mapTry, setMapTry] = useState<number>(0);
   const handleMapError = () => {
-    if (device?.low) return setFailed3d(true);
+    if (tier === "low") return setFailed3d(true);
     note3dFailure();
+    setTier("low");
     setMapTry((n) => n + 1);
   };
   const [showQr, setShowQr] = useState<boolean>(false);
@@ -134,7 +147,10 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
       if (document.visibilityState === "visible") {
         try {
           const res = await fetch("/api/location", { cache: "no-store" });
-          if (res.ok && !stopped) setLiveGps((await res.json()) as LiveGps);
+          if (res.ok && !stopped) {
+            const next = (await res.json()) as LiveGps;
+            setLiveGps((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
+          }
         } catch {
           // offline for a moment: keep the last answer; it goes stale on the server side
         }
@@ -329,6 +345,14 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
       </span>
     ) : null;
 
+  // The map is drawn by its own loop; these stay the same from tick to tick, so the clock does not redraw it
+  const selectVenueRef = useRef(handleSelectVenue);
+  useEffect(() => {
+    selectVenueRef.current = handleSelectVenue;
+  });
+  const selectVenue = useCallback((id: string) => selectVenueRef.current(id), []);
+  const handleUnavailable = useCallback(() => setFailed3d(true), []);
+
   const mapCommon = {
     venues: dataset.venues,
     currentDay: activeDay,
@@ -336,7 +360,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
     theme,
     language,
     isKioskMode,
-    onSelectVenue: handleSelectVenue,
+    onSelectVenue: selectVenue,
     onTrainArrivedAtTarget: handleTrainArrived,
     live: browsing ? null : liveSource,
     gps: mapGps,
@@ -508,9 +532,9 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
       {/* Map fills all remaining space */}
       <main className="relative min-h-0 flex-1 overflow-hidden">
         {viewDimension === "3d" ? (
-          device ? (
+          device && tier ? (
             <MapErrorBoundary key={mapTry} onError={handleMapError}>
-              <CampusMap3D {...mapCommon} lowQuality={device.low} saveMemory={device.touch} onUnavailable={() => setFailed3d(true)} />
+              <CampusMap3D {...mapCommon} tier={tier} fixedTier={device.fixed} touch={device.touch} gpuName={device.gpu} showPerf={device.perf} onUnavailable={handleUnavailable} />
             </MapErrorBoundary>
           ) : (
             <MapLoading language={language} />

@@ -31,6 +31,14 @@ body {
   }
 }
 
+/* Blurring the map behind the cards means blurring it anew for every picture, which phones cannot keep up with */
+@media (pointer: coarse) {
+  .touch-ui [class*="backdrop-blur"] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 /* Horizontal chip strips scroll by swipe on touch screens; hide their scrollbars there */
 @media (pointer: coarse) {
   .swipe-strip {
