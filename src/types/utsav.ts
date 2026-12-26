@@ -100,6 +100,8 @@ export interface UtsavConfig {
   gpsAnchors?: Array<{ venueId: string; lat: number; lng: number }>;
   /** Who sees the golf car's exact live position. "venue" (default): only signed-in staff. */
   gpsPublic?: "exact" | "venue";
+  /** Live video for the big screen in Pramukh Swami Sabhagruh: a YouTube link or a direct https video */
+  liveVideoUrl?: string;
 }
 
 export interface UtsavDataset {

@@ -17,6 +17,7 @@ import {
   Globe2,
   Landmark,
   Map as MapIcon,
+  Presentation,
   RotateCcw,
 } from "lucide-react";
 import type { CampusVenue, FlattenedStop, UtsavDay } from "@/types/utsav";
@@ -33,9 +34,11 @@ import { buildSky3D } from "@/components/three/sky3D";
 import { skipIdleLights } from "@/components/three/lighting3D";
 import { buildAmbientVfx, waveFlag } from "@/components/three/vfx3D";
 import { buildRajkot3D, CITY_LABELS, type Rajkot3D, type RajkotData } from "@/components/three/rajkot3D";
+import { buildSabhagruh3D, type Sabhagruh3D } from "@/components/three/sabhagruh3D";
+import { mandirDoors } from "@/lib/mandir";
 import { moonAt, sunAt } from "@/lib/sun";
 import { snapToPath, type MapGps } from "@/lib/gps";
-import { CAR_SPEED, driveEase, driveSeconds, locate, poseOf, type LiveSource } from "@/lib/schedule";
+import { CAR_SPEED, driveEase, driveSeconds, formatInstant, locate, poseOf, type LiveSource } from "@/lib/schedule";
 
 const WHEEL_RADIUS = 0.3;
 const HALF_WHEELBASE = 1.15;
@@ -45,7 +48,11 @@ const MANDIR_Z = 8;
 const MANDIR_COS = Math.cos(0.62);
 const MANDIR_SIN = Math.sin(0.62);
 
-export type CameraViewMode = "follow" | "cab" | "orbit" | "top" | "mandir" | "city";
+export type CameraViewMode = "follow" | "cab" | "orbit" | "top" | "mandir" | "sabha" | "city";
+
+/** Venue whose hall can be seen from inside, and how long the car stands before it first */
+const HALL_VENUE = "pramukh-swami-sabhagruh";
+const HALL_WAIT = 12;
 
 /** Views the visitor steers freely */
 const isFree = (m: CameraViewMode) => m === "orbit" || m === "city";
@@ -68,6 +75,8 @@ interface CampusMap3DProps {
   live?: LiveSource | null;
   /** Live GPS from the golf car; while set it moves the car instead of the timetable */
   gps?: MapGps | null;
+  /** Link of the live video for the big stage screen */
+  liveVideoUrl?: string;
 }
 
 function createRenderer(lowQuality: boolean): THREE.WebGLRenderer | null {
@@ -94,6 +103,7 @@ export function CampusMap3D({
   onUnavailable,
   live = null,
   gps = null,
+  liveVideoUrl,
 }: CampusMap3DProps) {
   const isEvening = theme === "evening";
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -107,17 +117,22 @@ export function CampusMap3D({
   const onUnavailableRef = useRef(onUnavailable);
   const liveRef = useRef<LiveSource | null>(live);
   const gpsRef = useRef<MapGps | null>(gps);
+  const languageRef = useRef(language);
+  const liveVideoRef = useRef(liveVideoUrl);
+  const insideRef = useRef(false);
 
   useEffect(() => {
     liveRef.current = live;
     gpsRef.current = gps;
+    languageRef.current = language;
+    liveVideoRef.current = liveVideoUrl;
     cameraModeRef.current = cameraMode;
     activeStopRef.current = activeStop;
     onSelectVenueRef.current = onSelectVenue;
     onMoveStateRef.current = onTrainMoveStateChange;
     onArrivedRef.current = onTrainArrivedAtTarget;
     onUnavailableRef.current = onUnavailable;
-  }, [cameraMode, activeStop, onSelectVenue, onTrainMoveStateChange, onTrainArrivedAtTarget, onUnavailable, live, gps]);
+  }, [cameraMode, activeStop, onSelectVenue, onTrainMoveStateChange, onTrainArrivedAtTarget, onUnavailable, live, gps, language, liveVideoUrl]);
 
   const campusRef = useRef<BuiltCampus3D | null>(null);
   const cartRef = useRef<BuiltGolfCart3D | null>(null);
@@ -309,6 +324,8 @@ export function CampusMap3D({
 
     // Light for the real moment in Rajkot, or for the demo clock's moment while a demo runs
     const farGround = campus.root.getObjectByName("farGround") as THREE.Mesh | undefined;
+    let doorsWant = 1;
+    let doorsNow = -1;
     const setDaylight = () => {
       const now = liveRef.current?.getNow() ?? Date.now();
       const { altitude, azimuth } = sunAt(now);
@@ -323,6 +340,12 @@ export function CampusMap3D({
       hemi.groundColor.copy(l.hemiGround);
       hemi.intensity = l.hemiIntensity * hemiShare;
       scene.environmentIntensity = l.environment;
+      const doors = mandirDoors(now);
+      doorsWant = doors.open ? 1 : 0;
+      if (doors.opensAtMs !== null) {
+        const at = formatInstant(doors.opensAtMs, languageRef.current);
+        campus.shrineDoors.say(languageRef.current === "gu" ? `${at} વાગ્યે ખુલશે` : `Opens ${at}`);
+      }
       (scene.fog as THREE.FogExp2).color.copy(l.horizon);
       (farGround?.material as THREE.MeshBasicMaterial | undefined)?.color.copy(l.far);
     };
@@ -384,6 +407,7 @@ export function CampusMap3D({
       pointerDownPos.y = ev.clientY;
     };
     const handlePointerUp = (ev: PointerEvent) => {
+      if (insideRef.current) return; // the campus is not in the picture
       if (Math.hypot(ev.clientX - pointerDownPos.x, ev.clientY - pointerDownPos.y) > 6) return;
       const rect = renderer.domElement.getBoundingClientRect();
       const ndc = new THREE.Vector2(
@@ -410,6 +434,9 @@ export function CampusMap3D({
     renderer.domElement.addEventListener("pointerdown", handlePointerDown);
     renderer.domElement.addEventListener("pointerup", handlePointerUp);
 
+    // The inside of Pramukh Swami Sabhagruh, built when somebody first goes in
+    let hall: Sabhagruh3D | null = null;
+    let parkedFor = 0;
     const ro = new ResizeObserver(() => {
       if (!container) return;
       const w = container.clientWidth || 800;
@@ -421,6 +448,7 @@ export function CampusMap3D({
       else camera.clearViewOffset();
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      hall?.resize(w, h);
     });
     ro.observe(container);
 
@@ -614,6 +642,11 @@ export function CampusMap3D({
         litAt = now;
         setDaylight();
       }
+      if (doorsNow !== doorsWant) {
+        const step = doorsNow < 0 ? 1 : dt / 3;
+        doorsNow = THREE.MathUtils.clamp(doorsNow + Math.sign(doorsWant - doorsNow) * step, Math.min(doorsWant, Math.max(doorsNow, 0)), Math.max(doorsWant, doorsNow));
+        campus.shrineDoors.set(THREE.MathUtils.smoothstep(doorsNow, 0, 1));
+      }
       campus.windUniform.value = tSec;
       viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       viewFrustum.setFromProjectionMatrix(viewMatrix);
@@ -674,6 +707,24 @@ export function CampusMap3D({
 
       // ALL 5 CAMERA VIEWS
       const mode = cameraModeRef.current;
+      // Inside the Sabhagruh: on request, or when the car has stood at its door for a little while
+      parkedFor = !isMovingRef.current && activeStopRef.current?.venue.id === HALL_VENUE ? parkedFor + dt : 0;
+      const inside = mode === "sabha" || (mode === "follow" && parkedFor > HALL_WAIT);
+      insideRef.current = inside;
+      if (inside) {
+        if (!hall) {
+          const { clientWidth: w, clientHeight: h } = container;
+          hall = buildSabhagruh3D({ overlay: container, dom: renderer.domElement, isEvening, light: lowQuality || Math.min(w, h) < 600 });
+          hall.resize(w || 800, h || 600);
+        }
+        controls.enabled = false;
+        hall.setVideo(liveVideoRef.current);
+        hall.render(renderer, tSec, mode === "sabha");
+        prevMode = mode;
+        rafId = requestAnimationFrame(animate);
+        return;
+      }
+      hall?.leave();
       if (mode !== prevMode) {
         // Entering free orbit: start from a clear three-quarter view of the whole campus
         if (mode === "orbit") {
@@ -897,6 +948,7 @@ export function CampusMap3D({
 
     return () => {
       cancelAnimationFrame(rafId);
+      hall?.dispose();
       cityLoad.abort();
       savedViewRef.current = { position: camera.position.clone(), target: controls.target.clone() };
       rajkotRef.current = null;
@@ -998,6 +1050,7 @@ export function CampusMap3D({
     { id: "orbit", labelEn: "360° Orbit", labelGu: "૩૬૦° ડ્રોન", icon: <Globe2 className="w-4 h-4 2xl:w-5 2xl:h-5" /> },
     { id: "top", labelEn: "Satellite", labelGu: "સેટેલાઇટ", icon: <MapIcon className="w-4 h-4 2xl:w-5 2xl:h-5" /> },
     { id: "mandir", labelEn: "Mandir", labelGu: "મંદિર", icon: <Landmark className="w-4 h-4 2xl:w-5 2xl:h-5" /> },
+    { id: "sabha", labelEn: "Sabhagruh", labelGu: "સભાગૃહ", icon: <Presentation className="w-4 h-4 2xl:w-5 2xl:h-5" /> },
     { id: "city", labelEn: "Rajkot city", labelGu: "રાજકોટ શહેર", icon: <Building2 className="w-4 h-4 2xl:w-5 2xl:h-5" /> },
   ];
 
@@ -1013,7 +1066,7 @@ export function CampusMap3D({
 
   return (
     <div className="relative w-full h-full overflow-hidden">
-      <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+      <div ref={mountRef} className="relative z-0 w-full h-full overflow-hidden cursor-grab active:cursor-grabbing" />
       {/* The city map's licence asks for this credit; phones carry it in the header menu instead */}
       <a
         href="https://www.openstreetmap.org/copyright"

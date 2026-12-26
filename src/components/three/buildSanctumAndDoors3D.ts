@@ -85,6 +85,88 @@ export function createCarvedEntranceDoor3D(
   return g;
 }
 
+/** The three shrines of the Garbhagruh, left to right as seen on darshan. */
+const SHRINES = [
+  { x: -7.16, w: 5.4, photo: "left", aspect: 732 / 668 },
+  { x: 0, w: 6.2, photo: "middle", aspect: 746 / 814 },
+  { x: 7.16, w: 5.4, photo: "right", aspect: 396 / 1010 },
+];
+
+export interface ShrineDoors3D {
+  group: THREE.Group;
+  /** 1 open for darshan, 0 closed */
+  set: (open: number) => void;
+  /** Words on the closed doors, such as when they open next */
+  say: (text: string) => void;
+}
+
+/** Carved teak doors that close the three shrines outside darshan hours. Placed where the Garbhagruh is. */
+export function createShrineDoors3D(goldMat: THREE.Material): ShrineDoors3D {
+  const group = new THREE.Group();
+  group.name = "shrineDoors";
+  const H = 4.29;
+  const teak = teakLeafMaterial();
+  teak.emissive.setHex(0x5a2f14);
+  teak.emissiveIntensity = 0.5;
+  const leaves: THREE.Group[] = [];
+  const signs = new THREE.Group();
+  const signMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+  SHRINES.forEach(({ x, w }) => {
+    const half = w * 0.48 - 0.1;
+    [-1, 1].forEach((side) => {
+      // Each leaf folds away towards its own side of the opening
+      const leaf = new THREE.Group();
+      leaf.position.set(x + side * half, H / 2, 3.6);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(half - 0.015, H, 0.1), teak);
+      panel.position.x = (-side * half) / 2;
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.07, H, 0.14), goldMat);
+      edge.position.x = -side * (half - 0.05);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.024, 8, 20), goldMat);
+      ring.position.set(-side * (half - 0.3), -0.2, 0.08);
+      leaf.add(panel, edge, ring);
+      leaves.push(leaf);
+      group.add(leaf);
+    });
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 0.625), signMat);
+    sign.position.set(x, 2.75, 3.76);
+    signs.add(sign);
+  });
+  group.add(signs);
+  group.visible = false;
+  let said = "";
+  return {
+    group,
+    set: (open) => {
+      group.visible = open < 0.99;
+      leaves.forEach((l) => (l.scale.x = Math.max(0.03, 1 - open)));
+      signs.visible = open < 0.02 && said !== "";
+    },
+    say: (text) => {
+      if (text === said) return;
+      said = text;
+      const c = document.createElement("canvas");
+      c.width = 640;
+      c.height = 160;
+      const g = c.getContext("2d")!;
+      g.fillStyle = "#7a1520";
+      g.fillRect(0, 0, 640, 160);
+      g.strokeStyle = "#e7b95a";
+      g.lineWidth = 8;
+      g.strokeRect(10, 10, 620, 140);
+      g.fillStyle = "#ffe7b0";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.font = "700 62px 'Noto Sans Gujarati', 'Nirmala UI', 'Gujarati Sangam MN', sans-serif";
+      g.fillText(text, 320, 84, 590);
+      signMat.map?.dispose();
+      signMat.map = new THREE.CanvasTexture(c);
+      signMat.map.colorSpace = THREE.SRGBColorSpace;
+      signMat.map.anisotropy = 8;
+      signMat.needsUpdate = true;
+    },
+  };
+}
+
 /**
  * Open 3-Shrine Garbhagruh Sanctum inside Main Mandir (`y = 4.75` terrace level)
  * Each shrine shows a photograph of the Mandir's own murtis (public/images/murti), behind open doors.
@@ -147,11 +229,6 @@ export function createSwaminarayanGarbhagruh3D(
   g.add(topHeader);
 
   // Three shrines with the Mandir's own murti photographs, left to right as seen on darshan
-  const shrines = [
-    { x: -7.16, w: 5.4, photo: "left", aspect: 732 / 668 },
-    { x: 0, w: 6.2, photo: "middle", aspect: 746 / 814 },
-    { x: 7.16, w: 5.4, photo: "right", aspect: 396 / 1010 },
-  ];
   const loader = new THREE.TextureLoader();
   const curtainMat = new THREE.MeshStandardMaterial({ color: 0x44207a, emissive: 0x3a1a70, emissiveIntensity: 0.3, roughness: 0.8, side: THREE.DoubleSide });
   const fringeMat = new THREE.MeshStandardMaterial({ color: 0xc2452d, roughness: 0.7 });
@@ -159,7 +236,7 @@ export function createSwaminarayanGarbhagruh3D(
   const FLOOR = 0.95; // top of the marble throne
   const TOP = 4.3;
 
-  shrines.forEach(({ x, w, photo, aspect }) => {
+  SHRINES.forEach(({ x, w, photo, aspect }) => {
     const goldTop = new THREE.Mesh(new THREE.BoxGeometry(w, 0.26, 0.42), goldMat);
     goldTop.position.set(x, 4.42, 3.7);
     g.add(goldTop);

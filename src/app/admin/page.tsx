@@ -16,6 +16,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
+import { parseLiveVideo } from "@/lib/liveVideo";
 import type {
   SessionStatus,
   UserRole,
@@ -752,6 +753,22 @@ export default function AdminPortalPage() {
                   />
                   <span className="text-slate-400">minutes</span>
                 </div>
+              </div>
+              <div className="md:col-span-2">
+                <label htmlFor="live-video" className="block text-slate-300 font-semibold mb-1">Live video for the Sabhagruh stage screen</label>
+                <input
+                  id="live-video"
+                  type="url"
+                  placeholder="https://youtube.com/live/..."
+                  value={draftConfig.liveVideoUrl ?? ""}
+                  onChange={(e) => setDraftConfig({ ...draftConfig, liveVideoUrl: e.target.value.trim() || undefined })}
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 p-2.5"
+                />
+                <p className={`mt-1 ${draftConfig.liveVideoUrl && !parseLiveVideo(draftConfig.liveVideoUrl) ? "text-rose-400" : "text-slate-400"}`}>
+                  {draftConfig.liveVideoUrl && !parseLiveVideo(draftConfig.liveVideoUrl)
+                    ? "This link will not play. Use a YouTube video link, or a direct https link ending in .m3u8 or .mp4."
+                    : "YouTube video link, or a direct https link ending in .m3u8 or .mp4. Leave empty when there is no live."}
+                </p>
               </div>
               <div>
                 <label className="block text-slate-300 font-semibold mb-1">Site Title (EN)</label>

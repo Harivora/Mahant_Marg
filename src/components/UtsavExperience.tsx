@@ -34,6 +34,7 @@ import { ShareQrModal } from "@/components/ShareQrModal";
 import { LiveCard } from "@/components/LiveCard";
 import { DemoClockPanel } from "@/components/DemoClockPanel";
 import { DayStrip } from "@/components/DayStrip";
+import { MandirBell } from "@/components/MandirBell";
 import { SkyClock } from "@/components/SkyClock";
 import { getUi, type ThemeName } from "@/components/uiTheme";
 
@@ -367,7 +368,18 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
     onTrainArrivedAtTarget: handleTrainArrived,
     live: browsing ? null : liveSource,
     gps: mapGps,
+    liveVideoUrl: dataset.config.liveVideoUrl,
   };
+
+  const mandirBell = (
+    <MandirBell
+      nowMs={clock.nowMs}
+      realPace={clock.mode === "live" || (clock.speed === 1 && !clock.paused)}
+      language={language}
+      aartiOnly={isKioskMode}
+      onAarti={handleStopSpeaking}
+    />
+  );
 
   return (
     <div
@@ -542,6 +554,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
       </main>
 
       {/* Kiosk lower third */}
+      {isKioskMode && <div className="pointer-events-none absolute left-3 top-20 z-40 flex 2xl:top-28">{mandirBell}</div>}
       {isKioskMode && shownStop && (
         <div className="absolute inset-x-3 bottom-3 z-30 flex flex-col justify-between gap-3 rounded-2xl border border-amber-400/40 bg-[#17111e]/92 px-5 py-4 text-[#fdf6ea] shadow-2xl backdrop-blur-xl sm:flex-row sm:items-center 2xl:px-10 2xl:py-6">
           <div className="min-w-0 space-y-1">
@@ -579,6 +592,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
                 : ""
             }`}
           >
+            <div className="flex flex-wrap items-center gap-2 empty:hidden">
             {showDemoPrompt && (
               <button
                 type="button"
@@ -589,6 +603,8 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
                 {t("Demo", "ડેમો")}
               </button>
             )}
+            {mandirBell}
+            </div>
             {showDemo && (
               <DemoClockPanel
                 clock={clock}

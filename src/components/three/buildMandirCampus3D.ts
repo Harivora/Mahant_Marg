@@ -15,7 +15,9 @@ import {
 } from "./buildCampusDevotees3D";
 import {
   createCarvedEntranceDoor3D,
+  createShrineDoors3D,
   createSwaminarayanGarbhagruh3D,
+  type ShrineDoors3D,
 } from "./buildSanctumAndDoors3D";
 import { buildCartPath3D, createRangoliTexture } from "./buildCartPath3D";
 import { addDepthFirst, batchStatic, instances, splitForView, type Seen } from "./batch3D";
@@ -537,6 +539,8 @@ export interface BuiltCampus3D {
   /** Solid surfaces the free camera cannot pass */
   walls: Walls3D;
   city: City3D;
+  /** Doors of the three shrines, closed outside darshan hours */
+  shrineDoors: ShrineDoors3D;
   /** Moves the shadows of people who walk */
   updatePeople: () => void;
   /** Tree trunks and canopies the camera must keep out of */
@@ -1132,6 +1136,9 @@ export function buildMandirCampus3D(
   );
   garbhagruhChamber.position.set(0, TERRACE, SHRINE_Z);
   mandirGroup.add(garbhagruhChamber);
+  const shrineDoors = createShrineDoors3D(goldMat);
+  shrineDoors.group.position.copy(garbhagruhChamber.position);
+  mandirGroup.add(shrineDoors.group);
 
   // Temple bell in the porch, high and clear of the darshan
   const mandirBell = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.55, 12), goldMat);
@@ -1728,7 +1735,7 @@ export function buildMandirCampus3D(
 
   // Merge everything that never moves: one draw call per material instead of one per stone
   const landmarks = new Set<THREE.Object3D>(landmarkGroups.values());
-  const keep = new Set<THREE.Object3D>([...animatedFlags, ...animatedWalkers.map((w) => w.group)]);
+  const keep = new Set<THREE.Object3D>([shrineDoors.group, ...animatedFlags, ...animatedWalkers.map((w) => w.group)]);
   animatedDarshans.forEach((d) => {
     const figure = d.torso.parent!;
     batchStatic(d.head);
@@ -1775,6 +1782,7 @@ export function buildMandirCampus3D(
   splitForView(root, 36, new Set([...keep, city.group]));
 
   return {
+    shrineDoors,
     walls,
     city,
     updatePeople,
