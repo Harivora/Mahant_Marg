@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { seededRandom } from "./environment3D";
+import { canvasTexture, freeCanvas } from "./textureStore";
 
 /** World units covered by one repeat of the surface textures. */
 const TILE = 4;
@@ -12,17 +13,18 @@ export function canvas(): [HTMLCanvasElement, CanvasRenderingContext2D] {
   return [c, c.getContext("2d", { willReadFrequently: true })!];
 }
 
-export function texture(c: HTMLCanvasElement, isColor: boolean): THREE.CanvasTexture {
-  const t = new THREE.CanvasTexture(c);
+export function texture(c: HTMLCanvasElement, isColor: boolean, shared = false): THREE.CanvasTexture {
+  const t = canvasTexture(c, { shared });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
   if (isColor) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
-/** Tileable normal map from a grayscale height canvas. */
-export function normalFromHeight(height: CanvasRenderingContext2D, strength: number): THREE.CanvasTexture {
+/** Tileable normal map from a grayscale height canvas, which is used up by it. */
+export function normalFromHeight(height: CanvasRenderingContext2D, strength: number, shared = false): THREE.CanvasTexture {
   const src = height.getImageData(0, 0, S, S).data;
+  freeCanvas(height.canvas);
   const [c, g] = canvas();
   const out = g.createImageData(S, S);
   const h = (x: number, y: number) => src[(((y + S) % S) * S + ((x + S) % S)) * 4] / 255;
@@ -39,7 +41,7 @@ export function normalFromHeight(height: CanvasRenderingContext2D, strength: num
     }
   }
   g.putImageData(out, 0, 0);
-  return texture(c, false);
+  return texture(c, false, shared);
 }
 
 /**

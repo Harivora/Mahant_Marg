@@ -142,6 +142,7 @@ export function buildStreetLife(opts: {
 
   const time = { value: 0 };
   const people = new THREE.InstancedMesh(weld(walkerGeometry()), walkerMaterial(time), walkers.length);
+  people.name = "streetPeople";
   people.frustumCulled = false;
   const steps = new THREE.InstancedBufferAttribute(new Float32Array(walkers.length), 1);
   people.geometry.setAttribute("aStep", steps);

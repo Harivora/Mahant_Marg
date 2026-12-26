@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { tiles } from "./batch3D";
 import { bothSidesLit, innerUv, leafMaterial, leafSprays, type LeafMass } from "./foliage3D";
+import { canvasTexture } from "./textureStore";
 
 /** Deterministic PRNG (mulberry32) so the scene looks identical on every load and device. */
 export function seededRandom(seed: number): () => number {
@@ -25,7 +26,7 @@ function makeCanvas(size: number): [HTMLCanvasElement, CanvasRenderingContext2D]
 }
 
 function finishTexture(c: HTMLCanvasElement, rx: number, ry: number): THREE.CanvasTexture {
-  const t = new THREE.CanvasTexture(c);
+  const t = canvasTexture(c);
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(rx, ry);

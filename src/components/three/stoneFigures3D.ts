@@ -7,6 +7,9 @@ export interface StoneFigures {
   feet: THREE.BufferGeometry;
 }
 
+/** Point lists that outlive a scene */
+export const lasting = new WeakSet<object>();
+
 let loading: Promise<StoneFigures> | null = null;
 
 function unpack(data: ArrayBuffer): THREE.BufferGeometry[] {
@@ -48,6 +51,8 @@ export function loadStoneFigures(): Promise<StoneFigures> {
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
     .then((data) => {
       const [elephant, guardian, feet] = unpack(data);
+      // Kept for the next scene, so their points must stay in memory (see releasePoints)
+      [elephant, guardian, feet].forEach((g) => [...Object.values(g.attributes), g.index!].forEach((a) => lasting.add(a)));
       return { elephant, guardian, feet };
     })
     .catch((e) => {

@@ -349,7 +349,7 @@ export function splitForView(root: THREE.Object3D, size: number, skip: ReadonlyS
     });
     // The mesh stays as the holder of its squares, with nothing of its own left to draw
     mesh.geometry = new THREE.BufferGeometry();
-    mesh.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(0), 3));
+    for (const name of ["position", "normal"]) mesh.geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(0), 3));
     mesh.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0);
   });
 }

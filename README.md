@@ -19,9 +19,24 @@ Interactive 2D campus railway timeline celebrating **Param Pujya Mahant Swami Ma
 4. The map snaps the car onto the paved path. With no signal for 30 seconds it goes back to the timetable. The demo clock ignores GPS.
 On Vercel, Upstash Redis is required so every server instance sees the same position.
 
+## Phones and tablets
+Browsers on phones give a page far less memory than a computer, and close the tab when it asks for too much. So on touch devices the same 3D scene is stored in much less memory (`src/lib/device.ts`, `three/textureStore.ts`, `three/packGeometry.ts`):
+- Make every canvas picture with `canvasTexture()`, never `new THREE.CanvasTexture()`. It shrinks big pictures on phones and frees the canvas once the graphics chip has it.
+- If the phone drops the 3D map, it is built again in a lighter form; if that fails too, the 2D map takes over. The 3D/2D button tries 3D again.
+
+## Detail that fits the device
+While the loading sign is up, the page finds out what the device can draw (`src/lib/device.ts`) and builds the map at one of four details: **full** (strong computers), **high**, **medium**, **low** (`PLANS` in `three/smooth3D.ts`).
+1. The graphics chip's name, memory and cores give a first idea, and a speed test of a third of a second checks it.
+2. The finished map is timed behind the loading sign. That settles sharpness and an even pace: 60 pictures a second, or a steady 30 where 60 would stutter. Far too slow means one step lighter.
+3. The answer is kept for a month, so later visits skip the test. If the phone grows warm and slows down, sharpness is lowered a little, never while a finger is on the map.
+
+Rules that keep it smooth: nothing is prepared after the map is shown (`warmUp`), things that stand still are not worked out again (`freeze`; place moving things with `updateMatrixWorld(true)`), shadows are kept instead of redrawn, and far things are drawn plainer or left out (`DetailKeeper`).
+
+By hand: `?quality=full|high|medium|low`, `?view=2d`, and `?perf=1` to see detail, pace and loading times on screen.
+
 ## Tests
 ```bash
-npm test   # schedule engine: where the car is at any moment
+npm test   # schedule engine, GPS, sun, and graphics chip recognition
 ```
 
 ## Local Development

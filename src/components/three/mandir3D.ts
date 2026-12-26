@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MANDAP_TOP, mandapRecess } from "./abhishek3D";
+import { canvasTexture } from "./textureStore";
 
 /**
  * The Main Mandir of BAPS Rajkot, laid out from photographs of the real one: a pillared hall that steps
@@ -177,7 +178,7 @@ function flagTexture(): THREE.CanvasTexture {
   g.fillStyle = "#fbf4ee";
   g.fillRect(0, 16, 128, 11);
   g.fillRect(0, 38, 128, 11);
-  const t = new THREE.CanvasTexture(c);
+  const t = canvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { freeCanvas } from "./textureStore";
 
 /** Small deterministic generator, kept here so this file has no imports from the scene builders. */
 type Rnd = () => number;
@@ -71,6 +72,7 @@ function leafSheet(): THREE.DataTexture {
   g.fillStyle = "#ffffff";
   g.fillRect(0, 0, 24, 24);
   const img = g.getImageData(0, 0, W, H);
+  freeCanvas(c);
   // Clear pixels keep a leaf colour, so shrinking the picture never draws a dark edge
   for (let i = 0; i < img.data.length; i += 4) {
     if (img.data[i + 3] < 200) {
@@ -171,7 +173,7 @@ export function leafSprays(masses: LeafMass[], perMass: number, size: number, rn
 export function bothSidesLit(shader: THREE.WebGLProgramParametersWithUniforms): void {
   shader.fragmentShader = shader.fragmentShader.replace(
     "#include <normal_fragment_begin>",
-    "#include <normal_fragment_begin>\nnormal = normalize(vNormal);\nnonPerturbedNormal = normal;"
+    "#include <normal_fragment_begin>\n#ifndef FLAT_SHADED\nnormal = normalize(vNormal);\nnonPerturbedNormal = normal;\n#endif"
   );
 }
 

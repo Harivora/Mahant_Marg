@@ -3,6 +3,7 @@ import { instances, mergeTinted, tinted, type Placement3D } from "./batch3D";
 import { seededRandom } from "./environment3D";
 import { bothSidesLit, innerUv, leafMaterial, leafSprays } from "./foliage3D";
 import { buildGlowSprites } from "./vfx3D";
+import { canvasTexture } from "./textureStore";
 
 type Point = [number, number];
 
@@ -84,7 +85,7 @@ export function createPavingTexture(isEvening: boolean, width: number, depth: nu
     g.fillStyle = cloud;
     g.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  const t = new THREE.CanvasTexture(c);
+  const t = canvasTexture(c, { most: 2048 * 2048 });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(width / PAVING, depth / PAVING);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -159,7 +160,7 @@ function createGrandRangoli(): THREE.CanvasTexture {
     g.fillStyle = rnd() < 0.5 ? "rgba(60,20,10,0.13)" : "rgba(255,255,255,0.16)";
     g.fillRect(Math.cos(a) * r, Math.sin(a) * r, 2.4, 2.4);
   }
-  const t = new THREE.CanvasTexture(c);
+  const t = canvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
@@ -189,7 +190,7 @@ function createGrassTexture(): THREE.CanvasTexture {
       g.stroke();
     }
   }
-  const t = new THREE.CanvasTexture(c);
+  const t = canvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -509,7 +510,7 @@ export function buildLanterns3D(places: Placement3D[], isEvening: boolean): THRE
     fade.addColorStop(1, "rgba(255,170,80,0)");
     x.fillStyle = fade;
     x.fillRect(0, 0, 128, 128);
-    const t = new THREE.CanvasTexture(c);
+    const t = canvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     const pool = instances(
       new THREE.CircleGeometry(7, 28).rotateX(-Math.PI / 2),

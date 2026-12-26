@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { photoTexture } from "./textureStore";
 import { teakLeafMaterial } from "./joinery3D";
 
 /**
@@ -229,7 +230,6 @@ export function createSwaminarayanGarbhagruh3D(
   g.add(topHeader);
 
   // Three shrines with the Mandir's own murti photographs, left to right as seen on darshan
-  const loader = new THREE.TextureLoader();
   const curtainMat = new THREE.MeshStandardMaterial({ color: 0x44207a, emissive: 0x3a1a70, emissiveIntensity: 0.3, roughness: 0.8, side: THREE.DoubleSide });
   const fringeMat = new THREE.MeshStandardMaterial({ color: 0xc2452d, roughness: 0.7 });
   const petalMats = [0xf59e0b, 0xb3122e, 0xfdf3f6].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
@@ -270,7 +270,7 @@ export function createSwaminarayanGarbhagruh3D(
     // The murti photograph, shown in its true colours whatever the time of day
     const H = TOP - FLOOR;
     const W = H * aspect;
-    const map = loader.load(`/images/murti/${photo}.webp`);
+    const map = photoTexture(`/images/murti/${photo}.webp`, 800 * 800);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
     const darshan = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map, toneMapped: false, fog: false }));

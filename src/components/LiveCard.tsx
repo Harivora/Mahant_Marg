@@ -102,7 +102,7 @@ export function LiveCard({
 
   return (
     <section
-      className={`pointer-events-auto flex max-h-[70dvh] w-full flex-col overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl landscape:max-h-[calc(100dvh-8rem)] ${ui.panel}`}
+      className={`pointer-events-auto flex max-h-[min(70dvh,calc(100dvh-14.5rem))] w-full flex-col overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl landscape:max-h-[calc(100dvh-8rem)] short:max-sm:max-h-[calc(100dvh-11.5rem)] ${ui.panel}`}
       onTouchStart={(e) => {
         touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
       }}
@@ -149,7 +149,7 @@ export function LiveCard({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3 pt-1.5">
-        <h2 aria-live="polite" className={`text-[15px] font-extrabold leading-snug sm:text-base ${expanded ? "" : "line-clamp-2"}`}>
+        <h2 aria-live="polite" className={`text-[15px] font-extrabold leading-snug sm:text-base ${expanded ? "" : "line-clamp-2 short:max-sm:line-clamp-1"}`}>
           {isGu ? session.eventNameGu : session.eventNameEn}
         </h2>
         <div className={`mt-1 flex items-center gap-3 text-xs font-semibold ${ui.soft}`}>

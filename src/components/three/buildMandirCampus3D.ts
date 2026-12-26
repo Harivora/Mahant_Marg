@@ -50,6 +50,7 @@ import {
   handrail,
   type FacadeMaterials,
 } from "./facade3D";
+import { canvasTexture } from "./textureStore";
 
 import {
   addRoadsides,
@@ -97,7 +98,7 @@ function createSignTexture(text: string, bg: string, fg: string, aspect: number)
     size -= 4;
   } while (size > 40 && ctx.measureText(text).width > canvas.width - 180);
   ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 8);
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = canvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   return tex;
@@ -148,7 +149,7 @@ export function createLabelSpriteTexture(
   const fullText = badge ? `${label}  [${badge}]` : label;
   ctx.fillText(fullText, 256, 65);
 
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = canvasTexture(canvas, { most: 512 * 128 });
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -801,10 +802,10 @@ export function buildMandirCampus3D(
     z: tz,
     scale,
   }));
-  const treeRadius: Record<string, number> = { neem: 3.6, ashoka: 1.5, palm: 1.4, shrub: 0, flowerShrub: 0 };
-  obstacles = plants
-    .filter((p) => treeRadius[p.kind] > 0)
-    .map((p) => ({ x: p.x, z: p.z, r: treeRadius[p.kind] * (p.scale ?? 1) * 1.1 }));
+  const treeRadius: Record<PlantPlacement["kind"], number> = { neem: 3.6, paintedNeem: 3.6, ashoka: 1.5, palm: 1.4, shrub: 0, flowerShrub: 0 };
+  const crowns = (list: PlantPlacement[]) =>
+    list.filter((p) => treeRadius[p.kind] > 0).map((p) => ({ x: p.x, z: p.z, r: treeRadius[p.kind] * (p.scale ?? 1) * 1.1 }));
+  obstacles = crowns(plants);
   const vegetation = buildVegetation(plants, isEvening);
   windUniform = vegetation.userData.wind as { value: number };
   root.add(vegetation, buildLawns3D(isEvening), buildGrandRangoli3D(isEvening));
@@ -1776,10 +1777,12 @@ export function buildMandirCampus3D(
   addDepthFirst([...landmarks, root], keep);
 
   const city = buildCity3D({ isEvening, lowQuality, road: { x: KALAWAD_X, z: KALAWAD_Z, rot: 0.343 } });
+  obstacles.push(...crowns(city.group.userData.plants as PlantPlacement[])); // trees along Kalawad Road
   root.add(city.group);
   const walls = buildWalls3D(root, new Set(people));
-  splitForView(city.group, 80);
-  splitForView(root, 36, new Set([...keep, city.group]));
+  // Fewer, bigger pieces for weaker devices, where each piece costs more than the corners outside the view
+  splitForView(city.group, lowQuality ? 130 : 80);
+  splitForView(root, lowQuality ? 75 : 36, new Set([...keep, city.group]));
 
   return {
     shrineDoors,

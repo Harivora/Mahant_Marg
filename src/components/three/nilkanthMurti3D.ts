@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { coarser } from "./stoneFigures3D";
+import { canvasTexture } from "./textureStore";
 
 /** Lowest corner and size of the box the points were stored in: see scripts/build-nilkanth.mjs. */
 const LO = [-0.3, -0.02, -0.18];
@@ -47,7 +48,7 @@ function goldLook(): THREE.CanvasTexture {
     }
   }
   g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c);
+  const t = canvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -99,7 +100,7 @@ function eyeLook(): THREE.CanvasTexture {
   g.beginPath();
   g.arc(57, 55, 5, 0, Math.PI * 2);
   g.fill();
-  const t = new THREE.CanvasTexture(c);
+  const t = canvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -114,7 +115,7 @@ export function createNilkanthMurti3D(): THREE.Group {
   murti.name = "nilkanthVarni";
   const gold = new THREE.MeshMatcapMaterial({ matcap: goldLook(), vertexColors: true, fog: false });
   const eye = new THREE.MeshBasicMaterial({ map: eyeLook(), fog: false });
-  fetch("/models/nilkanth-varni.bin")
+  murti.userData.ready = fetch("/models/nilkanth-varni.bin")
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
     .then((data) => {
       const [close, away] = [new THREE.Group(), new THREE.Group()];

@@ -61,10 +61,15 @@ export function useLiveClock(serverNowMs: number): LiveClock {
   }, []);
 
   useEffect(() => {
-    const tick = () => setNowMs(getNow());
+    // The clock on screen shows seconds; the map keeps its own time through getNow()
+    let id: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const now = getNow();
+      setNowMs(now);
+      id = setTimeout(tick, modeRef.current === "live" ? 1000 - (now % 1000) + 5 : 500);
+    };
     tick();
-    const id = setInterval(tick, 250);
-    return () => clearInterval(id);
+    return () => clearTimeout(id);
   }, [getNow]);
 
   const startDemo = useCallback(

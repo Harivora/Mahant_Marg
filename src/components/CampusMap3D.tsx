@@ -21,6 +21,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import type { CampusVenue, FlattenedStop, UtsavDay } from "@/types/utsav";
+import { MapLoading } from "@/components/MapLoading";
 import {
   buildMandirCampus3D,
   createLabelSpriteTexture,
@@ -37,6 +38,11 @@ import { buildRajkot3D, CITY_LABELS, type Rajkot3D, type RajkotData } from "@/co
 import { buildSabhagruh3D, type Sabhagruh3D } from "@/components/three/sabhagruh3D";
 import { mandirDoors } from "@/lib/mandir";
 import { moonAt, sunAt } from "@/lib/sun";
+import { packGeometry } from "@/components/three/packGeometry";
+import { canvasTexture, disposeTextures, photosIn, sendPictures, setTextureDetail } from "@/components/three/textureStore";
+import { loadStoneFigures } from "@/components/three/stoneFigures3D";
+import { DetailKeeper, fewerLamps, freeze, PLANS, plainLight, releasePoints, warmUp } from "@/components/three/smooth3D";
+import { earlierFit, keepTier, lighter, note3dFailure, watch3dStart, type Tier } from "@/lib/device";
 import { snapToPath, type MapGps } from "@/lib/gps";
 import { CAR_SPEED, driveEase, driveSeconds, formatInstant, locate, poseOf, type LiveSource } from "@/lib/schedule";
 
@@ -67,8 +73,15 @@ interface CampusMap3DProps {
   onSelectVenue: (venueId: string) => void;
   onTrainMoveStateChange?: (moving: boolean) => void;
   onTrainArrivedAtTarget?: (stop: FlattenedStop) => void;
-  /** Cheaper rendering for weak devices: no shadows or antialiasing, 1x pixel ratio */
-  lowQuality?: boolean;
+  /** How much detail this device gets (see lib/device.ts) */
+  tier: Tier;
+  /** The detail was chosen by hand, so measuring must not change it */
+  fixedTier?: boolean;
+  /** Phones and tablets: smaller pictures, so the map fits in their memory */
+  touch?: boolean;
+  gpuName?: string;
+  /** Show frame times and detail on screen */
+  showPerf?: boolean;
   /** Called when WebGL cannot start or the graphics context is lost for good */
   onUnavailable?: () => void;
   /** When set, the car follows this schedule and ignores activeStop for movement */
@@ -79,12 +92,10 @@ interface CampusMap3DProps {
   liveVideoUrl?: string;
 }
 
-function createRenderer(lowQuality: boolean): THREE.WebGLRenderer | null {
+function createRenderer(): THREE.WebGLRenderer | null {
   try {
-    return new THREE.WebGLRenderer({
-      antialias: !lowQuality,
-      powerPreference: lowQuality ? "low-power" : "high-performance",
-    });
+    // Smooth edges cost phones next to nothing, and hide that weak ones draw fewer dots
+    return new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance", stencil: false });
   } catch {
     return null;
   }
@@ -99,7 +110,11 @@ export function CampusMap3D({
   onSelectVenue,
   onTrainMoveStateChange,
   onTrainArrivedAtTarget,
-  lowQuality = false,
+  tier: startTier,
+  fixedTier = false,
+  touch = false,
+  gpuName = "",
+  showPerf = false,
   onUnavailable,
   live = null,
   gps = null,
@@ -108,6 +123,28 @@ export function CampusMap3D({
   const isEvening = theme === "evening";
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [cameraMode, setCameraMode] = useState<CameraViewMode>("follow");
+  /** The build blocks the page for some seconds, so it waits until the loading sign is on screen */
+  const [armed, setArmed] = useState(false);
+  /** The first picture is drawn */
+  const [ready, setReady] = useState(false);
+  /** Goes up when the graphics chip drops the map: the scene is then built again, lighter if it was too much */
+  const [attempt, setAttempt] = useState<{ n: number; tier: Tier | null }>({ n: 0, tier: null });
+  const tier = attempt.tier ?? startTier;
+  /** The visitor took hold of the map in a guided view and now moves it freely from there */
+  const [grabbed, setGrabbed] = useState(false);
+  const grabbedRef = useRef(false);
+  const perfRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const raf = requestAnimationFrame(() => {
+      timer = setTimeout(() => setArmed(true), 40);
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+    };
+  }, []);
 
   const cameraModeRef = useRef<CameraViewMode>("follow");
   const activeStopRef = useRef<FlattenedStop | null>(activeStop);
@@ -116,6 +153,7 @@ export function CampusMap3D({
   const onArrivedRef = useRef(onTrainArrivedAtTarget);
   const onUnavailableRef = useRef(onUnavailable);
   const liveRef = useRef<LiveSource | null>(live);
+  const kioskRef = useRef(isKioskMode);
   const gpsRef = useRef<MapGps | null>(gps);
   const languageRef = useRef(language);
   const liveVideoRef = useRef(liveVideoUrl);
@@ -123,6 +161,7 @@ export function CampusMap3D({
 
   useEffect(() => {
     liveRef.current = live;
+    kioskRef.current = isKioskMode;
     gpsRef.current = gps;
     languageRef.current = language;
     liveVideoRef.current = liveVideoUrl;
@@ -132,7 +171,7 @@ export function CampusMap3D({
     onMoveStateRef.current = onTrainMoveStateChange;
     onArrivedRef.current = onTrainArrivedAtTarget;
     onUnavailableRef.current = onUnavailable;
-  }, [cameraMode, activeStop, onSelectVenue, onTrainMoveStateChange, onTrainArrivedAtTarget, onUnavailable, live, gps, language, liveVideoUrl]);
+  }, [cameraMode, activeStop, onSelectVenue, onTrainMoveStateChange, onTrainArrivedAtTarget, onUnavailable, live, gps, language, liveVideoUrl, isKioskMode]);
 
   const campusRef = useRef<BuiltCampus3D | null>(null);
   const cartRef = useRef<BuiltGolfCart3D | null>(null);
@@ -172,13 +211,23 @@ export function CampusMap3D({
 
   useEffect(() => {
     const container = mountRef.current;
-    if (!container) return;
+    if (!container || !armed) return;
 
+    const settleStart = watch3dStart();
+    const began = performance.now();
+    /** How long each part of loading took, for ?perf=1 */
+    const stages: string[] = [];
+    const stage = (name: string) => stages.push(`${name} ${((performance.now() - began) / 1000).toFixed(1)}`);
+    const plan = PLANS[tier];
+    const lowQuality = tier === "medium" || tier === "low"; // built with fewer people, houses and trims
+    const saveMemory = touch || tier !== "full";
+    disposeTextures(); // anything left by a build that broke off
+    setTextureDetail(!saveMemory ? "full" : tier === "low" ? "small" : "compact");
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 600;
 
     const scene = new THREE.Scene();
-    const sky = buildSky3D();
+    const sky = buildSky3D(plan.plain);
     scene.add(sky.mesh);
     scene.fog = new THREE.FogExp2(0xffffff, 0.0013);
 
@@ -187,50 +236,72 @@ export function CampusMap3D({
     cameraRef.current = camera;
 
     skipIdleLights();
-    const renderer = createRenderer(lowQuality);
+    const renderer = createRenderer();
     if (!renderer) {
       sky.mesh.geometry.dispose();
       (sky.mesh.material as THREE.Material).dispose();
+      settleStart();
       onUnavailableRef.current?.();
       return;
     }
     renderer.setSize(width, height);
-    // The picture starts as sharp as the screen. A fast device draws it finer still; only a really slow one
-    // goes a little below, and never under one drawn dot per screen dot.
-    const screenRatio = Math.min(window.devicePixelRatio || 1, lowQuality ? 1 : 2);
-    const minRatio = Math.min(screenRatio, Math.max(1, screenRatio * 0.75));
-    const slowFrame = 42; // ms
-    let ratio = screenRatio;
-    let ratioCeiling = lowQuality ? screenRatio : Math.max(1.5, screenRatio);
-    let slowSum = 0;
-    let slowCount = 0;
-    let wasRaised = false;
-    let calmFrom = performance.now() + 8000; // loading is always slow: it says nothing about the device
-    let meanBefore = 0; // frame time before the last drop in sharpness, 0 once that is settled
-    let shadowEvery = 2;
-    let slowRuns = 0; // one slow moment is not a slow device
-    renderer.setPixelRatio(ratio);
-    renderer.shadowMap.enabled = !lowQuality;
+    // Level within the tier: how sharp, and how small a thing may be to be drawn. Chosen by timing the map itself.
+    let level = 0;
+    /** Every how many screen refreshes a picture is drawn. An even 30 looks smoother than an uneven 45. */
+    let every = 1;
+    const setLevel = (n: number) => {
+      level = Math.min(plan.levels.length - 1, n);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, plan.levels[level].ratio));
+      detail.least = plan.levels[level].least;
+      detail.reset();
+    };
+    const detail = new DetailKeeper(plan.rough);
+    setLevel(0);
+    renderer.shadowMap.enabled = plan.shadows !== "none";
     renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.shadowMap.autoUpdate = false; // redrawn every other frame in animate()
+    renderer.shadowMap.autoUpdate = false; // see drawShadows()
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = isEvening ? 1.0 : 0.98;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
 
-    // A lost graphics context usually comes back; if it does not, hand over to the 2D map.
-    let contextLossTimer: ReturnType<typeof setTimeout> | undefined;
+    // Phones take the graphics chip away from pages in the background, and from pages that ask too much of it.
+    // Its copy of every picture is gone then, so the scene is built again: as it was after a pause in the
+    // background, lighter after a failure in use, and the 2D map takes over if that fails too.
+    let shownSince = performance.now();
+    const handleVisible = () => {
+      if (document.visibilityState === "visible") shownSince = performance.now();
+    };
+    let rebuildTimer: ReturnType<typeof setTimeout> | undefined;
     const handleContextLost = (e: Event) => {
       e.preventDefault();
-      contextLossTimer = setTimeout(() => onUnavailableRef.current?.(), 4000);
+      cancelAnimationFrame(rafId);
+      const paused = document.visibilityState === "hidden" || (frame > 0 && performance.now() - shownSince < 1500);
+      const rebuild = () => {
+        if (document.visibilityState === "hidden") {
+          document.addEventListener("visibilitychange", rebuild, { once: true });
+          rebuildTimer = undefined;
+          return;
+        }
+        rebuildTimer = setTimeout(() => {
+          if (!paused) note3dFailure();
+          if (!paused && tier === "low") return onUnavailableRef.current?.();
+          setReady(false);
+          setAttempt((a) => ({ n: a.n + 1, tier: paused ? a.tier : "low" }));
+        }, 300);
+      };
+      stopRebuild = () => document.removeEventListener("visibilitychange", rebuild);
+      rebuild();
     };
-    const handleContextRestored = () => {
-      if (contextLossTimer) clearTimeout(contextLossTimer);
-      contextLossTimer = undefined;
-    };
+    let stopRebuild = () => {};
+    document.addEventListener("visibilitychange", handleVisible);
     renderer.domElement.addEventListener("webglcontextlost", handleContextLost);
-    renderer.domElement.addEventListener("webglcontextrestored", handleContextRestored);
 
+    let rafId = 0;
+    let frame = 0;
+    let startedAt = 0;
+    let shadowMode = plan.shadows;
+    let shadowsDue = true;
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
@@ -243,6 +314,19 @@ export function CampusMap3D({
     controls.rotateSpeed = 0.9;
     controls.target.set(0, 4, 0);
     controlsRef.current = controls;
+    // Dragging, pinching or scrolling in a guided view takes over from there, without a jump
+    const handleHold = () => (holding = true);
+    const handleLetGo = () => (holding = false);
+    const handleGrab = () => {
+      if (!holding || isFree(cameraModeRef.current)) return;
+      cameraModeRef.current = "orbit";
+      grabbedRef.current = true;
+      setGrabbed(true);
+      setCameraMode("orbit");
+    };
+    controls.addEventListener("start", handleHold);
+    controls.addEventListener("end", handleLetGo);
+    controls.addEventListener("change", handleGrab);
 
     // Keyboard Free-Roam Listeners (WASD / Arrows = Move, E/Space = Up, Q/C = Down, Shift = Fast)
     const keys = pressedKeysRef.current;
@@ -275,7 +359,8 @@ export function CampusMap3D({
     // Image-based lighting from a real photographed sky (skipped on weak devices)
     let envTarget: THREE.WebGLRenderTarget | undefined;
     let disposed = false;
-    if (!lowQuality) {
+    const skyLight = new Promise<void>((done) => {
+      if (plan.plain) return done();
       new EXRLoader().load(isEvening ? "/hdri/sunset.exr" : "/hdri/park.exr", (hdr) => {
         if (!disposed) {
           const pmrem = new THREE.PMREMGenerator(renderer);
@@ -288,8 +373,9 @@ export function CampusMap3D({
           litAt = 0;
         }
         hdr.dispose();
-      });
-    }
+        done();
+      }, undefined, () => done());
+    });
 
     // Sun (or low evening sun) and sky light, matched to the sky shader's sun position
     const hemi = new THREE.HemisphereLight();
@@ -298,9 +384,8 @@ export function CampusMap3D({
     scene.add(hemi);
 
     const sun = new THREE.DirectionalLight();
-    sun.castShadow = !lowQuality;
-    // Twice as fine on big screens, where soft-edged shadows would show
-    const shadowSize = Math.min(renderer.capabilities.maxTextureSize, Math.min(width, height) < 600 ? 2048 : 4096);
+    sun.castShadow = plan.shadows !== "none";
+    const shadowSize = Math.min(renderer.capabilities.maxTextureSize, plan.shadowSize);
     sun.shadow.mapSize.set(shadowSize, shadowSize);
     sun.shadow.camera.near = 20;
     sun.shadow.camera.far = 420;
@@ -317,6 +402,7 @@ export function CampusMap3D({
     const campus = buildMandirCampus3D(venues, isEvening, lowQuality);
     scene.add(campus.root);
     campusRef.current = campus;
+
 
     const cart = buildGolfCart3D(isEvening);
     scene.add(cart.root);
@@ -354,7 +440,7 @@ export function CampusMap3D({
     // The rest of Rajkot arrives after the campus is on screen
     let rajkot: Rajkot3D | null = null;
     const cityLoad = new AbortController();
-    fetch("/data/rajkot.json", { signal: cityLoad.signal })
+    const cityIn = fetch("/data/rajkot.json", { signal: cityLoad.signal })
       .then((res) => (res.ok ? (res.json() as Promise<RajkotData>) : Promise.reject(new Error(String(res.status)))))
       .then((data) => {
         if (disposed) return;
@@ -368,6 +454,7 @@ export function CampusMap3D({
         rajkotRef.current = rajkot;
         scene.add(rajkot.group);
         setCityReady((n) => n + 1);
+        if (prepared) prepare(); // it came late, on a slow line
       })
       .catch((e: unknown) => {
         // the campus works without it
@@ -444,7 +531,7 @@ export function CampusMap3D({
       camera.aspect = w / h;
       // Keep the subject in the part of the screen the cards leave free
       if (w < h) camera.setViewOffset(w, h, 0, h * 0.15, w, h);
-      else if (h < 460) camera.setViewOffset(w, h, -w * 0.16, 0, w, h);
+      else if (h < 460) camera.setViewOffset(w, h, -Math.min(w * 0.22, 160), 0, w, h); // clear of the left column
       else camera.clearViewOffset();
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -452,8 +539,10 @@ export function CampusMap3D({
     });
     ro.observe(container);
 
-    let rafId = 0;
     let mandirSince = 0;
+    let prepared = false;
+    let holding = false; // a finger or the mouse is on the map
+    const taken = new Set<THREE.Object3D>();
     const cameraBefore = new THREE.Vector3();
     const cameraSafe = new THREE.Vector3(); // where the camera last stood, clear of walls
     const freed = new THREE.Vector3();
@@ -466,7 +555,6 @@ export function CampusMap3D({
       const p = campus.trackCurve.getPointAt(i / 900);
       return { x: p.x, y: p.z };
     });
-    let frame = 0;
     // Street traffic and people are drawn only where the camera looks
     const viewMatrix = new THREE.Matrix4();
     const viewFrustum = new THREE.Frustum();
@@ -504,6 +592,55 @@ export function CampusMap3D({
       desiredCamPos.lerp(onMandir(spot, mix(-31, -20.6, inside), mix(4, 2.15, inside), mix(8, MANDAP_Z, inside)), out);
       desiredLookAt.lerp(onMandir(spot, mix(-18, -15.25, inside), mix(2.4, 1.85, inside), MANDAP_Z), out);
     };
+    /** How much of the line from the car to a camera spot is free of walls and tree crowns, 0 to 1. */
+    const clearShare = (from: THREE.Vector3, x: number, y: number, z: number) => {
+      const [dx, dy, dz] = [x - from.x, y - 1.5, z - from.z];
+      const far = Math.hypot(dx, dy, dz);
+      for (let d = 2.6; d < far + 0.8; d += 0.45) {
+        const k = d / far;
+        const [px, py, pz] = [from.x + dx * k, 1.5 + dy * k, from.z + dz * k];
+        if (campus.walls.hits(px, py, pz)) return Math.min(1, (d - 2.6) / far);
+        // The nearer a tree stands to the lens, the more of the picture it covers
+        const wide = 0.9 + 0.9 * k;
+        if (py > 2.2 && py < 10 && campus.obstacles.some((o) => Math.hypot(px - o.x, pz - o.z) < o.r * wide)) return Math.min(1, (d - 2.6) / far);
+      }
+      return 1;
+    };
+    /**
+     * Where the camera stands by the parked car: as straight before the venue and as far back as it can with a
+     * free view of the car. Where trees or towers are in the way it comes closer first, then goes to the side.
+     */
+    let parkedKey = "";
+    let parkedTurn = 0;
+    let parkedSway = 0.55;
+    let parkedNear = 1;
+    const findParkedView = (key: string, car: THREE.Vector3, vx: number, vz: number, back: number, y: number, closest: number) => {
+      if (key === parkedKey) return;
+      parkedKey = key;
+      const step = Math.PI / 18;
+      let best = -Infinity;
+      for (const near of [1, 0.85, 0.7, 0.55, 0.45]) {
+        if (near < 1 && back * near < closest) continue;
+        const free = Array.from({ length: 36 }, (_, i) => {
+          const [c, n] = [Math.cos(i * step), Math.sin(i * step)];
+          const d = back * near;
+          return clearShare(car, car.x + (-vx * c + vz * n) * d, Math.max(3.4, y * near), car.z + (-vz * c - vx * n) * d);
+        });
+        for (const wide of [3, 2, 1]) {
+          for (let i = -18; i < 18; i++) {
+            let least = 1;
+            for (let k = -wide; k <= wide; k++) least = Math.min(least, free[(i + k + 72) % 36]);
+            const score = least * 10 + wide * 0.4 - Math.abs(i) * 0.3 - (1 - near) * 3;
+            if (score <= best) continue;
+            best = score;
+            parkedTurn = i * step;
+            parkedSway = wide * step;
+            parkedNear = near;
+          }
+        }
+      }
+    };
+    let chaseSide = 1;
     const roamFwd = new THREE.Vector3();
     const roamRight = new THREE.Vector3();
     const roamDelta = new THREE.Vector3();
@@ -512,35 +649,7 @@ export function CampusMap3D({
     const animate = (now: number) => {
       // Never negative: the first frame can carry a timestamp from before the scene finished building
       const dt = THREE.MathUtils.clamp((now - prevNow) / 1000, 0, 0.05);
-      const frameMs = now - prevNow;
       prevNow = now;
-      if (frameMs > 0 && frameMs < 250 && now > calmFrom) {
-        slowSum += frameMs;
-        if (++slowCount === 50) {
-          const mean = slowSum / slowCount;
-          slowSum = slowCount = 0;
-          shadowEvery = mean > 21 ? 4 : 2;
-          slowRuns = mean > slowFrame ? slowRuns + 1 : 0;
-          let next = ratio;
-          if (meanBefore && mean > meanBefore * 0.9) {
-            next = screenRatio; // drawing fewer dots did not help, so keep the sharp picture
-            calmFrom = Infinity;
-          } else if (wasRaised && mean > 19) {
-            next = ratioCeiling = Math.max(screenRatio, ratio / 1.12); // too much: do not try again
-            wasRaised = false;
-          } else if (slowRuns > 1 && ratio > minRatio) {
-            next = Math.max(minRatio, ratio * 0.87);
-          } else if (mean < 17.6 && ratio < ratioCeiling) {
-            next = Math.min(ratioCeiling, ratio * 1.12);
-            wasRaised = true;
-          }
-          meanBefore = next < ratio && slowRuns > 1 ? mean : 0;
-          if (next !== ratio) {
-            ratio = next;
-            renderer.setPixelRatio(ratio);
-          }
-        }
-      }
       const tSec = now * 0.001;
 
       const anim = animStateRef.current;
@@ -646,6 +755,7 @@ export function CampusMap3D({
         const step = doorsNow < 0 ? 1 : dt / 3;
         doorsNow = THREE.MathUtils.clamp(doorsNow + Math.sign(doorsWant - doorsNow) * step, Math.min(doorsWant, Math.max(doorsNow, 0)), Math.max(doorsWant, doorsNow));
         campus.shrineDoors.set(THREE.MathUtils.smoothstep(doorsNow, 0, 1));
+        campus.shrineDoors.group.updateMatrixWorld(true); // the campus around them is taken to stand still
       }
       campus.windUniform.value = tSec;
       viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -680,13 +790,14 @@ export function CampusMap3D({
       campus.animatedDarshans.forEach((d) => {
         const figure = d.torso.parent!;
         const away = camera.position.distanceTo(personAt.setFromMatrixPosition(figure.matrixWorld));
-        figure.visible = away < 95; // smaller than a few pixels beyond this
-        const isFar = away > 26;
+        figure.visible = away < 95 * plan.reach; // smaller than a few pixels beyond this
+        const isFar = away > 26 * plan.reach;
         showFar(figure, d.far, isFar ? 0 : -1);
         if (isFar || !figure.visible) return;
         const bow = Math.sin(tSec * 1.45 + d.phase) * 0.05;
         d.head.rotation.x = 0.14 + bow;
         d.torso.rotation.x = 0.04 + bow * 0.6;
+        figure.updateMatrixWorld(true);
       });
       campus.animatedWalkers.forEach((w) => {
         const raw = ((tSec * w.speed * 0.14 + w.phase) % 2 + 2) % 2;
@@ -697,13 +808,19 @@ export function CampusMap3D({
         const headingDz = forward ? w.end.z - w.start.z : w.start.z - w.end.z;
         w.group.rotation.y = Math.atan2(headingDx, headingDz);
         const away = camera.position.distanceTo(personAt.setFromMatrixPosition(w.group.matrixWorld));
-        w.group.visible = away < 95;
+        w.group.visible = away < 95 * plan.reach;
         const stride = Math.sin(tSec * w.speed * 7.2 + w.phase);
-        if (away > 30) return showFar(w.group, w.far, stride > 0.4 ? 0 : stride < -0.4 ? 2 : 1);
+        if (!w.group.visible) return;
+        if (away > 30 * plan.reach) {
+          showFar(w.group, w.far, stride > 0.4 ? 0 : stride < -0.4 ? 2 : 1);
+          return w.group.updateMatrixWorld(true);
+        }
         showFar(w.group, w.far, -1);
         applyWalkPose(w, stride * 0.42);
+        w.group.updateMatrixWorld(true);
       });
       campus.updatePeople();
+      walkerSpots?.update();
 
       // ALL 5 CAMERA VIEWS
       const mode = cameraModeRef.current;
@@ -721,13 +838,12 @@ export function CampusMap3D({
         hall.setVideo(liveVideoRef.current);
         hall.render(renderer, tSec, mode === "sabha");
         prevMode = mode;
-        rafId = requestAnimationFrame(animate);
         return;
       }
       hall?.leave();
       if (mode !== prevMode) {
         // Entering free orbit: start from a clear three-quarter view of the whole campus
-        if (mode === "orbit") {
+        if (mode === "orbit" && !grabbedRef.current) {
           camera.position.set(52, 40, 96);
           controls.target.set(10, 5, 2);
         }
@@ -743,6 +859,8 @@ export function CampusMap3D({
       }
       if (isFree(mode)) {
         controls.enabled = true;
+        // The glide after letting go lasts as long at 30 pictures a second as at 60
+        controls.dampingFactor = 1 - Math.exp(-6.5 * dt);
         // Wheel, pinch and drag move the camera between frames: check that path against the walls too
         if (jumpRef.current) jumpRef.current = false;
         else if (camera.position.distanceToSquared(cameraSafe) > 1e-8) {
@@ -799,7 +917,7 @@ export function CampusMap3D({
           }
         }
       } else {
-        controls.enabled = false;
+        controls.enabled = !kioskRef.current; // so a drag or pinch is noticed, see handleGrab()
         cart.root.getWorldDirection(cartForward);
         cartForward.y = 0;
         cartForward.normalize();
@@ -853,11 +971,19 @@ export function CampusMap3D({
           const fit = THREE.MathUtils.clamp(1.35 / camera.aspect, 1, 1.8);
 
           if (isMovingRef.current || !stop) {
-            desiredCamPos
-              .copy(cartPos)
-              .addScaledVector(cartForward, -11 * fit)
-              .addScaledVector(outward, 6.5 * fit)
-              .add(new THREE.Vector3(0, 6.8 * fit, 0));
+            // Stay on the side it is on while the car can be seen from there, else the first side that is free
+            const chase = (side: number) =>
+              desiredCamPos
+                .copy(cartPos)
+                .addScaledVector(cartForward, -11 * fit)
+                .addScaledVector(outward, 6.5 * fit * side)
+                .setY(cartPos.y + 6.8 * fit);
+            const free = (side: number) => {
+              const c = chase(side);
+              return clearShare(cartPos, c.x, c.y, c.z) === 1;
+            };
+            if (!free(chaseSide)) chaseSide = [1, 0.5, 0, -0.5, -1].find(free) ?? 0;
+            chase(chaseSide);
             desiredLookAt
               .copy(cartPos)
               .addScaledVector(cartForward, 5)
@@ -869,19 +995,23 @@ export function CampusMap3D({
             if (toVenue.lengthSq() < 4) toVenue.copy(cartForward);
             toVenue.normalize();
             const isMandirStop = stop.venue.iconType === "mandir";
-            const sway = Math.sin(tSec * 0.16) * 0.55;
-            const back = (isMandirStop ? 17 : 13.5) * fit;
+            const fullBack = (isMandirStop ? 17 : 13.5) * fit;
+            const fullY = (isMandirStop ? 5.6 : 4.4) * fit + 0.4;
+            const parkedAt = [stop.venue.id, cartPos.x.toFixed(0), cartPos.z.toFixed(0), fit.toFixed(1)].join();
+            findParkedView(parkedAt, cartPos, toVenue.x, toVenue.z, fullBack, fullY, 8.6 * fit);
+            const back = fullBack * parkedNear;
+            const camY = Math.max(3.4, fullY * parkedNear);
+            const sway = parkedTurn + Math.sin(tSec * 0.16) * parkedSway;
             const cosS = Math.cos(sway);
             const sinS = Math.sin(sway);
             // camera stands opposite the venue, rotated a little over time
             const bx = -toVenue.x * cosS + toVenue.z * sinS;
             const bz = -toVenue.z * cosS - toVenue.x * sinS;
-            desiredCamPos.set(cartPos.x + bx * back, (isMandirStop ? 5.6 : 4.4) * fit + 0.4, cartPos.z + bz * back);
-            desiredLookAt.set(
-              cartPos.x * 0.72 + wx * 0.28,
-              isMandirStop ? 4.2 : 2.6,
-              cartPos.z * 0.72 + wz * 0.28
-            );
+            desiredCamPos.set(cartPos.x + bx * back, camY, cartPos.z + bz * back);
+            // A little toward the venue, but never so far that the car leaves the free part of the screen
+            const lean =
+              Math.min(Math.hypot(wx - cartPos.x, wz - cartPos.z) * 0.28, isMandirStop ? 4.5 : 2.5) * Math.max(0, Math.cos(sway));
+            desiredLookAt.set(cartPos.x + toVenue.x * lean, (isMandirStop ? 3.4 : 2.2) * parkedNear, cartPos.z + toVenue.z * lean);
             if (stop.venue.id === "abhishek-mandapam") {
               // Now by the car, now at the abhishek itself
               const t = tSec % 40;
@@ -890,8 +1020,10 @@ export function CampusMap3D({
             }
           }
 
-          camera.position.lerp(desiredCamPos, 1 - Math.exp(-3.2 * dt));
-          controls.target.lerp(desiredLookAt, 1 - Math.exp(-4.0 * dt));
+          // Open right at the car: flying in would show empty paving for seconds on a slow phone
+          const arrive = frame < 2;
+          camera.position.lerp(desiredCamPos, arrive ? 1 : 1 - Math.exp(-3.2 * dt));
+          controls.target.lerp(desiredLookAt, arrive ? 1 : 1 - Math.exp(-4.0 * dt));
           // keep the lens out of tree canopies
           for (const o of campus.obstacles) {
             const dx = camera.position.x - o.x;
@@ -916,6 +1048,7 @@ export function CampusMap3D({
         sprite.visible = overview || venueId === activeStopRef.current?.venue.id;
         const k = THREE.MathUtils.clamp(camera.position.distanceTo(sprite.position) / 110, 0.2, 1);
         sprite.scale.set(14.5 * k, 3.6 * k, 1);
+        if (sprite.visible) sprite.updateMatrixWorld(true);
       });
 
       // See further from higher up, all the way across the city
@@ -929,26 +1062,306 @@ export function CampusMap3D({
       }
       (scene.fog as THREE.FogExp2).density = 0.0013 / (1 + height / 130);
       if (rajkot) {
-        rajkot.update(camera);
+        rajkot.update(camera, plan.reach);
         rajkot.labels.forEach((sprite, id) => {
           const dist = camera.position.distanceTo(sprite.position);
           sprite.visible = overview && (id === "kotecha" ? dist > 130 : camera.position.y > 240);
           const k = THREE.MathUtils.clamp(dist / 110, 0.3, 60);
           sprite.scale.set(14.5 * k, 3.6 * k, 1);
+          if (sprite.visible) sprite.updateMatrixWorld(true);
         });
       }
 
-      // Shadows keep up with the moving car; when it is parked a slower pace looks the same
-      renderer.shadowMap.needsUpdate = frame++ % (isMovingRef.current ? shadowEvery : 4) === 0;
+      detail.update(camera, container.clientHeight || 600);
+      drawShadows();
       renderer.render(scene, camera);
-      rafId = requestAnimationFrame(animate);
+      frame++;
     };
 
-    rafId = requestAnimationFrame(animate);
+    /**
+     * Shadows cost as much as the picture itself, so drawing them now and then makes the map stutter. Strong
+     * computers draw them for every picture. Others keep one shadow picture of all that stands still until the
+     * sun has moved on, and moving people and the car carry a soft spot instead.
+     */
+    const shadowSun = new THREE.Vector3();
+    const drawShadows = () => {
+      if (shadowMode === "none") return;
+      const turned = shadowSun.angleTo(sun.position);
+      renderer.shadowMap.needsUpdate = shadowMode === "live" || shadowsDue || (turned > 0.03 && !holding);
+      if (shadowMode === "live" || !renderer.shadowMap.needsUpdate) return;
+      shadowsDue = false;
+      shadowSun.copy(sun.position);
+      detail.showAll(true);
+      hiddenAgain = true;
+    };
+    let hiddenAgain = false;
+    const keepShadows = () => {
+      if (shadowMode !== "kept") return;
+      shadowsDue = true;
+      const still = (o: THREE.Object3D) => (o.castShadow = false);
+      cart.root.traverse(still);
+      campus.root.getObjectByName("people")?.traverse(still);
+      campus.root.getObjectByName("traffic")?.traverse(still);
+    };
+
+    /** Soft spots under people who walk, where shadows are kept or left out */
+    let walkerSpots: { update: () => void } | null = null;
+    const addWalkerSpots = () => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 64;
+      const g = c.getContext("2d")!;
+      const fade = g.createRadialGradient(32, 32, 4, 32, 32, 32);
+      fade.addColorStop(0, "rgba(0,0,0,0.5)");
+      fade.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = fade;
+      g.fillRect(0, 0, 64, 64);
+      const spots = new THREE.InstancedMesh(
+        new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: canvasTexture(c), transparent: true, depthWrite: false }),
+        campus.animatedWalkers.length
+      );
+      spots.frustumCulled = false;
+      const m = new THREE.Matrix4();
+      const at = new THREE.Vector3();
+      walkerSpots = {
+        update: () => {
+          campus.animatedWalkers.forEach((w, i) => {
+            at.setFromMatrixPosition(w.group.matrixWorld);
+            spots.setMatrixAt(i, m.makeTranslation(at.x, at.y + 0.03, at.z));
+          });
+          spots.instanceMatrix.needsUpdate = true;
+        },
+      };
+      scene.add(spots);
+    };
+
+    /** Everything that would otherwise be done the moment it first comes into view. Also takes in late arrivals. */
+    const prepare = () => {
+      prepared = true;
+      const moving = new Set<THREE.Object3D>([
+        campus.shrineDoors.group,
+        ...campus.animatedFlags,
+        ...campus.animatedWalkers.map((w) => w.group),
+        ...campus.animatedDarshans.map((d) => d.torso.parent!),
+      ]);
+      for (const name of ["people", "traffic", "streetPeople"]) {
+        const o = campus.root.getObjectByName(name);
+        if (o) moving.add(o);
+      }
+      const roots = [campus.root, ...(rajkot ? [rajkot.group] : [])];
+      if (tier !== "full") {
+        // Phone chips sort out hidden walls by themselves
+        const first: THREE.Object3D[] = [];
+        campus.root.traverse((o) => o.name === "depthFirst" && first.push(o));
+        first.forEach((o) => {
+          o.removeFromParent();
+          (o as THREE.Mesh).geometry?.dispose();
+        });
+      }
+      if (saveMemory) roots.forEach((o) => packGeometry(o, new Set(campus.animatedFlags)));
+      fewerLamps([campus.root, cart.root], plan.lamps);
+      if (plan.plain) [...roots, cart.root].forEach(plainLight);
+      campus.root.traverse((o) => {
+        if (!(o instanceof THREE.LOD) || taken.has(o)) return;
+        taken.add(o);
+        o.levels.forEach((l) => (l.distance *= plan.reach));
+      });
+      roots.forEach((o) => {
+        if (o.userData.settle) (o.userData.settle as () => void)();
+        else freeze(o);
+        detail.add(o, moving);
+      });
+      if (shadowMode !== "live" && !walkerSpots) addWalkerSpots();
+      keepShadows();
+      setDaylight();
+      renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled;
+      if (saveMemory) {
+        const tapped = new Set<THREE.Object3D>(campus.landmarkGroups.values());
+        roots.forEach((o) => releasePoints(o, tapped, moving));
+      }
+      warmUp(renderer, scene, camera);
+    };
+
+    const dot = new Uint8Array(4);
+    const gl = renderer.getContext();
+    /** Draws a few pictures and waits for the graphics chip: how long one takes, in ms. */
+    const timePicture = (draw: () => void): number => {
+      const took: number[] = [];
+      for (let i = 0; i < 4; i++) {
+        const t = performance.now();
+        draw();
+        const cpu = performance.now() - t;
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot);
+        // Script and chip work side by side, so the slower of the two sets the pace
+        if (i) took.push(Math.max(cpu, performance.now() - t - cpu * 0.8));
+      }
+      return Math.min(...took);
+    };
+    const breathe = () => new Promise<void>((done) => setTimeout(done, 0));
+    /** How often this screen can show a new picture, in ms */
+    const screenPace = async () => {
+      const at: number[] = [];
+      await new Promise<void>((done) => {
+        const step = (t: number) => (at.push(t) > 9 ? done() : requestAnimationFrame(step));
+        requestAnimationFrame(step);
+        setTimeout(done, 700);
+      });
+      const gaps = at.slice(1).map((t, i) => t - at[i]).sort((a, b) => a - b);
+      return THREE.MathUtils.clamp(gaps[gaps.length >> 1] || 16.7, 5, 34);
+    };
+    let pace = 16.7;
+    let measured = 0;
+    /** Times the map itself, behind the loading sign, and settles how sharp and how often it is drawn. */
+    const fitToDevice = async (): Promise<"fits" | "too much"> => {
+      pace = await screenPace();
+      const settle = (n: number, ms: number) => {
+        measured = ms;
+        setLevel(n);
+        every = Math.max(1, Math.min(Math.ceil(50 / pace), Math.ceil(Math.max(ms * 1.1, 10) / pace - 0.1)));
+      };
+      const before = earlierFit(tier, isEvening);
+      if (before) {
+        settle(before.level, before.ms);
+        animate(performance.now()); // so the first picture shown is already at the car
+        return "fits";
+      }
+      const home = { position: camera.position.clone(), target: controls.target.clone() };
+      const results: number[] = [];
+      const deadline = performance.now() + 2500;
+      for (let n = 0; n < plan.levels.length; n++) {
+        setLevel(n);
+        prevNow = performance.now();
+        const near = timePicture(() => animate(performance.now()));
+        home.position.copy(camera.position);
+        home.target.copy(controls.target);
+        await breathe();
+        if (disposed) return "fits";
+        // The widest view the visitor can ask for
+        camera.position.set(52, 40, 96);
+        camera.lookAt(10, 5, 2);
+        detail.update(camera, container.clientHeight || 600, true);
+        const wide = timePicture(() => renderer.render(scene, camera));
+        camera.position.copy(home.position);
+        camera.lookAt(home.target);
+        detail.reset();
+        results.push(Math.max(near, wide * 0.85));
+        await breathe();
+        if (disposed || results[n] <= 13.5 || performance.now() > deadline) break;
+      }
+      let best = results.findIndex((ms) => ms <= 14.5);
+      if (best < 0) best = results.findIndex((ms) => ms <= 28);
+      if (best < 0) best = results.length - 1;
+      settle(best, results[best]);
+      return measured > 34 ? "too much" : "fits";
+    };
+
+    /* Afterwards it keeps an eye on the pace, for phones that grow warm and slow down */
+    let late = 0;
+    let counted = 0;
+    let slowSpells = 0;
+    let lastDrawn = 0;
+    let calmFrom = 0;
+    let gapSum = 0;
+    const watchPace = (now: number) => {
+      const gap = now - lastDrawn;
+      lastDrawn = now;
+      if (now < calmFrom || gap > 400) return;
+      gapSum += gap;
+      if (gap > pace * every * 1.5) late++;
+      if (++counted < 60) return;
+      const [share, mean] = [late / counted, gapSum / counted];
+      late = counted = gapSum = 0;
+      slowSpells = share > 0.25 ? slowSpells + 1 : 0;
+      if (slowSpells < 2 || holding) return; // never change anything under the visitor's finger
+      slowSpells = 0;
+      calmFrom = now + 3000;
+      if (shadowMode === "live") {
+        shadowMode = "kept";
+        keepShadows();
+        if (!walkerSpots) addWalkerSpots();
+      } else if (level < plan.levels.length - 1) {
+        setLevel(level + 1);
+        if (!fixedTier) keepTier(tier, { level, ms: measured, evening: isEvening });
+      } else if (pace * (every + 1) <= 51) every++;
+      else if (tier !== "low" && !fixedTier) {
+        keepTier(lighter(tier));
+        if (mean > 75) setAttempt((a) => ({ n: a.n + 1, tier: lighter(tier) }));
+        calmFrom = Infinity;
+      }
+    };
+
+    let tick = 0;
+    let shownPictures = 0;
+    let shownAt = 0;
+    const loop = (now: number) => {
+      rafId = requestAnimationFrame(loop);
+      if (++tick % every) return;
+      if (hiddenAgain) {
+        detail.showAll(false);
+        hiddenAgain = false;
+      }
+      const t = performance.now();
+      animate(now);
+      watchPace(now);
+      if (showPerf && perfRef.current) {
+        shownPictures++;
+        if (now - shownAt > 500) {
+          const { calls, triangles } = renderer.info.render;
+          perfRef.current.textContent = `${tier} ${level + 1}/${plan.levels.length} · ${Math.round((shownPictures * 1000) / (now - shownAt))} fps (goal ${Math.round(1000 / (pace * every))}) · script ${(performance.now() - t).toFixed(1)} ms · picture ${measured.toFixed(1)} ms · ${renderer.getPixelRatio().toFixed(2)}x · ${calls} draws · ${Math.round(triangles / 1000)}k · loaded: ${stages.join(", ")} s · ${gpuName}`;
+          shownPictures = 0;
+          shownAt = now;
+        }
+      }
+      // Running well for a while: this device can take it
+      if (startedAt && now - startedAt > 6000) {
+        startedAt = 0;
+        settleStart();
+      }
+    };
+
+    sendPictures(renderer);
+    stage("built");
+    // The rest of the city, the sculpted figures and the sky light come from the network: wait a little for them,
+    // so the work they bring is done before the map is shown
+    const inTime = new Promise<void>((done) => setTimeout(done, 9000));
+    const murti = campus.root.getObjectByName("nilkanthVarni")?.userData.ready as Promise<void> | undefined;
+    void Promise.race([inTime, Promise.allSettled([cityIn, skyLight, loadStoneFigures(), murti, photosIn()])])
+      .then(async () => {
+        await breathe();
+        if (disposed) return;
+        stage("arrived");
+        prepare();
+        stage("ready");
+        await breathe();
+        if (disposed) return;
+        const verdict = await fitToDevice();
+        if (disposed) return;
+        if (verdict === "too much" && !fixedTier && tier !== "low") {
+          keepTier(lighter(tier));
+          setAttempt((a) => ({ n: a.n + 1, tier: lighter(tier) }));
+          return;
+        }
+        if (!fixedTier) keepTier(tier, { level, ms: measured, evening: isEvening });
+        stage("timed");
+        if (showPerf) console.info("[map]", tier, stages.join(" · "));
+        prevNow = lastDrawn = startedAt = performance.now();
+        calmFrom = startedAt + 2500;
+        rafId = requestAnimationFrame(loop);
+        setReady(true);
+      })
+      .catch((e: unknown) => {
+        if (disposed) return;
+        console.error("[map] could not be prepared", e);
+        if (tier === "low") return onUnavailableRef.current?.();
+        note3dFailure();
+        setAttempt((a) => ({ n: a.n + 1, tier: "low" }));
+      });
 
     return () => {
       cancelAnimationFrame(rafId);
       hall?.dispose();
+      setReady(false);
+      settleStart();
       cityLoad.abort();
       savedViewRef.current = { position: camera.position.clone(), target: controls.target.clone() };
       rajkotRef.current = null;
@@ -959,8 +1372,12 @@ export function CampusMap3D({
       renderer.domElement.removeEventListener("pointerdown", handlePointerDown);
       renderer.domElement.removeEventListener("pointerup", handlePointerUp);
       renderer.domElement.removeEventListener("webglcontextlost", handleContextLost);
-      renderer.domElement.removeEventListener("webglcontextrestored", handleContextRestored);
-      if (contextLossTimer) clearTimeout(contextLossTimer);
+      document.removeEventListener("visibilitychange", handleVisible);
+      stopRebuild();
+      clearTimeout(rebuildTimer);
+      controls.removeEventListener("start", handleHold);
+      controls.removeEventListener("end", handleLetGo);
+      controls.removeEventListener("change", handleGrab);
       controls.dispose();
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
@@ -969,14 +1386,16 @@ export function CampusMap3D({
           else obj.material.dispose();
         }
       });
+      disposeTextures();
       disposed = true;
       envTarget?.dispose();
       renderer.dispose();
+      renderer.forceContextLoss(); // or the old picture memory stays taken while the next scene is built
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [venues, isEvening, lowQuality]);
+  }, [venues, isEvening, tier, touch, fixedTier, gpuName, showPerf, armed, attempt.n]);
 
   useEffect(() => {
     const campus = campusRef.current;
@@ -991,7 +1410,7 @@ export function CampusMap3D({
       sprite.material.needsUpdate = true;
       oldTex?.dispose();
     });
-  }, [venues, activeStop, language, isEvening]);
+  }, [venues, activeStop, language, isEvening, armed, attempt]);
 
   useEffect(() => {
     rajkotRef.current?.labels.forEach((sprite, id) => {
@@ -1067,6 +1486,14 @@ export function CampusMap3D({
   return (
     <div className="relative w-full h-full overflow-hidden">
       <div ref={mountRef} className="relative z-0 w-full h-full overflow-hidden cursor-grab active:cursor-grabbing" />
+      {showPerf && (
+        <div ref={perfRef} className="pointer-events-none absolute inset-x-2 top-1/2 z-20 rounded bg-black/70 p-1.5 font-mono text-[10px] leading-snug text-lime-300" />
+      )}
+      {!ready && (
+        <div className="absolute inset-0 z-10">
+          <MapLoading language={language} />
+        </div>
+      )}
       {/* The city map's licence asks for this credit; phones carry it in the header menu instead */}
       <a
         href="https://www.openstreetmap.org/copyright"
@@ -1081,12 +1508,16 @@ export function CampusMap3D({
 
       {/* Camera views: a slim icon dock; names show on hover and to screen readers */}
       {!isKioskMode && (
-        <div className="absolute right-2 top-2 sm:right-3 sm:top-3 z-20 flex flex-col [@media(max-height:460px)]:flex-row gap-1 2xl:gap-1.5 rounded-xl border border-amber-400/30 bg-stone-950/82 p-1 sm:p-1.5 2xl:p-2 backdrop-blur-md shadow-xl">
+        <div className="absolute right-[max(0.5rem,env(safe-area-inset-right))] top-2 sm:top-3 z-20 flex flex-col max-sm:flex-row max-sm:gap-0.5 short:top-2 short:flex-row gap-1 2xl:gap-1.5 rounded-xl border border-amber-400/30 bg-stone-950/82 p-1 sm:p-1.5 2xl:p-2 backdrop-blur-md shadow-xl">
           {cameraButtons.map((btn) => (
             <button
               key={btn.id}
               type="button"
-              onClick={() => setCameraMode(btn.id)}
+              onClick={() => {
+                grabbedRef.current = false;
+                setGrabbed(false);
+                setCameraMode(btn.id);
+              }}
               title={language === "gu" ? btn.labelGu : btn.labelEn}
               aria-label={language === "gu" ? btn.labelGu : btn.labelEn}
               aria-pressed={cameraMode === btn.id}
@@ -1114,10 +1545,10 @@ export function CampusMap3D({
         </div>
       )}
 
-      {!isKioskMode && isFree(cameraMode) && (
+      {!isKioskMode && isFree(cameraMode) && !grabbed && (
         <>
-          {/* 360° free-roam pad: top left on phones and tablets, bottom right on wide screens, always clear of the cards */}
-          <div className="absolute left-2 top-2 sm:left-3 sm:top-3 lg:left-auto lg:top-auto lg:right-3 lg:bottom-20 z-20 flex items-center gap-1.5 rounded-2xl border border-amber-400/30 bg-stone-950/80 p-1.5 backdrop-blur-md shadow-xl select-none">
+          {/* 360° free-roam pad: under the view buttons on phones, top left on tablets, bottom right on wide screens, always clear of the cards */}
+          <div className="absolute left-2 top-16 sm:left-3 sm:top-3 lg:left-auto lg:top-auto lg:right-3 lg:bottom-20 short:left-auto short:top-auto short:right-[max(0.5rem,env(safe-area-inset-right))] short:bottom-3 z-20 flex items-center gap-1.5 rounded-2xl border border-amber-400/30 bg-stone-950/80 p-1.5 backdrop-blur-md shadow-xl select-none">
             <div className="grid grid-cols-3 gap-0.5">
               <div />
               <button

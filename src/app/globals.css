@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* A phone held sideways: wide, but only a few hundred pixels tall */
+@custom-variant short (@media (orientation: landscape) and (max-height: 500px));
+
 :root {
   --background: #020617;
   --foreground: #fffbeb;
@@ -25,6 +28,14 @@ body {
     min-height: 2.5rem;
     min-width: 2.5rem;
     touch-action: manipulation;
+  }
+}
+
+/* Blurring the map behind the cards means blurring it anew for every picture, which phones cannot keep up with */
+@media (pointer: coarse) {
+  .touch-ui [class*="backdrop-blur"] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

@@ -2,6 +2,7 @@ import { batchStatic } from "./batch3D";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { createDevoteeFigure3D, type WalkLimbs } from "@/components/three/buildCampusDevotees3D";
+import { canvasTexture } from "./textureStore";
 
 /**
  * Swamishri's decorated electric golf car, modelled on the BAPS vicharan car:
@@ -71,7 +72,7 @@ function createMandalaTexture(): THREE.CanvasTexture {
   petals(8, 8, 23, 5, "#db2777");
   ring(8, "#fbbf24");
 
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = canvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   return tex;
@@ -497,7 +498,7 @@ export function buildGolfCart3D(isEvening: boolean): BuiltGolfCart3D {
   sctx.fillRect(0, 0, 128, 128);
   const blob = new THREE.Mesh(
     new THREE.PlaneGeometry(2.3, 4.6),
-    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shadowCanvas), transparent: true, depthWrite: false })
+    new THREE.MeshBasicMaterial({ map: canvasTexture(shadowCanvas), transparent: true, depthWrite: false })
   );
   blob.rotation.x = -Math.PI / 2;
   blob.position.set(0, 0.02, 0);
