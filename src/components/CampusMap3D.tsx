@@ -532,6 +532,55 @@ export function CampusMap3D({
       desiredCamPos.lerp(onMandir(spot, mix(-31, -20.6, inside), mix(4, 2.15, inside), mix(8, MANDAP_Z, inside)), out);
       desiredLookAt.lerp(onMandir(spot, mix(-18, -15.25, inside), mix(2.4, 1.85, inside), MANDAP_Z), out);
     };
+    /** How much of the line from the car to a camera spot is free of walls and tree crowns, 0 to 1. */
+    const clearShare = (from: THREE.Vector3, x: number, y: number, z: number) => {
+      const [dx, dy, dz] = [x - from.x, y - 1.5, z - from.z];
+      const far = Math.hypot(dx, dy, dz);
+      for (let d = 2.6; d < far + 0.8; d += 0.45) {
+        const k = d / far;
+        const [px, py, pz] = [from.x + dx * k, 1.5 + dy * k, from.z + dz * k];
+        if (campus.walls.hits(px, py, pz)) return Math.min(1, (d - 2.6) / far);
+        // The nearer a tree stands to the lens, the more of the picture it covers
+        const wide = 0.9 + 0.9 * k;
+        if (py > 2.2 && py < 10 && campus.obstacles.some((o) => Math.hypot(px - o.x, pz - o.z) < o.r * wide)) return Math.min(1, (d - 2.6) / far);
+      }
+      return 1;
+    };
+    /**
+     * Where the camera stands by the parked car: as straight before the venue and as far back as it can with a
+     * free view of the car. Where trees or towers are in the way it comes closer first, then goes to the side.
+     */
+    let parkedKey = "";
+    let parkedTurn = 0;
+    let parkedSway = 0.55;
+    let parkedNear = 1;
+    const findParkedView = (key: string, car: THREE.Vector3, vx: number, vz: number, back: number, y: number, closest: number) => {
+      if (key === parkedKey) return;
+      parkedKey = key;
+      const step = Math.PI / 18;
+      let best = -Infinity;
+      for (const near of [1, 0.85, 0.7, 0.55, 0.45]) {
+        if (near < 1 && back * near < closest) continue;
+        const free = Array.from({ length: 36 }, (_, i) => {
+          const [c, n] = [Math.cos(i * step), Math.sin(i * step)];
+          const d = back * near;
+          return clearShare(car, car.x + (-vx * c + vz * n) * d, Math.max(3.4, y * near), car.z + (-vz * c - vx * n) * d);
+        });
+        for (const wide of [3, 2, 1]) {
+          for (let i = -18; i < 18; i++) {
+            let least = 1;
+            for (let k = -wide; k <= wide; k++) least = Math.min(least, free[(i + k + 72) % 36]);
+            const score = least * 10 + wide * 0.4 - Math.abs(i) * 0.3 - (1 - near) * 3;
+            if (score <= best) continue;
+            best = score;
+            parkedTurn = i * step;
+            parkedSway = wide * step;
+            parkedNear = near;
+          }
+        }
+      }
+    };
+    let chaseSide = 1;
     const roamFwd = new THREE.Vector3();
     const roamRight = new THREE.Vector3();
     const roamDelta = new THREE.Vector3();
@@ -858,11 +907,19 @@ export function CampusMap3D({
           const fit = THREE.MathUtils.clamp(1.35 / camera.aspect, 1, 1.8);
 
           if (isMovingRef.current || !stop) {
-            desiredCamPos
-              .copy(cartPos)
-              .addScaledVector(cartForward, -11 * fit)
-              .addScaledVector(outward, 6.5 * fit)
-              .add(new THREE.Vector3(0, 6.8 * fit, 0));
+            // Stay on the side it is on while the car can be seen from there, else the first side that is free
+            const chase = (side: number) =>
+              desiredCamPos
+                .copy(cartPos)
+                .addScaledVector(cartForward, -11 * fit)
+                .addScaledVector(outward, 6.5 * fit * side)
+                .setY(cartPos.y + 6.8 * fit);
+            const free = (side: number) => {
+              const c = chase(side);
+              return clearShare(cartPos, c.x, c.y, c.z) === 1;
+            };
+            if (!free(chaseSide)) chaseSide = [1, 0.5, 0, -0.5, -1].find(free) ?? 0;
+            chase(chaseSide);
             desiredLookAt
               .copy(cartPos)
               .addScaledVector(cartForward, 5)
@@ -874,19 +931,23 @@ export function CampusMap3D({
             if (toVenue.lengthSq() < 4) toVenue.copy(cartForward);
             toVenue.normalize();
             const isMandirStop = stop.venue.iconType === "mandir";
-            const sway = Math.sin(tSec * 0.16) * 0.55;
-            const back = (isMandirStop ? 17 : 13.5) * fit;
+            const fullBack = (isMandirStop ? 17 : 13.5) * fit;
+            const fullY = (isMandirStop ? 5.6 : 4.4) * fit + 0.4;
+            const parkedAt = [stop.venue.id, cartPos.x.toFixed(0), cartPos.z.toFixed(0), fit.toFixed(1)].join();
+            findParkedView(parkedAt, cartPos, toVenue.x, toVenue.z, fullBack, fullY, 8.6 * fit);
+            const back = fullBack * parkedNear;
+            const camY = Math.max(3.4, fullY * parkedNear);
+            const sway = parkedTurn + Math.sin(tSec * 0.16) * parkedSway;
             const cosS = Math.cos(sway);
             const sinS = Math.sin(sway);
             // camera stands opposite the venue, rotated a little over time
             const bx = -toVenue.x * cosS + toVenue.z * sinS;
             const bz = -toVenue.z * cosS - toVenue.x * sinS;
-            desiredCamPos.set(cartPos.x + bx * back, (isMandirStop ? 5.6 : 4.4) * fit + 0.4, cartPos.z + bz * back);
-            desiredLookAt.set(
-              cartPos.x * 0.72 + wx * 0.28,
-              isMandirStop ? 4.2 : 2.6,
-              cartPos.z * 0.72 + wz * 0.28
-            );
+            desiredCamPos.set(cartPos.x + bx * back, camY, cartPos.z + bz * back);
+            // A little toward the venue, but never so far that the car leaves the free part of the screen
+            const lean =
+              Math.min(Math.hypot(wx - cartPos.x, wz - cartPos.z) * 0.28, isMandirStop ? 4.5 : 2.5) * Math.max(0, Math.cos(sway));
+            desiredLookAt.set(cartPos.x + toVenue.x * lean, (isMandirStop ? 3.4 : 2.2) * parkedNear, cartPos.z + toVenue.z * lean);
             if (stop.venue.id === "abhishek-mandapam") {
               // Now by the car, now at the abhishek itself
               const t = tSec % 40;

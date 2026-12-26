@@ -318,7 +318,9 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
   blocks(52, 146, -92, -49, (x, z) => Math.abs((x - 66) * Math.cos(0.34) - (z + 12) * Math.sin(0.34)) < 18);
 
   batchStatic(group);
-  group.add(kalawad.group, buildVegetation(kalawad.plants.map((p) => ({ ...p, ...toScene(p.x, p.z) })), isEvening));
+  const roadPlants = kalawad.plants.map((p) => ({ ...p, ...toScene(p.x, p.z) }));
+  group.userData.plants = roadPlants;
+  group.add(kalawad.group, buildVegetation(roadPlants, isEvening));
   group.add(buildStreetLamps(kalawad.lamps.map((l) => ({ ...toScene(l.x, l.z), rotY: road.rot + l.rotY })), isEvening));
 
   /* ------------------------------------------------------------- traffic */
