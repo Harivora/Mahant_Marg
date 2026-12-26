@@ -8,7 +8,7 @@ interface MapErrorBoundaryProps {
   children: React.ReactNode;
 }
 
-/** Keeps a failing 3D map from taking the whole page down, so the 2D map can take over. */
+/** Keeps a failing 3D map from taking the whole page down, so a lighter one or the 2D map can take over. */
 export class MapErrorBoundary extends React.Component<MapErrorBoundaryProps, { failed: boolean }> {
   state = { failed: false };
 
@@ -17,7 +17,7 @@ export class MapErrorBoundary extends React.Component<MapErrorBoundaryProps, { f
   }
 
   componentDidCatch(error: unknown) {
-    console.error("[map] 3D view failed, switching to 2D", error);
+    console.error("[map] 3D view failed", error);
     this.props.onError();
   }
 

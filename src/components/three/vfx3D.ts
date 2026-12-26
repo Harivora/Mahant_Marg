@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { seededRandom } from "./environment3D";
+import { canvasTexture } from "./textureStore";
 
 export interface Vfx3D {
   group: THREE.Group;
@@ -16,7 +17,7 @@ function softDot(color = "255,255,255"): THREE.CanvasTexture {
   grad.addColorStop(1, `rgba(${color},0)`);
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
-  const t = new THREE.CanvasTexture(c);
+  const t = canvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }

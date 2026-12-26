@@ -3,6 +3,7 @@ import { SANKUL_TOP } from "./sankulFront3D";
 import { mergeTinted, tinted } from "./batch3D";
 import { box, type FacadeMaterials } from "./facade3D";
 import { seededRandom } from "./environment3D";
+import { canvasTexture } from "./textureStore";
 
 /** Pale broken-china mosaic, the usual finish of a terrace in Gujarat. */
 export function createTerraceMaterial(isEvening: boolean): THREE.MeshStandardMaterial {
@@ -27,7 +28,7 @@ export function createTerraceMaterial(isEvening: boolean): THREE.MeshStandardMat
       g.fill();
     }
   }
-  const t = new THREE.CanvasTexture(c);
+  const t = canvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;

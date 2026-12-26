@@ -20,6 +20,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import type { CampusVenue, FlattenedStop, UtsavDay } from "@/types/utsav";
+import { MapLoading } from "@/components/MapLoading";
 import {
   buildMandirCampus3D,
   createLabelSpriteTexture,
@@ -34,6 +35,9 @@ import { skipIdleLights } from "@/components/three/lighting3D";
 import { buildAmbientVfx, waveFlag } from "@/components/three/vfx3D";
 import { buildRajkot3D, CITY_LABELS, type Rajkot3D, type RajkotData } from "@/components/three/rajkot3D";
 import { moonAt, sunAt } from "@/lib/sun";
+import { packGeometry } from "@/components/three/packGeometry";
+import { disposeTextures, setTextureDetail } from "@/components/three/textureStore";
+import { note3dFailure, watch3dStart } from "@/lib/device";
 import { snapToPath, type MapGps } from "@/lib/gps";
 import { CAR_SPEED, driveEase, driveSeconds, locate, poseOf, type LiveSource } from "@/lib/schedule";
 
@@ -62,6 +66,8 @@ interface CampusMap3DProps {
   onTrainArrivedAtTarget?: (stop: FlattenedStop) => void;
   /** Cheaper rendering for weak devices: no shadows or antialiasing, 1x pixel ratio */
   lowQuality?: boolean;
+  /** Phones and tablets: smaller pictures, so the map fits in their memory */
+  saveMemory?: boolean;
   /** Called when WebGL cannot start or the graphics context is lost for good */
   onUnavailable?: () => void;
   /** When set, the car follows this schedule and ignores activeStop for movement */
@@ -90,7 +96,8 @@ export function CampusMap3D({
   onSelectVenue,
   onTrainMoveStateChange,
   onTrainArrivedAtTarget,
-  lowQuality = false,
+  lowQuality: weakDevice = false,
+  saveMemory = false,
   onUnavailable,
   live = null,
   gps = null,
@@ -98,6 +105,24 @@ export function CampusMap3D({
   const isEvening = theme === "evening";
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [cameraMode, setCameraMode] = useState<CameraViewMode>("follow");
+  /** The build blocks the page for some seconds, so it waits until the loading sign is on screen */
+  const [armed, setArmed] = useState(false);
+  /** The first picture is drawn */
+  const [ready, setReady] = useState(false);
+  /** Goes up when the graphics chip drops the map: the scene is then built again, lighter if it was too much */
+  const [attempt, setAttempt] = useState({ n: 0, lighter: false });
+  const lowQuality = weakDevice || attempt.lighter;
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const raf = requestAnimationFrame(() => {
+      timer = setTimeout(() => setArmed(true), 40);
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+    };
+  }, []);
 
   const cameraModeRef = useRef<CameraViewMode>("follow");
   const activeStopRef = useRef<FlattenedStop | null>(activeStop);
@@ -157,8 +182,11 @@ export function CampusMap3D({
 
   useEffect(() => {
     const container = mountRef.current;
-    if (!container) return;
+    if (!container || !armed) return;
 
+    const settleStart = watch3dStart();
+    disposeTextures(); // anything left by a build that broke off
+    setTextureDetail(!saveMemory ? "full" : lowQuality ? "small" : "compact");
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 600;
 
@@ -176,6 +204,7 @@ export function CampusMap3D({
     if (!renderer) {
       sky.mesh.geometry.dispose();
       (sky.mesh.material as THREE.Material).dispose();
+      settleStart();
       onUnavailableRef.current?.();
       return;
     }
@@ -203,19 +232,41 @@ export function CampusMap3D({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
 
-    // A lost graphics context usually comes back; if it does not, hand over to the 2D map.
-    let contextLossTimer: ReturnType<typeof setTimeout> | undefined;
+    // Phones take the graphics chip away from pages in the background, and from pages that ask too much of it.
+    // Its copy of every picture is gone then, so the scene is built again: as it was after a pause in the
+    // background, lighter after a failure in use, and the 2D map takes over if that fails too.
+    let shownSince = performance.now();
+    const handleVisible = () => {
+      if (document.visibilityState === "visible") shownSince = performance.now();
+    };
+    let rebuildTimer: ReturnType<typeof setTimeout> | undefined;
     const handleContextLost = (e: Event) => {
       e.preventDefault();
-      contextLossTimer = setTimeout(() => onUnavailableRef.current?.(), 4000);
+      cancelAnimationFrame(rafId);
+      const paused = document.visibilityState === "hidden" || (frame > 0 && performance.now() - shownSince < 1500);
+      const rebuild = () => {
+        if (document.visibilityState === "hidden") {
+          document.addEventListener("visibilitychange", rebuild, { once: true });
+          rebuildTimer = undefined;
+          return;
+        }
+        rebuildTimer = setTimeout(() => {
+          if (!paused) note3dFailure();
+          if (!paused && lowQuality) return onUnavailableRef.current?.();
+          setReady(false);
+          setAttempt((a) => ({ n: a.n + 1, lighter: a.lighter || !paused }));
+        }, 300);
+      };
+      stopRebuild = () => document.removeEventListener("visibilitychange", rebuild);
+      rebuild();
     };
-    const handleContextRestored = () => {
-      if (contextLossTimer) clearTimeout(contextLossTimer);
-      contextLossTimer = undefined;
-    };
+    let stopRebuild = () => {};
+    document.addEventListener("visibilitychange", handleVisible);
     renderer.domElement.addEventListener("webglcontextlost", handleContextLost);
-    renderer.domElement.addEventListener("webglcontextrestored", handleContextRestored);
 
+    let rafId = 0;
+    let frame = 0;
+    let startedAt = 0;
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
@@ -285,7 +336,7 @@ export function CampusMap3D({
     const sun = new THREE.DirectionalLight();
     sun.castShadow = !lowQuality;
     // Twice as fine on big screens, where soft-edged shadows would show
-    const shadowSize = Math.min(renderer.capabilities.maxTextureSize, Math.min(width, height) < 600 ? 2048 : 4096);
+    const shadowSize = Math.min(renderer.capabilities.maxTextureSize, saveMemory || Math.min(width, height) < 600 ? 2048 : 4096);
     sun.shadow.mapSize.set(shadowSize, shadowSize);
     sun.shadow.camera.near = 20;
     sun.shadow.camera.far = 420;
@@ -302,6 +353,9 @@ export function CampusMap3D({
     const campus = buildMandirCampus3D(venues, isEvening, lowQuality);
     scene.add(campus.root);
     campusRef.current = campus;
+
+    const flags = new Set<THREE.Object3D>(campus.animatedFlags); // their cloth is reshaped every frame
+    if (saveMemory) packGeometry(campus.root, flags);
 
     const cart = buildGolfCart3D(isEvening);
     scene.add(cart.root);
@@ -342,6 +396,10 @@ export function CampusMap3D({
           house: campus.city.house,
           label: (text, strong) => createLabelSpriteTexture(text, "", strong, isEvening),
         });
+        if (saveMemory) {
+          packGeometry(campus.root, flags);
+          packGeometry(rajkot.group);
+        }
         rajkotRef.current = rajkot;
         scene.add(rajkot.group);
         setCityReady((n) => n + 1);
@@ -417,14 +475,13 @@ export function CampusMap3D({
       camera.aspect = w / h;
       // Keep the subject in the part of the screen the cards leave free
       if (w < h) camera.setViewOffset(w, h, 0, h * 0.15, w, h);
-      else if (h < 460) camera.setViewOffset(w, h, -w * 0.16, 0, w, h);
+      else if (h < 460) camera.setViewOffset(w, h, -Math.min(w * 0.22, 160), 0, w, h); // clear of the left column
       else camera.clearViewOffset();
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     });
     ro.observe(container);
 
-    let rafId = 0;
     let mandirSince = 0;
     const cameraBefore = new THREE.Vector3();
     const cameraSafe = new THREE.Vector3(); // where the camera last stood, clear of walls
@@ -438,7 +495,6 @@ export function CampusMap3D({
       const p = campus.trackCurve.getPointAt(i / 900);
       return { x: p.x, y: p.z };
     });
-    let frame = 0;
     // Street traffic and people are drawn only where the camera looks
     const viewMatrix = new THREE.Matrix4();
     const viewFrustum = new THREE.Frustum();
@@ -839,8 +895,10 @@ export function CampusMap3D({
             }
           }
 
-          camera.position.lerp(desiredCamPos, 1 - Math.exp(-3.2 * dt));
-          controls.target.lerp(desiredLookAt, 1 - Math.exp(-4.0 * dt));
+          // Phones open right at the car: flying in would show empty paving for seconds on a slow one
+          const arrive = saveMemory && frame < 2;
+          camera.position.lerp(desiredCamPos, arrive ? 1 : 1 - Math.exp(-3.2 * dt));
+          controls.target.lerp(desiredLookAt, arrive ? 1 : 1 - Math.exp(-4.0 * dt));
           // keep the lens out of tree canopies
           for (const o of campus.obstacles) {
             const dx = camera.position.x - o.x;
@@ -890,6 +948,15 @@ export function CampusMap3D({
       // Shadows keep up with the moving car; when it is parked a slower pace looks the same
       renderer.shadowMap.needsUpdate = frame++ % (isMovingRef.current ? shadowEvery : 4) === 0;
       renderer.render(scene, camera);
+      if (frame === 2) {
+        startedAt = now;
+        setReady(true);
+      }
+      // Running well for a while with the city in place: this device can take it
+      if (startedAt && now - startedAt > 6000 && (rajkot || now - startedAt > 20000)) {
+        startedAt = 0;
+        settleStart();
+      }
       rafId = requestAnimationFrame(animate);
     };
 
@@ -897,6 +964,7 @@ export function CampusMap3D({
 
     return () => {
       cancelAnimationFrame(rafId);
+      settleStart();
       cityLoad.abort();
       savedViewRef.current = { position: camera.position.clone(), target: controls.target.clone() };
       rajkotRef.current = null;
@@ -907,8 +975,9 @@ export function CampusMap3D({
       renderer.domElement.removeEventListener("pointerdown", handlePointerDown);
       renderer.domElement.removeEventListener("pointerup", handlePointerUp);
       renderer.domElement.removeEventListener("webglcontextlost", handleContextLost);
-      renderer.domElement.removeEventListener("webglcontextrestored", handleContextRestored);
-      if (contextLossTimer) clearTimeout(contextLossTimer);
+      document.removeEventListener("visibilitychange", handleVisible);
+      stopRebuild();
+      clearTimeout(rebuildTimer);
       controls.dispose();
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
@@ -917,14 +986,16 @@ export function CampusMap3D({
           else obj.material.dispose();
         }
       });
+      disposeTextures();
       disposed = true;
       envTarget?.dispose();
       renderer.dispose();
+      renderer.forceContextLoss(); // or the old picture memory stays taken while the next scene is built
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [venues, isEvening, lowQuality]);
+  }, [venues, isEvening, lowQuality, saveMemory, armed, attempt.n]);
 
   useEffect(() => {
     const campus = campusRef.current;
@@ -939,7 +1010,7 @@ export function CampusMap3D({
       sprite.material.needsUpdate = true;
       oldTex?.dispose();
     });
-  }, [venues, activeStop, language, isEvening]);
+  }, [venues, activeStop, language, isEvening, armed, attempt]);
 
   useEffect(() => {
     rajkotRef.current?.labels.forEach((sprite, id) => {
@@ -1014,6 +1085,11 @@ export function CampusMap3D({
   return (
     <div className="relative w-full h-full overflow-hidden">
       <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+      {!ready && (
+        <div className="absolute inset-0 z-10">
+          <MapLoading language={language} />
+        </div>
+      )}
       {/* The city map's licence asks for this credit; phones carry it in the header menu instead */}
       <a
         href="https://www.openstreetmap.org/copyright"
@@ -1028,7 +1104,7 @@ export function CampusMap3D({
 
       {/* Camera views: a slim icon dock; names show on hover and to screen readers */}
       {!isKioskMode && (
-        <div className="absolute right-2 top-2 sm:right-3 sm:top-3 z-20 flex flex-col [@media(max-height:460px)]:flex-row gap-1 2xl:gap-1.5 rounded-xl border border-amber-400/30 bg-stone-950/82 p-1 sm:p-1.5 2xl:p-2 backdrop-blur-md shadow-xl">
+        <div className="absolute right-[max(0.5rem,env(safe-area-inset-right))] top-2 sm:top-3 z-20 flex flex-col max-sm:flex-row max-sm:gap-0.5 short:top-2 short:flex-row gap-1 2xl:gap-1.5 rounded-xl border border-amber-400/30 bg-stone-950/82 p-1 sm:p-1.5 2xl:p-2 backdrop-blur-md shadow-xl">
           {cameraButtons.map((btn) => (
             <button
               key={btn.id}
@@ -1063,8 +1139,8 @@ export function CampusMap3D({
 
       {!isKioskMode && isFree(cameraMode) && (
         <>
-          {/* 360° free-roam pad: top left on phones and tablets, bottom right on wide screens, always clear of the cards */}
-          <div className="absolute left-2 top-2 sm:left-3 sm:top-3 lg:left-auto lg:top-auto lg:right-3 lg:bottom-20 z-20 flex items-center gap-1.5 rounded-2xl border border-amber-400/30 bg-stone-950/80 p-1.5 backdrop-blur-md shadow-xl select-none">
+          {/* 360° free-roam pad: under the view buttons on phones, top left on tablets, bottom right on wide screens, always clear of the cards */}
+          <div className="absolute left-2 top-16 sm:left-3 sm:top-3 lg:left-auto lg:top-auto lg:right-3 lg:bottom-20 short:left-auto short:top-auto short:right-[max(0.5rem,env(safe-area-inset-right))] short:bottom-3 z-20 flex items-center gap-1.5 rounded-2xl border border-amber-400/30 bg-stone-950/80 p-1.5 backdrop-blur-md shadow-xl select-none">
             <div className="grid grid-cols-3 gap-0.5">
               <div />
               <button

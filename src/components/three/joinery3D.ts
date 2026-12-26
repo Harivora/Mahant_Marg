@@ -97,7 +97,7 @@ function teakLeafMaps() {
     for (let k = 0; k < 7; k++) stud(18 + (k * (S - 36)) / 6, y, 12, 6.5);
   }
   for (const y of [15, S - 15]) for (let k = 0; k < 7; k++) stud(18 + (k * (S - 36)) / 6, y, 12, 6.5);
-  doorLeaf = { map: texture(cc, true), normalMap: normalFromHeight(height, 2.6) };
+  doorLeaf = { map: texture(cc, true, true), normalMap: normalFromHeight(height, 2.6, true) };
   return doorLeaf;
 }
 

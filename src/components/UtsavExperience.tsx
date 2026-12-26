@@ -18,6 +18,7 @@ import type { CampusVenue, FlattenedStop, UtsavDataset } from "@/types/utsav";
 import { flattenUtsavStops } from "@/lib/flatten";
 import { toGujaratiDigits } from "@/lib/gujarati";
 import { buildSchedule, demoLimitAt, istDateISO, locate, loopShareBetween, type LiveSource } from "@/lib/schedule";
+import { forgive3dFailures, note3dFailure, readDevice, type DeviceProfile } from "@/lib/device";
 import { isAfterDark } from "@/lib/sun";
 import { useLiveClock } from "@/lib/useLiveClock";
 import { fitGpsToCanvas, OFF_PATH_VENUE, type LiveGps, type MapGps } from "@/lib/gps";
@@ -30,6 +31,7 @@ import {
 } from "@/lib/audio";
 import { CampusMap2D } from "@/components/CampusMap2D";
 import { MapErrorBoundary } from "@/components/MapErrorBoundary";
+import { MapLoading } from "@/components/MapLoading";
 import { ShareQrModal } from "@/components/ShareQrModal";
 import { LiveCard } from "@/components/LiveCard";
 import { DemoClockPanel } from "@/components/DemoClockPanel";
@@ -60,41 +62,6 @@ function subscribeNever() {
   return () => {};
 }
 
-let cachedDeviceProfile: string | null = null;
-
-/**
- * Decides 3D or 2D and the quality level once, from the browser.
- * Override in the address with ?view=2d and ?quality=low or ?quality=high.
- */
-function readDeviceProfile(): string {
-  if (cachedDeviceProfile !== null) return cachedDeviceProfile;
-  const params = new URLSearchParams(window.location.search);
-  const nav = navigator as Navigator & { deviceMemory?: number };
-  const weakDevice = (nav.hardwareConcurrency ?? 8) <= 2 || (nav.deviceMemory ?? 8) <= 2;
-  const quality = params.get("quality");
-  const low = quality === "low" ? true : quality === "high" ? false : weakDevice;
-
-  let webgl = false;
-  try {
-    const probe = document.createElement("canvas");
-    const gl = probe.getContext("webgl2") || probe.getContext("webgl");
-    webgl = Boolean(gl);
-    gl?.getExtension("WEBGL_lose_context")?.loseContext();
-  } catch {
-    webgl = false;
-  }
-  cachedDeviceProfile = `${webgl ? 1 : 0}${low ? 1 : 0}${params.get("view") === "2d" ? 1 : 0}`;
-  return cachedDeviceProfile;
-}
-
-function MapLoading() {
-  return (
-    <div className="h-full w-full flex items-center justify-center text-xs font-bold text-amber-700/80">
-      Loading 3D campus...
-    </div>
-  );
-}
-
 // The 3D engine is large, so it loads only when the 3D view is actually shown.
 const CampusMap3D = dynamic(() => import("@/components/CampusMap3D").then((m) => m.CampusMap3D), {
   ssr: false,
@@ -107,14 +74,20 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
   // Sound and voice always start OFF. Narration only plays when "Listen" is pressed.
   const [soundOn, setSoundOn] = useState<boolean>(false);
   const [isKioskMode, setIsKioskMode] = useState<boolean>(false);
-  const [viewChoice, setViewChoice] = useState<"3d" | "2d">("3d");
+  const [viewChoice, setViewChoice] = useState<"3d" | "2d" | null>(null);
   const [failed3d, setFailed3d] = useState<boolean>(false);
-  // "" on the server and before the browser is read, then "<webgl><low><force2d>" such as "110"
-  const deviceProfile = useSyncExternalStore(subscribeNever, readDeviceProfile, () => "");
-  const deviceChecked = deviceProfile !== "";
-  const webglOk = !failed3d && (!deviceChecked || deviceProfile[0] === "1");
-  const lowQuality = deviceProfile[1] === "1";
-  const viewDimension: "3d" | "2d" = !webglOk || deviceProfile[2] === "1" ? "2d" : viewChoice;
+  // null on the server and before the browser is read
+  const device = useSyncExternalStore<DeviceProfile | null>(subscribeNever, readDevice, () => null);
+  const webgl = device?.webgl ?? true;
+  const viewDimension: "3d" | "2d" =
+    !webgl || failed3d ? "2d" : viewChoice ?? (device?.start2d ? "2d" : "3d");
+  // The scene could not even be built: try the lighter one once, then the flat map
+  const [mapTry, setMapTry] = useState<number>(0);
+  const handleMapError = () => {
+    if (device?.low) return setFailed3d(true);
+    note3dFailure();
+    setMapTry((n) => n + 1);
+  };
   const [showQr, setShowQr] = useState<boolean>(false);
   const [showDemo, setShowDemo] = useState<boolean>(false);
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
@@ -339,7 +312,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
   }, []);
 
   const todayISO = istDateISO(clock.nowMs);
-  const showDemoPrompt = !browsing && liveState.phase === "before" && clock.mode === "live" && !showDemo;
+  const showDemoPrompt = !browsing && liveState.phase === "before" && clock.mode === "live" && !showDemo && !detailsOpen;
 
   const iconBtn = `inline-flex items-center justify-center gap-1 rounded-xl border h-9 min-w-9 px-2 text-xs font-bold max-sm:h-14 max-sm:flex-col max-sm:text-[10px] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${ui.chip}`;
 
@@ -372,14 +345,14 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
   return (
     <div
       ref={containerRef}
-      className={`touch-ui relative flex h-dvh w-full flex-col overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] transition-colors duration-500 ${
+      className={`touch-ui relative flex h-dvh w-full flex-col overflow-hidden transition-colors duration-500 ${
         isEvening ? "bg-[#130d19] text-[#fdf6ea]" : "bg-[#fbf3e4] text-[#3b1814]"
       }`}
     >
       {/* Header */}
       {!isKioskMode ? (
         <header
-          className={`relative z-40 flex shrink-0 items-center justify-between gap-2 border-b px-3 pb-1.5 pt-[max(0.4rem,env(safe-area-inset-top))] sm:px-4 [@media(max-height:500px)]:py-1 ${
+          className={`relative z-40 flex shrink-0 items-center justify-between gap-2 border-b pb-1.5 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.4rem,env(safe-area-inset-top))] short:py-0.5 ${
             isEvening ? "bg-[#1a1222]/95 border-amber-500/20" : "bg-[#f6e4c8]/95 border-amber-800/20"
           }`}
         >
@@ -436,10 +409,16 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
             </button>
             <button
               type="button"
-              onClick={() => setViewChoice(viewDimension === "3d" ? "2d" : "3d")}
+              onClick={() => {
+                if (viewDimension === "3d") return setViewChoice("2d");
+                // Asked for by hand, so 3D gets another try even after it failed
+                forgive3dFailures();
+                setFailed3d(false);
+                setViewChoice("3d");
+              }}
               className={`${iconBtn} ${viewDimension === "3d" ? ui.chipActive : ""}`}
-              disabled={!webglOk}
-              title={webglOk ? t("Switch 3D / 2D", "3D / 2D બદલો") : t("3D is not supported on this device", "આ ઉપકરણ પર 3D ઉપલબ્ધ નથી")}
+              disabled={!webgl}
+              title={webgl ? t("Switch 3D / 2D", "3D / 2D બદલો") : t("3D is not supported on this device", "આ ઉપકરણ પર 3D ઉપલબ્ધ નથી")}
             >
               <Box className="w-3.5 h-3.5" />
               <span>{viewDimension === "3d" ? "3D" : "2D"}</span>
@@ -491,7 +470,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
           </div>
         </header>
       ) : (
-        <div className="pointer-events-none absolute left-3 right-3 top-3 z-40 flex items-center justify-between gap-2 sm:gap-3">
+        <div className="pointer-events-none absolute left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] top-[max(0.75rem,env(safe-area-inset-top))] z-40 flex items-center justify-between gap-2 sm:gap-3">
           <div className="pointer-events-auto flex min-w-0 items-center gap-2 rounded-full border border-amber-400/40 bg-stone-950/85 px-3 py-2 sm:px-4 text-xs font-bold text-amber-200 shadow-xl backdrop-blur-md sm:text-sm 2xl:text-base">
             <span className="max-sm:hidden">{isGu ? dataset.config.siteTitleGu : dataset.config.siteTitleEn}</span>
             {liveBadge}
@@ -528,13 +507,13 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
 
       {/* Map fills all remaining space */}
       <main className="relative min-h-0 flex-1 overflow-hidden">
-        {viewDimension === "3d" && webglOk ? (
-          deviceChecked ? (
-            <MapErrorBoundary onError={() => setFailed3d(true)}>
-              <CampusMap3D {...mapCommon} lowQuality={lowQuality} onUnavailable={() => setFailed3d(true)} />
+        {viewDimension === "3d" ? (
+          device ? (
+            <MapErrorBoundary key={mapTry} onError={handleMapError}>
+              <CampusMap3D {...mapCommon} lowQuality={device.low} saveMemory={device.touch} onUnavailable={() => setFailed3d(true)} />
             </MapErrorBoundary>
           ) : (
-            <MapLoading />
+            <MapLoading language={language} />
           )
         ) : (
           <CampusMap2D {...mapCommon} />
@@ -543,7 +522,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
 
       {/* Kiosk lower third */}
       {isKioskMode && shownStop && (
-        <div className="absolute inset-x-3 bottom-3 z-30 flex flex-col justify-between gap-3 rounded-2xl border border-amber-400/40 bg-[#17111e]/92 px-5 py-4 text-[#fdf6ea] shadow-2xl backdrop-blur-xl sm:flex-row sm:items-center 2xl:px-10 2xl:py-6">
+        <div className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] z-30 flex flex-col justify-between gap-3 short:py-2 rounded-2xl border border-amber-400/40 bg-[#17111e]/92 px-5 py-4 text-[#fdf6ea] shadow-2xl backdrop-blur-xl sm:flex-row sm:items-center 2xl:px-10 2xl:py-6">
           <div className="min-w-0 space-y-1">
             <div className={`text-xs font-extrabold text-amber-400 sm:text-sm 2xl:text-base ${isGu ? "" : "uppercase tracking-wider"}`}>
               {liveState.phase === "session"
@@ -554,7 +533,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
               {" · "}
               {isGu ? shownStop.venue.nameGu : shownStop.venue.nameEn}
             </div>
-            <div className="text-xl font-extrabold leading-tight sm:text-3xl 2xl:text-5xl">
+            <div className="text-xl font-extrabold leading-tight sm:text-3xl short:text-lg! 2xl:text-5xl">
               {isGu ? shownStop.session.eventNameGu : shownStop.session.eventNameEn}
             </div>
           </div>
@@ -570,14 +549,10 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
 
       {/* Bottom stack: demo clock, card and day strip, floating over a map that fills the screen */}
       {!isKioskMode && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col gap-2 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-3 sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          {/* Phones held sideways are too short to stack the demo clock on the card, so they sit side by side */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col gap-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] short:right-auto short:w-[calc(19rem+max(0.5rem,env(safe-area-inset-left)))] short:gap-1.5 short:pb-2 short:pr-0">
+          {/* Phones held sideways: one slim column on the left, the rest of the screen is for the map */}
           <div
-            className={`pointer-events-none flex w-full max-w-md flex-col gap-2 landscape:max-w-[22rem] ${
-              showDemo
-                ? "[@media(max-height:500px)]:max-w-[46rem]! [@media(max-height:500px)]:flex-row-reverse [@media(max-height:500px)]:items-end [@media(max-height:500px)]:*:min-w-0 [@media(max-height:500px)]:*:flex-1"
-                : ""
-            }`}
+            className="pointer-events-none flex w-full max-w-md flex-col gap-2 landscape:max-w-[22rem] short:gap-1.5"
           >
             {showDemoPrompt && (
               <button
@@ -616,14 +591,17 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
               onBackToLive={() => setBrowseIdx(null)}
             />
           </div>
-          <DayStrip
-            days={daysSorted}
-            activeDayId={activeDay?.id ?? null}
-            todayISO={todayISO}
-            language={language}
-            theme={theme}
-            onSelectDay={handleSelectDay}
-          />
+          {/* The demo clock has its own day list, so sideways it takes the strip's place */}
+          <div className={showDemo ? "short:hidden" : ""}>
+            <DayStrip
+              days={daysSorted}
+              activeDayId={activeDay?.id ?? null}
+              todayISO={todayISO}
+              language={language}
+              theme={theme}
+              onSelectDay={handleSelectDay}
+            />
+          </div>
         </div>
       )}
 

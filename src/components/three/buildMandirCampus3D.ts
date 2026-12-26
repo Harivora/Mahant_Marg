@@ -48,6 +48,7 @@ import {
   handrail,
   type FacadeMaterials,
 } from "./facade3D";
+import { canvasTexture } from "./textureStore";
 
 import {
   addRoadsides,
@@ -95,7 +96,7 @@ function createSignTexture(text: string, bg: string, fg: string, aspect: number)
     size -= 4;
   } while (size > 40 && ctx.measureText(text).width > canvas.width - 180);
   ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 8);
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = canvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   return tex;
@@ -146,7 +147,7 @@ export function createLabelSpriteTexture(
   const fullText = badge ? `${label}  [${badge}]` : label;
   ctx.fillText(fullText, 256, 65);
 
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = canvasTexture(canvas, { most: 512 * 128 });
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }

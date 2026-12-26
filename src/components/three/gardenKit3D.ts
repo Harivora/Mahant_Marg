@@ -4,6 +4,7 @@ import { seededRandom } from "./environment3D";
 import { innerUv, leafSprays, type LeafMass } from "./foliage3D";
 import { normalFromHeight, canvas, texture, S } from "./materials3D";
 import { turned, type Ring } from "./mandir3D";
+import { canvasTexture } from "./textureStore";
 
 export type RGB = [number, number, number];
 /** Leaf colours seen in the Mandir's garden. */
@@ -311,7 +312,7 @@ export function jaliTexture(kind: Jali, solid: string, hole: string | null): THR
       }
     }
   }
-  const t = new THREE.CanvasTexture(c);
+  const t = canvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;

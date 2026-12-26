@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeTinted, tinted } from "./batch3D";
 import { seededRandom } from "./environment3D";
 import { SignSheet, type SignLine, type SignSpec } from "./signs3D";
+import { canvasTexture } from "./textureStore";
 
 /** `u` is metres along Kalawad Road from the garden at Kotecha Circle toward the Mandir; this gives its place in the scene's road frame. */
 export const at = (u: number) => -395.5 + u;
@@ -308,7 +309,7 @@ export function createStreetKit({ isEvening, lowQuality, seed }: { isEvening: bo
       pen.fillStyle = "rgba(70,58,46,0.3)";
       pen.fillRect(0, r * 32 + 30, 256, 2);
     }
-    const slabMap = new THREE.CanvasTexture(slabs);
+    const slabMap = canvasTexture(slabs);
     slabMap.wrapS = slabMap.wrapT = THREE.RepeatWrapping;
     slabMap.repeat.set(0.5, 0.5);
     slabMap.colorSpace = THREE.SRGBColorSpace;

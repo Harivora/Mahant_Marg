@@ -19,6 +19,12 @@ Interactive 2D campus railway timeline celebrating **Param Pujya Mahant Swami Ma
 4. The map snaps the car onto the paved path. With no signal for 30 seconds it goes back to the timetable. The demo clock ignores GPS.
 On Vercel, Upstash Redis is required so every server instance sees the same position.
 
+## Phones and tablets
+Browsers on phones give a page far less memory than a computer, and close the tab when it asks for too much. So on touch devices the same 3D scene is stored in much less memory (`src/lib/device.ts`, `three/textureStore.ts`, `three/packGeometry.ts`):
+- Make every canvas picture with `canvasTexture()`, never `new THREE.CanvasTexture()`. It shrinks big pictures on phones and frees the canvas once the graphics chip has it.
+- If the phone drops the 3D map, it is built again in a lighter form; if that fails too, the 2D map takes over. The 3D/2D button tries 3D again.
+- Try it by hand: `?quality=low`, `?quality=high`, `?view=2d`.
+
 ## Tests
 ```bash
 npm test   # schedule engine: where the car is at any moment

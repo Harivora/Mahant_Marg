@@ -9,6 +9,7 @@ import { courses, domeGeometry, Masonry, moved, ngon, rect, turned, type P2, typ
 import { SignSheet, type SignSpec } from "./signs3D";
 import { coarser, loadStoneFigures } from "./stoneFigures3D";
 import { buildGlowSprites } from "./vfx3D";
+import { canvasTexture } from "./textureStore";
 
 /**
  * What stands round the Mandir, from photographs taken there: the Charanarvind between two tall carved
@@ -217,7 +218,7 @@ function solesTexture(): THREE.CanvasTexture {
   path(0.19, 0.25, [[-14, -36], [14, -36], [9, -22], [28, 4], [16, 34], [-16, 34], [-28, 4], [-9, -22]]);
   // The tilak on His right toe
   path(0.13, 0.55, [[0, -34], [13, 4], [0, 18], [-13, 4]], true, true);
-  const t = new THREE.CanvasTexture(c);
+  const t = canvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;

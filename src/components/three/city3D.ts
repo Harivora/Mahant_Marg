@@ -9,6 +9,7 @@ import { AWAY, buildKalawad3D, KALAWAD_FROM, ROUND, roadDip, TOWARD } from "./ka
 import { buildStreetLife } from "./streetLife3D";
 import { busGeometry, carGeometry, rickshawGeometry, scooterGeometry, scooterMat, scooterStand } from "./vehicles3D";
 import { HOUSE_SHAPES, ribbon, type RajkotData } from "./rajkot3D";
+import { canvasTexture, freeCanvas } from "./textureStore";
 
 /** Metres covered by one repeat of a facade texture: 4 bays by 4 floors. */
 const TILE = 12.8;
@@ -30,7 +31,7 @@ function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContex
 }
 
 function toTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
-  const t = new THREE.CanvasTexture(c);
+  const t = canvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
@@ -106,6 +107,7 @@ function facadeMaterial(style: number, isEvening: boolean): THREE.MeshStandardMa
       g.fillRect(x, y + cell - 4, cell, 4);
     }
   }
+  if (!isEvening) freeCanvas(e);
   return new THREE.MeshStandardMaterial({
     map: toTexture(c),
     roughness: 0.9,
@@ -161,6 +163,7 @@ function shopMaterial(isEvening: boolean): THREE.MeshStandardMaterial {
       for (let y = 84; y < 256; y += 10) g.fillRect(x + 18, y, 220, 3);
     }
   });
+  if (!isEvening) freeCanvas(e);
   return new THREE.MeshStandardMaterial({
     map: toTexture(c),
     roughness: 0.85,

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { canvasTexture } from "./textureStore";
 
 /**
  * Paved stone path for Swamishri's golf car, following the campus loop at the curve's own height.
@@ -49,7 +50,7 @@ function createPaverTexture(isEvening: boolean): THREE.CanvasTexture {
     img.data[i + 2] += n;
   }
   ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = canvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -94,7 +95,7 @@ export function createRangoliTexture(): THREE.CanvasTexture {
   petals(8, 22, 58, 12, "#dc2626");
   ring(22, "#fff7ed");
   ring(10, "#f59e0b");
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = canvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   return tex;

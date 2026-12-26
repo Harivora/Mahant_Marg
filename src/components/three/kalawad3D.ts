@@ -3,6 +3,7 @@ import { mergeTinted, tinted, type Placement3D } from "./batch3D";
 import { createAsphaltTexture, type LampPlacement, type PlantPlacement } from "./environment3D";
 import type { SignSpec } from "./signs3D";
 import { at, createStreetKit, flat, one, two, type Block, type Shopfront } from "./streetKit3D";
+import { canvasTexture } from "./textureStore";
 
 /**
  * Kalawad Road from the end of the Kotecha Circle shops, past the Mandir and through the railway underpass
@@ -491,7 +492,7 @@ export function buildKalawad3D({ isEvening, lowQuality }: { isEvening: boolean; 
     for (let f = -2; f <= 2; f++) { pen.beginPath(); pen.ellipse(860 + s * 24 + f * 7, 112 + Math.abs(f) * 4, 3.4, 17, f * 0.12, 0, 7); pen.fill(); }
     pen.fillStyle = "#7a2f22"; pen.beginPath(); pen.arc(860 + s * 20, 146, 6, 0, 7); pen.fill();
   }
-  const paintMap = new THREE.CanvasTexture(paint);
+  const paintMap = canvasTexture(paint);
   paintMap.wrapS = THREE.RepeatWrapping;
   paintMap.colorSpace = THREE.SRGBColorSpace;
   paintMap.anisotropy = 8;

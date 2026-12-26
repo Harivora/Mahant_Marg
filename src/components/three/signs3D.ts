@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { canvasTexture, savesMemory } from "./textureStore";
 
 export interface SignLine {
   text: string;
@@ -27,19 +28,33 @@ export interface SignSpec {
 
 /** All shop signs share one picture, so a whole street of them costs one draw call. */
 export class SignSheet {
-  private readonly pen: CanvasRenderingContext2D;
+  private pen: CanvasRenderingContext2D | null = null;
+  private picture: THREE.CanvasTexture | null = null;
+  private readonly size: number;
   private readonly known = new Map<string, [number, number, number, number]>();
   /** Rows of pictures: top edge, height, and how far along each is filled */
   private readonly rows: Array<{ y: number; h: number; x: number }> = [];
-  readonly texture: THREE.CanvasTexture;
 
-  constructor(private readonly size: number) {
+  /** `size` is the picture's width on a big screen; phones get half */
+  constructor(size: number) {
+    this.size = savesMemory() ? size / 2 : size;
+  }
+
+  /** The canvas is made for the first sign, so a sheet without any costs nothing. */
+  private open(): CanvasRenderingContext2D {
+    if (this.pen) return this.pen;
     const c = document.createElement("canvas");
-    c.width = c.height = size;
+    c.width = c.height = this.size;
     this.pen = c.getContext("2d")!;
-    this.texture = new THREE.CanvasTexture(c);
-    this.texture.colorSpace = THREE.SRGBColorSpace;
-    this.texture.anisotropy = 8;
+    this.picture = canvasTexture(c, { open: true });
+    this.picture.colorSpace = THREE.SRGBColorSpace;
+    this.picture.anisotropy = 8;
+    return this.pen;
+  }
+
+  get texture(): THREE.CanvasTexture {
+    this.open();
+    return this.picture!;
   }
 
   /** Share of the picture in use */
@@ -64,7 +79,7 @@ export class SignSheet {
   }
 
   private draw({ w, h, bg, lines, border, art }: SignSpec, density: number): [number, number, number, number] {
-    const g = this.pen;
+    const g = this.open();
     const scale = (this.size / 4096) * density * Math.min(110, 760 / w, 420 / h);
     const pw = Math.ceil(w * scale);
     const ph = Math.ceil(h * scale);
