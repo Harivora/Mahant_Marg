@@ -23,6 +23,11 @@ const AISLE = 6.4; // ceiling height over the sides
 const SCREEN = { w: 6.9, h: 3.88, x: 14.8, y: 4.12, z: FRONT - 0.14 };
 const PX = 1280;
 const STEP = { from: -9, deep: 3.5, high: 0.2 };
+/** The men's doors, one in each side wall beside their part of the hall */
+const BAY = (BACK - FRONT) / 11;
+const MEN_DOOR = FRONT + 4.5 * BAY;
+const DOOR = { half: 1.12, h: 2.55 };
+const LANDING = { half: 1.7, deep: 1.7 };
 /** Height of the floor: flat before the stage, then up in wide steps to the back wall. */
 const floorAt = (z: number) => Math.max(0, Math.floor((z - STEP.from) / STEP.deep) + 1) * STEP.high;
 
@@ -30,7 +35,7 @@ export interface Sabhagruh3D extends Room3D {
   setVideo: (link: string | undefined) => void;
   /** How full the hall is, 0 to 1. People come in one after another and sit down. */
   setFill: (fill: number, open: boolean) => void;
-  /** The visitor's own figure comes in by the back door, walks to a free place and sits down. */
+  /** The visitor's own figure comes in by the door, walks to a free place and sits down. */
   welcome: (who: Visitor) => void;
   /** The visitor has sat down */
   settled: () => boolean;
@@ -282,6 +287,77 @@ export function buildSabhagruh3D(o: { overlay: HTMLElement; dom: HTMLElement; li
   const bays = 11;
   const bay = length / bays;
   const pillars: Placement3D[] = [];
+  const [TEAK, PANEL, DARK, BRASS] = [0x6f401f, 0x8f5a30, 0x4a2912, 0xd6a84a];
+  /** One leaf of a carved door, from its hinge along +x, the same on both faces */
+  const leaf = () => {
+    const w = DOOR.half - 0.01;
+    const g = [tinted(new THREE.BoxGeometry(w, DOOR.h - 0.02, 0.06).translate(w / 2, DOOR.h / 2, 0), TEAK)];
+    for (const f of [-1, 1]) {
+      for (const [y, h] of [[0.42, 0.56], [1.22, 0.74], [2.06, 0.7]]) {
+        g.push(tinted(new THREE.BoxGeometry(w - 0.24, h, 0.016).translate(w / 2, y, f * 0.036), DARK));
+        g.push(tinted(new THREE.BoxGeometry(w - 0.32, h - 0.08, 0.03).translate(w / 2, y, f * 0.044), PANEL));
+        // A brass flower in each panel
+        for (let k = 0; k < 8; k++) g.push(tinted(new THREE.SphereGeometry(0.035, 6, 4).scale(1, 2, 0.5).translate(0, 0.085, 0).rotateZ((k * Math.PI) / 4).translate(w / 2, y, f * 0.062), BRASS));
+        g.push(tinted(new THREE.SphereGeometry(0.036, 8, 6).scale(1, 1, 0.7).translate(w / 2, y, f * 0.066), 0xb3402f));
+      }
+      for (const y of [0.08, 0.77, 1.65, 2.47]) for (let k = 0; k < 6; k++) g.push(tinted(new THREE.SphereGeometry(0.019, 6, 4).translate(0.1 + (k * (w - 0.2)) / 5, y, f * 0.034), BRASS));
+      g.push(tinted(new THREE.BoxGeometry(0.05, 0.34, 0.012).translate(w - 0.06, 1.2, f * 0.037), BRASS));
+      g.push(tinted(new THREE.TorusGeometry(0.06, 0.012, 6, 16).translate(w - 0.06, 1.15, f * 0.07), BRASS));
+    }
+    return g;
+  };
+  /** A carved teak door in a side wall; the men's stands open with a passage behind it. */
+  const sideDoor = (side: number, z: number, open: boolean) => {
+    const y = floorAt(z);
+    const { half, h } = DOOR;
+    const wallX = side * HALF_W;
+    const into = (d: number) => wallX - side * d; // so far from the wall into the hall
+    for (const s of [-1, 1]) {
+      box(TEAK, 0.2, h + 0.06, 0.24, into(0.06), y + h / 2, z + s * (half + 0.12));
+      box(PANEL, 0.06, h - 0.5, 0.1, into(0.18), y + h / 2 + 0.1, z + s * (half + 0.12));
+      box(DARK, 0.28, 0.3, 0.3, into(0.08), y + 0.15, z + s * (half + 0.12));
+      box(BRASS, 0.3, 0.035, 0.32, into(0.08), y + 0.31, z + s * (half + 0.12));
+      box(DARK, 0.27, 0.12, 0.3, into(0.07), y + h - 0.04, z + s * (half + 0.12));
+      // Open leaves stand back along the passage, closed ones meet in the middle
+      const turn = open ? (side > 0 ? 0 : Math.PI) : (s * Math.PI) / 2;
+      for (const g of leaf()) parts.push(g.rotateY(turn).translate(open ? wallX + side * 0.05 : into(0.03), y, z + s * (open ? half - 0.035 : half)));
+    }
+    box(TEAK, 0.24, 0.26, half * 2 + 0.56, into(0.07), y + h + 0.13, z);
+    box(BRASS, 0.03, 0.03, half * 2 + 0.4, into(0.2), y + h + 0.05, z);
+    box(DARK, 0.34, 0.07, half * 2 + 0.72, into(0.1), y + h + 0.29, z);
+    box(PANEL, 0.4, 0.05, half * 2 + 0.84, into(0.12), y + h + 0.35, z);
+    for (let k = -5; k <= 5; k++) if (Math.abs(k) > 1) parts.push(tinted(new THREE.SphereGeometry(0.05, 8, 5).scale(0.4, 1, 1).translate(into(0.2), y + h + 0.16, z + k * 0.22), BRASS));
+    box(0x2f9e4f, 0.03, 0.14, 0.42, into(0.21), y + h + 0.165, z);
+    box(0xe9fff0, 0.02, 0.035, 0.22, into(0.225), y + h + 0.165, z);
+    // A level landing where a step of the floor would run through the door
+    const edge = STEP.from + Math.floor((z - STEP.from) / STEP.deep) * STEP.deep;
+    if (z > STEP.from && edge > z - half - 0.3) {
+      const from = z - LANDING.half;
+      box(0xe2d6c4, LANDING.deep, STEP.high, edge - from, into(LANDING.deep / 2), y - STEP.high / 2 + 0.002, (from + edge) / 2);
+      box(GOLD, LANDING.deep, 0.02, 0.05, into(LANDING.deep / 2), y + 0.006, from + 0.025);
+      box(GOLD, 0.05, 0.02, edge - from, into(LANDING.deep - 0.025), y + 0.006, (from + edge) / 2);
+    }
+    if (!open) return;
+    // Marigolds over the door and down both sides
+    const bead = (dy: number, dz: number, k: number) => parts.push(tinted(new THREE.SphereGeometry(0.055, 7, 5).translate(into(0.25), y + dy, z + dz), k % 5 === 4 ? 0xc5303a : k % 2 ? 0xf39a12 : 0xf7c52b));
+    for (let k = 0; k <= 36; k++) bead(h + 0.02 - 0.2 * Math.abs(Math.sin((k / 36) * Math.PI * 4)), (k / 36 - 0.5) * (half * 2 + 0.24), k);
+    for (const s of [-1, 1]) for (let k = 0; k < 11; k++) bead(h - 0.06 - k * 0.09, s * (half + 0.12), k);
+    // The passage: it turns the corner, so people come into sight from the side
+    const [far, z0, z1] = [3.6, z - 1.5, z + 6];
+    const mid = wallX + side * (far / 2 + 0.03); // just behind the wall, or its edges shine through
+    const long = z1 - z0;
+    box(0xe2d6c4, far, 0.1, long, mid, y - 0.05, (z0 + z1) / 2);
+    box(TEAK, 0.26, 0.024, half * 2, wallX, y + 0.004, z);
+    box(0x9a2f2c, far, 0.012, 1.7, mid, y + 0.006, z);
+    box(0xf6efe2, far, 0.1, long, mid, y + 3.2, (z0 + z1) / 2);
+    box(0xefe3cf, 0.1, 3.2, long, wallX + side * far, y + 1.6, (z0 + z1) / 2);
+    box(0xe7d8c0, far, 3.2, 0.1, mid, y + 1.6, z0);
+    box(0xe7d8c0, far, 3.2, 0.1, mid, y + 1.6, z1);
+    for (const d of [-1.25, 1.25]) box(BRASS, 0.03, 2.1, 0.05, wallX + side * (far - 0.07), y + 1.5, z + d);
+    for (const d of [0.45, 2.55]) box(BRASS, 0.03, 0.05, 2.55, wallX + side * (far - 0.07), y + d, z);
+    box(TAN, 0.02, 2.05, 2.45, wallX + side * (far - 0.06), y + 1.5, z);
+    add(new THREE.PlaneGeometry(1.2, 0.5).rotateX(Math.PI / 2), glow(null, 0xfff1d0), wallX + side * 2, y + 3.14, z);
+  };
   const sideLamps: Placement3D[] = [];
   const wallMap = tiled(wallBay(), bays, 1);
   for (const side of [-1, 1]) {
@@ -289,16 +365,21 @@ export function buildSabhagruh3D(o: { overlay: HTMLElement; dom: HTMLElement; li
     box(GREY, 0.5, 0.34, length, side * (NAVE + 0.1), AISLE + 0.1, midZ);
     for (let i = 0; i <= bays * 2; i++) box(0xa8835c, 0.02, CEIL - AISLE - 0.3, 0.05, side * (NAVE - 0.01), (CEIL + AISLE) / 2 + 0.15, FRONT + (i * bay) / 2);
     parts.push(tinted(new THREE.PlaneGeometry(HALF_W - NAVE, length).rotateX(Math.PI / 2).translate((side * (HALF_W + NAVE)) / 2, AISLE, midZ), WALL));
-    const wall = add(new THREE.PlaneGeometry(length, AISLE), new THREE.MeshStandardMaterial({ map: wallMap, roughness: 0.8 }), side * HALF_W, AISLE / 2, midZ);
+    // The wall is open where the men come in
+    const face = new THREE.Shape([[-length / 2, -AISLE / 2], [length / 2, -AISLE / 2], [length / 2, AISLE / 2], [-length / 2, AISLE / 2]].map(([a, b]) => new THREE.Vector2(a, b)));
+    const [gap, sill] = [side * (MEN_DOOR - midZ), floorAt(MEN_DOOR) - AISLE / 2];
+    face.holes.push(new THREE.Path([[gap - DOOR.half, sill], [gap - DOOR.half, sill + DOOR.h], [gap + DOOR.half, sill + DOOR.h], [gap + DOOR.half, sill]].map(([a, b]) => new THREE.Vector2(a, b))));
+    const wallGeo = new THREE.ShapeGeometry(face);
+    const [at, uv] = [wallGeo.getAttribute("position"), wallGeo.getAttribute("uv")];
+    for (let i = 0; i < at.count; i++) uv.setXY(i, at.getX(i) / length + 0.5, at.getY(i) / AISLE + 0.5);
+    const wall = add(wallGeo, new THREE.MeshStandardMaterial({ map: wallMap, roughness: 0.8 }), side * HALF_W, AISLE / 2, midZ);
     wall.rotation.y = (-side * Math.PI) / 2;
     for (let i = 0; i < bays; i++) {
       const z = FRONT + (i + 0.5) * bay;
       if (i < bays - 1) pillars.push({ x: side * (NAVE + 0.35), z: z + bay / 2 });
       for (const dz of [-1.6, 1.6]) sideLamps.push({ x: side * 22.9, y: AISLE - 0.02, z: z + dz });
       if (i % 3 === 1) {
-        box(WOOD, 0.12, 2.5, 2.3, side * (HALF_W - 0.05), floorAt(z) + 1.25, z);
-        box(0x5f3a1c, 0.14, 2.4, 0.05, side * (HALF_W - 0.06), floorAt(z) + 1.25, z);
-        box(0x3fae5a, 0.05, 0.16, 0.5, side * (HALF_W - 0.12), floorAt(z) + 2.72, z);
+        sideDoor(side, z, i === 4);
       }
     }
   }
@@ -515,13 +596,17 @@ export function buildSabhagruh3D(o: { overlay: HTMLElement; dom: HTMLElement; li
     }
   }
 
-  // ---- people on their way in: women down the middle aisle, men along the pillars ----
+  // ---- people on their way in: women from the back down the middle aisle, men by their own side doors ----
+  const groundAt = (x: number, z: number) => floorAt(Math.abs(x) > HALF_W - LANDING.deep && (Math.abs(x) > HALF_W || Math.abs(z - MEN_DOOR) < LANDING.half) ? MEN_DOOR : z);
   const LANE = 18.95;
-  /** From the back door down an aisle, then along the row to the place. */
+  /** From the door down an aisle, then along the row to the place. */
   const wayTo = (p: Placement3D, woman: boolean): THREE.Vector2[] => {
     const side = p.x < 0 ? -1 : 1;
     const lane = side * (woman ? 0.5 : LANE);
-    return [[woman ? side * 0.5 : side * 12, BACK - 0.7], [lane, BACK - 1.7], [lane, p.z + 0.4], [p.x, p.z + 0.4], [p.x, p.z]].map(([x, z]) => new THREE.Vector2(x, z));
+    // Not all in one line through the door
+    const door = MEN_DOOR + ((Math.abs(p.x * 7.3) % 1) - 0.5) * 0.9;
+    const start = woman ? [[lane, BACK - 0.7]] : [[side * (HALF_W + 2.4), MEN_DOOR + 5], [side * (HALF_W + 2.4), door], [lane, door]];
+    return [...start, [lane, p.z + 0.4], [p.x, p.z + 0.4], [p.x, p.z]].map(([x, z]) => new THREE.Vector2(x, z));
   };
   const lengthOf = (way: THREE.Vector2[]) => way.slice(1).reduce((sum, q, i) => sum + q.distanceTo(way[i]), 0);
   /** Where someone stands after `gone` metres, and which way they face. */
@@ -592,7 +677,7 @@ export function buildSabhagruh3D(o: { overlay: HTMLElement; dom: HTMLElement; li
         const here = along(w.way, gone);
         const step = Math.sin(gone * 4.3 + i);
         const [clothes, head] = walking[p.woman ? 1 : 0][step > 0.4 ? 2 : step < -0.4 ? 0 : 1];
-        const floor = floorAt(here.z);
+        const floor = groundAt(here.x, here.z);
         body.position.set(here.x, floor + Math.max(0, (p.y ?? 0) - floor) * here.last + Math.abs(step) * 0.02, here.z);
         body.rotation.y = here.turn;
         body.scale.setScalar((p.scale ?? 1) * 0.98);
@@ -629,22 +714,27 @@ export function buildSabhagruh3D(o: { overlay: HTMLElement; dom: HTMLElement; li
     const way = wayTo(p, who === "woman");
     guest = { who, walk, sit, way, length: lengthOf(way), since: -1, seated: false };
   };
+  let guestSeen = 0;
   const eyes = new THREE.Vector3();
   const ahead = new THREE.Vector3();
+  const inDoor = new THREE.Vector3();
   /** Walks the visitor on and keeps the view just behind. True while that leads the camera. */
   const followGuest = (tSec: number, camera: THREE.PerspectiveCamera) => {
     if (!guest) return false;
     if (guest.since < 0) guest.since = tSec;
     const gone = (tSec - guest.since) * PACE;
+    // By time, not by picture: a slow phone keeps up as well
+    const glide = 1 - Math.exp(-3.6 * Math.max(0, tSec - guestSeen));
+    guestSeen = tSec;
     const p = place[guest.who];
     const here = along(guest.way, Math.min(gone, guest.length));
-    const y = floorAt(here.z);
+    const y = groundAt(here.x, here.z);
     const first = gone < 0.1;
     if (gone < guest.length) {
       guest.walk.group.position.set(here.x, y, here.z);
       const turn = guest.walk.group.rotation;
       const off = Math.atan2(Math.sin(here.turn - turn.y), Math.cos(here.turn - turn.y));
-      turn.y = first ? here.turn : turn.y + off * 0.16;
+      turn.y = first ? here.turn : turn.y + off * Math.min(1, glide * 2.3);
       applyWalkPose(guest.walk, Math.sin(gone * 3.6) * 0.42);
     } else if (!guest.seated) {
       guest.seated = true;
@@ -657,12 +747,20 @@ export function buildSabhagruh3D(o: { overlay: HTMLElement; dom: HTMLElement; li
     const wide = guest.who === "man" ? 2.6 : 0;
     eyes.set(here.x + toMid * wide * (1 - rest), y + THREE.MathUtils.lerp(3.2, 2.35, rest), Math.min(BACK - 0.6, here.z + THREE.MathUtils.lerp(4.4, 2.7, rest)));
     ahead.set(p.x * 0.4 * rest + here.x * (1 - rest), THREE.MathUtils.lerp(y + 1.1, SCREEN.y - 0.4, rest), THREE.MathUtils.lerp(here.z - 3, SCREEN.z, rest));
+    if (guest.who === "man") {
+      // First from inside the hall, as he comes in by the door; then along behind him
+      const side = Math.sign(p.x) || 1;
+      const k = THREE.MathUtils.smoothstep(gone, 12.5, 17);
+      const from = floorAt(MEN_DOOR);
+      eyes.lerpVectors(inDoor.set(side * 17.2, from + 2.7, MEN_DOOR + 0.9), eyes, k);
+      ahead.lerpVectors(inDoor.set(side * HALF_W, from + 1.35, MEN_DOOR), ahead, k);
+    }
     if (first) {
       camera.position.copy(eyes);
       lookAt.copy(ahead);
     } else {
-      camera.position.lerp(eyes, 0.07);
-      lookAt.lerp(ahead, 0.07);
+      camera.position.lerp(eyes, glide);
+      lookAt.lerp(ahead, glide);
     }
     camera.lookAt(lookAt);
     return gone < guest.length + 6;
