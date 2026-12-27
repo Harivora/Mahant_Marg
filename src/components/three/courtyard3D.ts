@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { batchStatic, instances, mergeTinted, spreadInstances, tinted, type Placement3D } from "./batch3D";
 import { figureDetail } from "./cloth3D";
+import { clippedBush } from "./gardenKit3D";
 import { createDevoteeFigure3D, type AnimatedWalker3D, type DevoteeRole } from "./buildCampusDevotees3D";
 import { seededRandom } from "./environment3D";
 import { innerUv, leafMaterial, leafSprays } from "./foliage3D";
@@ -176,20 +177,22 @@ function treeBedGeometry(): THREE.BufferGeometry {
 }
 
 /** Saffron pennants that ripple in the vertex shader: one draw call for all of them. */
-function pennants(places: Placement3D[], wind: { value: number }): THREE.Object3D[] {
+/** Small flags on poles: saffron pennants, or square coloured ones where the places carry a colour. */
+export function pennants(places: Placement3D[], wind: { value: number }): THREE.Object3D[] {
   const pole = mergeTinted([
     tinted(new THREE.CylinderGeometry(0.035, 0.05, 4.4, 6).translate(0, 2.2, 0), 0xd8cbb0),
     tinted(new THREE.SphereGeometry(0.085, 8, 6).translate(0, 4.45, 0), 0xf0b429),
     tinted(new THREE.CylinderGeometry(0.2, 0.26, 0.16, 8).translate(0, 0.08, 0), 0xb08a6a),
   ]);
-  const cloth = new THREE.PlaneGeometry(1.1, 0.62, 8, 2);
+  const coloured = places[0]?.color !== undefined;
+  const cloth = new THREE.PlaneGeometry(1.1, coloured ? 0.78 : 0.62, 8, 2);
   const pos = cloth.getAttribute("position") as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
     const u = (pos.getX(i) + 0.55) / 1.1;
-    pos.setXY(i, pos.getX(i) + 0.58, 4.0 + pos.getY(i) * (1 - u * 0.8)); // taper to a point
+    pos.setXY(i, pos.getX(i) + 0.58, 4.0 + pos.getY(i) * (1 - u * (coloured ? 0.1 : 0.8))); // the pennants taper to a point
   }
   cloth.computeVertexNormals();
-  const clothMat = new THREE.MeshStandardMaterial({ color: 0xf97316, side: THREE.DoubleSide, roughness: 0.6 });
+  const clothMat = new THREE.MeshStandardMaterial({ color: coloured ? 0xffffff : 0xf97316, side: THREE.DoubleSide, roughness: 0.6 });
   clothMat.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = wind;
     shader.vertexShader = shader.vertexShader
@@ -201,7 +204,17 @@ function pennants(places: Placement3D[], wind: { value: number }): THREE.Object3
         transformed.z += sin(uWind * 4.0 - position.x * 5.5 + ph) * 0.13 * position.x;`
       );
   };
-  return [instances(pole, vertexMat(0.5), places), instances(cloth, clothMat, places)];
+  return [instances(pole, vertexMat(0.5), places.map((p) => ({ ...p, color: undefined }))), instances(cloth, clothMat, places)];
+}
+
+const FLAG_COLOURS = [0xd81b72, 0x19a7c9, 0xf2c21a, 0x7b2d9b, 0xd3202c];
+/** Coloured flags round the two elephant beds in front of the Mandir, in the Mandir's own axes. */
+export function gardenFlags(wind: { value: number }): THREE.Object3D[] {
+  const spots = [[20.6, 15.4], [20.6, 18], [20.6, 20.6], [19.4, 23.3], [16.9, 23.5], [14.5, 23.3]];
+  return pennants(
+    [-1, 1].flatMap((s) => spots.map(([x, z], i) => ({ x: s * x, y: 0.09, z, rotY: s * 0.35, scale: 1.05, color: FLAG_COLOURS[(i + (s > 0 ? 2 : 0)) % 5] }))),
+    wind
+  );
 }
 
 type Look = [DevoteeRole, number];
@@ -342,6 +355,22 @@ export function buildCourtyard3D({ curve, stations, trees, spot, wind }: Courtya
       else pots.push({ x, y: 0.08, z, rotY: rnd() * 6, scale: 0.95 + rnd() * 0.2 });
     }
   }
+
+  // Clipped cypresses and little flags along the wall of Sahakar Nagar Road
+  const cones: Placement3D[] = [];
+  const bright: Placement3D[] = [];
+  for (let d = 5; d < 62; d += 1.7) {
+    const [x, z] = [48 + 0.374 * d - 0.927 * 1.7, -26 + 0.927 * d + 0.374 * 1.7];
+    if (!spot.isFree(x, z, 0.45, 2.2)) continue;
+    spot.claim(x, z, 0.45);
+    if (Math.round(d / 1.7) % 2) cones.push({ x, y: 0.08, z, rotY: rnd() * 6, scale: 0.9 + rnd() * 0.2 });
+    else bright.push({ x, y: 0.08, z, rotY: -0.4, scale: 0.8, color: FLAG_COLOURS[bright.length % FLAG_COLOURS.length] });
+  }
+  if (cones.length) {
+    const bush = clippedBush([[0.4, 0], [0.56, 0.3], [0.5, 0.8], [0.32, 1.4], [0.14, 1.85], [0.02, 2.1]], [0.17, 0.36, 0.17], 63, 0.24);
+    group.add(...spreadInstances(bush, leafMaterial({ vertexColors: true }), cones, 45));
+  }
+  if (bright.length) group.add(...pennants(bright, wind));
 
   const benches: Placement3D[] = [];
   beds.forEach((b) => {

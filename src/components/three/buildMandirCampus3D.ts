@@ -40,7 +40,7 @@ import {
   waterStand3D,
 } from "./grounds3D";
 import { createTerraceMaterial, finishAshram, finishChhatralay, finishSabhagruh, finishSankul } from "./roofs3D";
-import { buildCourtyard3D, createFreeSpotTest } from "./courtyard3D";
+import { buildCourtyard3D, createFreeSpotTest, gardenFlags } from "./courtyard3D";
 import {
   addWallDetail,
   carveWindows,
@@ -84,15 +84,18 @@ function createSignTexture(text: string, bg: string, fg: string, aspect: number)
   canvas.height = 512;
   canvas.width = Math.round(512 * aspect);
   const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = "#fbbf24";
-  ctx.lineWidth = 20;
-  ctx.strokeRect(24, 24, canvas.width - 48, canvas.height - 48);
+  // Without a background only the letters are left
+  if (bg) {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = 20;
+    ctx.strokeRect(24, 24, canvas.width - 48, canvas.height - 48);
+  }
   ctx.fillStyle = fg;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  let size = 260;
+  let size = bg ? 260 : 330;
   do {
     ctx.font = `bold ${size}px system-ui, sans-serif`;
     size -= 4;
@@ -404,6 +407,26 @@ function createAksharBrahmSankul3D(
     g.add(ch);
   });
 
+  // White name board on legs between the two chhatris, towards Kalawad Road
+  const board = new THREE.Group();
+  board.position.set(-width * 0.36 - 2.2, SANKUL_TOP + 0.15, 0);
+  board.rotation.y = -Math.PI / 2;
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(7.6, 1.6, 0.12), new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.6 }));
+  plate.position.y = 2.2;
+  board.add(plate);
+  for (const s of [-1, 1]) {
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 1.5), new THREE.MeshBasicMaterial({ map: createSignTexture("શ્રી સ્વામિનારાયણ મંદિર", "#f4f1ea", "#2b3f86", 5) }));
+    face.position.set(0, 2.2, s * 0.07);
+    face.rotation.y = s > 0 ? 0 : Math.PI;
+    board.add(face);
+  }
+  for (const x of [-3.2, 0, 3.2]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.5, 0.1), matDark);
+    leg.position.set(x, 0.72, 0);
+    board.add(leg);
+  }
+  g.add(board);
+
   return g;
 }
 
@@ -591,11 +614,11 @@ export function buildMandirCampus3D(
     roughness: 0.68,
   });
   const haveliStoneMat = new THREE.MeshStandardMaterial({
-    color: isEvening ? 0xeab49a : 0xe5b094,
+    color: isEvening ? 0xeebba8 : 0xecbcae,
     roughness: 0.66,
   });
   const haveliDarkMat = new THREE.MeshStandardMaterial({
-    color: isEvening ? 0xb56b53 : 0xc87c62,
+    color: isEvening ? 0xb56953 : 0xc6745e,
     roughness: 0.72,
   });
   const marbleMat = new THREE.MeshStandardMaterial({
@@ -860,17 +883,6 @@ export function buildMandirCampus3D(
   sabhaBody.position.y = 6.1;
   sabhaComplex.add(sabhaBody);
 
-  // 7 Skylight/Solar Roof Bays (Exact match to Satellite Photo!)
-  const bayMat = new THREE.MeshStandardMaterial({
-    color: isEvening ? 0x334155 : 0x94a3b8,
-    roughness: 0.38,
-    metalness: 0.35,
-  });
-  for (let b = 0; b < 7; b++) {
-    const bay = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.9, 15.0), bayMat);
-    bay.position.set(-28.5 + b * 9.5, 12.6, -4.0);
-    sabhaComplex.add(bay);
-  }
   const roofParapet = new THREE.Mesh(new THREE.BoxGeometry(82.8, 0.9, 0.8), haveliDarkMat);
   roofParapet.position.set(0, 12.65, 16.7);
   sabhaComplex.add(roofParapet);
@@ -880,13 +892,18 @@ export function buildMandirCampus3D(
     sabhaComplex.add(merlon);
   }
 
-  const signTex = createSignTexture("શ્રી સ્વામિનારાયણ મંદિર • પ્રમુખ સ્વામી સભાગૃહ", "#7f1d1d", "#fecaca", 18.5 / 2.6);
+  // White board on the left, and the name in red letters on the wall itself at the right end
   const signBoard = new THREE.Mesh(
-    new THREE.PlaneGeometry(18.5, 2.6),
-    new THREE.MeshBasicMaterial({ map: signTex })
+    new THREE.PlaneGeometry(14, 2),
+    new THREE.MeshBasicMaterial({ map: createSignTexture("શ્રી સ્વામિનારાયણ મંદિર", "#f4f1ea", "#2b3f86", 7) })
   );
-  signBoard.position.set(-31, 10.0, 17.12); // clear of the terrace chhatri in front
-  sabhaComplex.add(signBoard);
+  signBoard.position.set(-32, 10.1, 17.12); // clear of the terrace chhatri in front
+  const letters = new THREE.Mesh(
+    new THREE.PlaneGeometry(14.4, 2.1),
+    new THREE.MeshBasicMaterial({ map: createSignTexture("પ્રમુખ સ્વામી સભાગૃહ", "", "#b3261e", 14.4 / 2.1), alphaTest: 0.45 })
+  );
+  letters.position.set(31.6, 7.85, 17.52);
+  sabhaComplex.add(signBoard, letters);
 
   for (let jx = -16; jx <= 36; jx += 3.2) {
     const jali = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.9, 0.3), jaliGlowMat);
@@ -1120,6 +1137,7 @@ export function buildMandirCampus3D(
 
   // Charanarvind, carved pillars, elephants, gardens, shoe house and the granite floor round the Mandir
   mandirGroup.add(buildMandirCourt3D({ stone: mandirStoneMat, trim: mandirShadeMat, marble: marbleMat, gold: goldMat, steel: silverMat }, isEvening));
+  mandirGroup.add(...gardenFlags(windUniform));
 
   // Way in to the Abhishek Mandap under the Mandir, on the west side of the lower storey
   const abhishekMandap = createAbhishekDoor3D({ stone: mandirStoneMat, trim: mandirShadeMat, marble: marbleMat });

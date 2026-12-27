@@ -132,24 +132,36 @@ const wallBay = () =>
   });
 
 /** One person seated cross-legged, facing the stage. Clothes are white here and coloured per person. */
-function seatedPerson(woman: boolean): { clothes: THREE.BufferGeometry; head: THREE.BufferGeometry } {
+function seatedPerson(woman: boolean, hands = true): { clothes: THREE.BufferGeometry; head: THREE.BufferGeometry } {
   const lap = new THREE.SphereGeometry(0.29, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.72, 0.86).translate(0, 0, -0.08);
   const body = new THREE.CylinderGeometry(0.175, 0.165, 0.44, 7, 1, true).scale(1, 1, 0.66).translate(0, 0.34, 0.03);
-  const shoulders = new THREE.SphereGeometry(0.175, 7, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.12, 0.55, 0.66).translate(0, 0.555, 0.03);
+  const shoulders = new THREE.SphereGeometry(0.175, 7, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.36, 0.6, 0.74).translate(0, 0.55, 0.03);
   // Arms bent forward, hands together in the lap
   const arms = [-1, 1].flatMap((side) => [
-    new THREE.CylinderGeometry(0.055, 0.05, 0.32, 5, 1, true).rotateZ(side * 0.22).translate(side * 0.215, 0.43, 0),
-    new THREE.CylinderGeometry(0.05, 0.042, 0.27, 5, 1, true).rotateX(-1.25).rotateY(side * 0.65).translate(side * 0.16, 0.27, -0.12),
+    new THREE.CylinderGeometry(0.055, 0.052, 0.36, 6, 1, true).rotateZ(side * 0.2).translate(side * 0.208, 0.42, 0),
+    new THREE.CylinderGeometry(0.042, 0.053, 0.28, 6, 1, true).rotateX(-1.25).rotateY(side * 0.65).translate(side * 0.16, 0.27, -0.12),
   ]);
   const parts = [lap, body, shoulders, ...arms];
   // The sari's end drawn over the head
   if (woman) parts.push(new THREE.SphereGeometry(0.128, 8, 6, 0, Math.PI).scale(1, 1.18, 1).translate(0, 0.78, 0.03));
   const face = new THREE.SphereGeometry(0.105, 8, 6).scale(0.92, 1.16, 1).translate(0, 0.77, 0.01);
-  const hair = new THREE.SphereGeometry(0.113, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.56).scale(0.95, 1.12, 1).rotateX(0.5).translate(0, 0.785, 0.022);
+  const hair = new THREE.SphereGeometry(0.113, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(0.95, 1.12, 1).rotateX(0.5).translate(0, 0.785, 0.013);
   const neck = new THREE.CylinderGeometry(0.05, 0.058, 0.13, 6, 1, true).translate(0, 0.65, 0.025);
+  // Eyes, brows, nose and mouth: flat pieces laid on the face, light enough for thousands
+  const on = (w: number, h: number, x: number, y: number, lift: number, color: number, tilt = 0) => {
+    const depth = 0.105 * Math.sqrt(1 - (x / 0.0966) ** 2 - (y / 0.1218) ** 2);
+    return tinted(new THREE.PlaneGeometry(w, h).rotateZ(tilt).rotateY(Math.PI - x * 9).rotateX(-y * 3).translate(x, 0.77 + y, 0.01 - depth - lift), color);
+  };
+  const features = [-1, 1].flatMap((s) => [
+    on(0.029, 0.0135, s * 0.034, 0.012, 0.003, 0xf1ebe2),
+    on(0.0125, 0.0135, s * 0.033, 0.012, 0.0045, 0x1a100c),
+    on(0.034, 0.0065, s * 0.035, 0.034, 0.0035, 0x1a120e, s * 0.1),
+  ]);
+  features.push(on(0.04, 0.0085, 0, -0.056, 0.004, woman ? 0x9c3f42 : 0x7d443a), on(0.011, 0.011, 0, 0.052, 0.004, 0xc81d1d, Math.PI / 4));
+  features.push(tinted(new THREE.ConeGeometry(0.0145, 0.05, 4, 1, true).rotateX(0.22).translate(0, 0.77 - 0.012, 0.01 - 0.106), 0xb27c56));
   return {
     clothes: mergeTinted(parts.map((p) => tinted(p, 0xffffff))),
-    head: mergeTinted([tinted(neck, 0x9c6a47), tinted(face, 0xa9744f), tinted(hair, 0x17110e)]),
+    head: mergeTinted([tinted(neck, 0x9c6a47), tinted(face, 0xa9744f), tinted(hair, 0x17110e), ...features, ...(hands ? [tinted(new THREE.SphereGeometry(0.05, 7, 5).scale(1.75, 0.72, 1).translate(0, 0.315, -0.235), 0x9c6a47)] : [])]),
   };
 }
 
@@ -167,7 +179,7 @@ function walkingPerson(woman: boolean, stride: number): { clothes: THREE.BufferG
     for (const s of [-1, 1]) parts.push(new THREE.CylinderGeometry(0.085, 0.06, 0.88, 6, 1, true).translate(0, -0.44, 0).rotateX(-s * stride * 0.45).translate(s * 0.085, 0.9, 0));
   }
   if (woman) parts.push(new THREE.SphereGeometry(0.128, 8, 6, 0, Math.PI).rotateY(Math.PI).scale(1, 1.18, 1).translate(0, 1.67, 0));
-  const sit = seatedPerson(false).head.rotateY(Math.PI).translate(0, 0.89, 0);
+  const sit = seatedPerson(false, false).head.rotateY(Math.PI).translate(0, 0.89, 0);
   return { clothes: mergeTinted(parts.map((p) => tinted(p, 0xffffff))), head: sit };
 }
 

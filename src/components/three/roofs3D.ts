@@ -218,11 +218,30 @@ export function finishAshram(g: THREE.Group, m: FacadeMaterials, roof: THREE.Mat
 
 /** Terrace, cooling units and stair room behind the Sabhagruh parapet. */
 export function finishSabhagruh(g: THREE.Group, m: FacadeMaterials, roof: THREE.Material): void {
-  terrace(g, roof, 81.4, 32.7, 0, 12.22, 0);
+  // White sheet roof with raised seams, a long bank of solar panels at the front and eight vents behind
+  const parts: THREE.BufferGeometry[] = [tinted(new THREE.BoxGeometry(81.4, 0.1, 32.7).translate(0, 0, 0), 0xf3f1ec)];
+  for (let x = -39; x <= 39.1; x += 2.6) parts.push(tinted(new THREE.BoxGeometry(0.1, 0.1, 32.6).translate(x, 0.08, 0), 0xdedbd3));
+  for (const [row, z] of [6.6, 9.4, 12.2].entries()) {
+    parts.push(tinted(new THREE.BoxGeometry(64.6, 0.05, 2.36).rotateX(0.17).translate(3, 0.56, z), 0xd4d9dd));
+    for (let i = 0; i < 32; i++) parts.push(tinted(new THREE.BoxGeometry(1.9, 0.05, 2.24).rotateX(0.17).translate(3 + (i - 15.5) * 2.01, 0.6, z), (i + row) % 5 ? 0x6d86a3 : 0x7890ab));
+    for (let x = -28; x <= 34; x += 6.2) for (const s of [-1, 1]) parts.push(tinted(new THREE.CylinderGeometry(0.05, 0.05, 0.6 - s * 0.17, 6).translate(x, 0.28, z + s * 0.95), 0x9aa0a4));
+  }
+  for (let i = 0; i < 8; i++) {
+    const x = -28 + i * 8.4;
+    parts.push(tinted(new THREE.BoxGeometry(6.2, 0.5, 2.5).translate(x, 0.28, -2.6), 0xe6e4de), tinted(new THREE.BoxGeometry(6.5, 0.1, 2.8).translate(x, 0.56, -2.6), 0xc9c8c2));
+    for (let k = 0; k < 4; k++) {
+      const vx = x + (k - 1.5) * 1.5;
+      parts.push(
+        tinted(new THREE.CylinderGeometry(0.42, 0.5, 0.45, 14).translate(vx, 0.82, -2.6), 0xb7bbbd),
+        tinted(new THREE.SphereGeometry(0.62, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.6, 1).translate(vx, 1.04, -2.6), 0x8f979b)
+      );
+    }
+  }
+  fitting(g, parts, 0, 12.26, 0);
   stairRoom(g, m, -36.6, 12.2, 9.5);
-  coolers(g, -14, 12.22, 11, 8, 2.1);
-  coolers(g, 8, 12.22, 11, 8, 2.1);
-  tanks(g, 32, 12.22, 10.5, 4);
+  coolers(g, -14, 12.36, -10, 8, 2.1);
+  coolers(g, 8, 12.36, -10, 8, 2.1);
+  tanks(g, 32, 12.36, -10.5, 4);
   // Low roofs in front
   terrace(g, roof, 14.6, 2.4, 6, 4.42, 20.3);
   box(g, m.trim, 15.5, 0.34, 0.5, 6, 4.5, 21.5);

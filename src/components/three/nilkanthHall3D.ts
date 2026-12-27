@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { instances, mergeTinted, tinted, type Placement3D } from "./batch3D";
-import { applyWalkPose, createDevoteeFigure3D, type DevoteeRig3D, type DevoteeRole } from "./buildCampusDevotees3D";
+import { applyWalkPose, createDevoteeFigure3D, type DevoteeRole } from "./buildCampusDevotees3D";
+import { createPourer3D, type Pourer3D } from "./abhishekPour3D";
 import { createNilkanthMurti3D, goldLook } from "./nilkanthMurti3D";
 import { coarser, loadStoneFigures } from "./stoneFigures3D";
 import { disposeRoom, fitRoomCamera, paint, tiled, type Room3D } from "./roomKit3D";
@@ -16,6 +17,7 @@ const RING = 5.6;
 const WALL = 8.8;
 const BEAM = 3.74;
 const RIM = 0.95;
+const SURFACE = 0.892; // of the water in the bowl
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
 
@@ -778,7 +780,7 @@ export function buildNilkanthHall3D(o: { dom: HTMLElement; light: boolean }): Ni
   many(ball(0.012, 0.026, 0.012), glow(null, 0xffd060), flames);
   add(mergeTinted(goldParts.map((g) => tinted(g, SHINE))), shine);
 
-  // ---- devotees: some pour water at the bowl, the others walk round Him, keeping Him on their right ----
+  // ---- devotees: only those doing abhishek stand inside the pillars; the others walk round outside them, keeping Him on their right ----
   const people = new THREE.Group();
   people.visible = false;
   scene.add(people);
@@ -788,44 +790,42 @@ export function buildNilkanthHall3D(o: { dom: HTMLElement; light: boolean }): Ni
     under.position.y = 0.016;
     figure.add(under);
   };
-  const lota = turned([[0.001, 0, 0xd9a441], [0.03, 0.002, 0xd9a441], [0.052, 0.03, 0xf0c765], [0.056, 0.055, 0xf0c765], [0.036, 0.085, 0xd9a441], [0.034, 0.1, 0xf0c765], [0.046, 0.112, 0xf0c765], [0.03, 0.108, 0x8a6420], [0.001, 0.09, 0x6b4a18]], 18);
-  const lotaGeo = mergeTinted(lota);
-  const brass = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.28, emissive: 0x5a3a10, emissiveIntensity: 0.5 });
-  const water = new THREE.MeshStandardMaterial({ color: 0xe6f6ff, transparent: true, opacity: 0.72, roughness: 0.05, emissive: 0x9fc4d6, emissiveIntensity: 0.35, depthWrite: false });
-  /** Water falling from the spout to the bowl: one unit forward and one down, bent like a real stream */
-  const fall = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0], [0.42, -0.06], [0.76, -0.32], [0.93, -0.66], [1, -1]].map(([z, y]) => new THREE.Vector3(0, y, z))), 14, 0.0075, 6);
-  const pourers: Array<{ rig: DevoteeRig3D; pot: THREE.Mesh; stream: THREE.Mesh; phase: number }> = [];
-  // Men on the left of the bowl, women on the right
-  const atBowl: Array<[DevoteeRole, number]> = light ? [["man", -1.75], ["woman", 1.75]] : [["man", -1.35], ["man", -2.2], ["woman", 1.35], ["woman", 2.2]];
+  // Water standing in the bowl
+  const pool = new THREE.CircleGeometry(0.574, 48).rotateX(-Math.PI / 2);
+  const pooled = add(pool, new THREE.MeshStandardMaterial({ color: 0xbfe3f2, transparent: true, opacity: 0.42, roughness: 0.03, metalness: 0.1, depthWrite: false }), 0, SURFACE);
+  pooled.renderOrder = 2;
+  const pourers: Pourer3D[] = [];
+  // Men on the left of the bowl, women on the right; a little behind it where screens are narrow
+  const atBowl: Array<[DevoteeRole, number]> = light ? [["man", -2.35], ["woman", 2.35]] : [["man", -1.35], ["man", -2.2], ["woman", 1.35], ["woman", 2.2]];
   atBowl.forEach(([role, a], i) => {
-    const rig = createDevoteeFigure3D(role, "walk", 60 + i * 3);
+    const rig = createDevoteeFigure3D(role, "abhishek", 60 + i * 3);
     const figure = rig.group;
-    figure.position.set(Math.sin(a) * 1.12, 0, Math.cos(a) * 1.12);
+    figure.position.set(Math.sin(a) * 1.03, 0, Math.cos(a) * 1.03);
     figure.rotation.y = a + Math.PI;
     figure.scale.setScalar(0.97);
-    const pot = new THREE.Mesh(lotaGeo, brass);
-    const stream = new THREE.Mesh(fall, water);
-    stream.renderOrder = 3;
-    figure.add(pot, stream);
     spot(figure);
     people.add(figure);
-    pourers.push({ rig, pot, stream, phase: i * 2.3 });
+    pourers.push(createPourer3D(rig, { surface: SURFACE, phase: i * 3.6, light }));
   });
-  const WAY = 2.75; // radius of the pradakshina
-  const round: Array<[DevoteeRole, number]> = light
-    ? [["man", 0], ["boy", 0.55], ["man", 1.2], ["woman", 3.1], ["girl", 3.65], ["woman", 4.3]]
-    : [["man", 0], ["boy", 0.42], ["man", 0.95], ["man", 1.55], ["man", 2.05], ["woman", 3.1], ["girl", 3.5], ["woman", 4.0], ["woman", 4.6], ["woman", 5.1]];
+  // Pradakshina goes round outside the eight pillars, clear of their bases, the picture's table and the walls.
+  // Men and boys on one half of the round, women and girls on the other.
+  const WAY = 7.05;
+  const party: DevoteeRole[] = light ? ["man", "boy", "man", "man"] : ["man", "boy", "man", "man", "man", "boy", "man", "man"];
+  const round = party.flatMap((role, i): Array<[DevoteeRole, number]> => {
+    const a = (i / party.length) * 2.7 + (role === "boy" ? -0.17 : 0);
+    return [[role, a], [role === "boy" ? "girl" : "woman", a + Math.PI]];
+  });
   const walkers = round.map(([role, a], i) => {
-    const rig = createDevoteeFigure3D(role, "walk", 20 + i * 5);
+    const rig = createDevoteeFigure3D(role, "pradakshina", 20 + i * 5);
     spot(rig.group);
     people.add(rig.group);
-    return { rig, a, r: WAY + ((i * 7) % 3) * 0.12 };
+    return { rig, a, r: WAY + ((i * 7) % 3) * 0.14 };
   });
   const movePeople = (tSec: number, eye: THREE.Vector3) => {
     for (const { rig, a, r } of walkers) {
-      const turn = a - (tSec * 0.62) / WAY; // a slow, steady walk
+      const turn = a - (tSec * 0.55) / WAY; // a slow, steady walk
       rig.group.position.set(Math.sin(turn) * r, 0, Math.cos(turn) * r);
-      rig.group.rotation.y = Math.atan2(-Math.cos(turn), Math.sin(turn)) + 0.12;
+      rig.group.rotation.y = Math.atan2(-Math.cos(turn), Math.sin(turn)) + 0.04;
       applyWalkPose(rig, Math.sin(tSec * 3.1 + a * 5) * 0.3);
       // Palms together while walking
       for (const [arm, elbow, s] of [[rig.leftArm, rig.leftElbow, 1], [rig.rightArm, rig.rightElbow, -1]] as const) {
@@ -835,21 +835,7 @@ export function buildNilkanthHall3D(o: { dom: HTMLElement; light: boolean }): Ni
       // Never right in front of the lens
       rig.group.visible = Math.hypot(rig.group.position.x - eye.x, rig.group.position.z - eye.z) > 1.05;
     }
-    for (const { rig, pot, stream, phase } of pourers) {
-      // Lift, tip and pour, then lower again
-      const t = (tSec * 0.42 + phase) % TAU;
-      const pour = THREE.MathUtils.smoothstep(Math.sin(t), -0.1, 0.45);
-      for (const [arm, elbow, s] of [[rig.leftArm, rig.leftElbow, 1], [rig.rightArm, rig.rightElbow, -1]] as const) {
-        arm.rotation.set(-0.7 - pour * 0.06, 0, s * -0.4);
-        elbow?.rotation.set(-1.2, 0, 0);
-      }
-      rig.head.rotation.x = 0.2;
-      pot.position.set(0, 1.19 + pour * 0.05, 0.47);
-      pot.rotation.x = pour * 1.25;
-      stream.visible = pour > 0.55;
-      stream.position.set(0, pot.position.y + 0.02, 0.57);
-      stream.scale.set(1, pot.position.y + 0.02 - 0.9, 0.16);
-    }
+    for (const pourer of pourers) pourer.move(tSec);
   };
 
   // ---- the visitor's view ----
@@ -870,8 +856,8 @@ export function buildNilkanthHall3D(o: { dom: HTMLElement; light: boolean }): Ni
   const touch = () => (touched = inside);
   o.dom.addEventListener("pointerdown", touch);
   o.dom.addEventListener("wheel", touch, { passive: true });
-  /** Far enough back for the whole bowl and the garlands, on narrow screens too */
-  const seat = () => (people.visible ? THREE.MathUtils.clamp(4.6 / Math.min(1, camera.aspect * 1.7), 4.6, 5.4) : THREE.MathUtils.clamp(3.1 / Math.min(1, camera.aspect * 1.55), 3.1, 4.5));
+  /** Far enough back for the whole bowl and those round it, on narrow screens too */
+  const seat = () => (people.visible ? THREE.MathUtils.clamp(3.9 / Math.min(1, camera.aspect * 1.6), 3.9, 5.2) : THREE.MathUtils.clamp(3.1 / Math.min(1, camera.aspect * 1.55), 3.1, 4.5));
   return {
     setPeople: (on) => (people.visible = on),
     resize: (w, h) => fitRoomCamera(camera, w, h),
@@ -892,10 +878,10 @@ export function buildNilkanthHall3D(o: { dom: HTMLElement; light: boolean }): Ni
         const later = Math.max(0, t - 9);
         const near = 0.5 - 0.5 * Math.cos(later * 0.16);
         const a = Math.sin(later * 0.11) * 0.34;
-        // With devotees in the hall it stays outside their round and looks over their heads
+        // With devotees at the bowl it stays behind them and looks down a little on their hands
         const full = people.visible;
-        const back = full ? seat() - near * 0.35 : mix(seat(), 2.15, near * 0.75);
-        from.set(Math.sin(a) * back, full ? 2.75 : mix(1.98, 1.8, near), Math.cos(a) * back);
+        const back = full ? seat() - near * (camera.aspect < 0.8 ? 0.15 : 0.9) : mix(seat(), 2.15, near * 0.75);
+        from.set(Math.sin(a) * back, full ? 2.1 : mix(1.98, 1.8, near), Math.cos(a) * back);
         camera.position.set(mix(0, from.x, k), mix(1.75, from.y, k), mix(7.2, from.z, k));
         look.set(0, mix(3.3, mix(1.42, 1.36, near), THREE.MathUtils.smootherstep(t, 1.6, 8)), mix(-4, 0, k));
         camera.lookAt(look);
