@@ -3,7 +3,7 @@ import { CHARAN, buildMandirCourt3D } from "./mandirCourt3D";
 import { buildCabin3D, buildRoadside3D, buildSpearRailing3D, GATE3 } from "./roadside3D";
 import { buildSankulFront3D, SANKUL_DOORS, SANKUL_PLINTH, SANKUL_TOP } from "./sankulFront3D";
 import { buildGlowSprites } from "./vfx3D";
-import { MANDAP_Z, createAbhishekMandap3D, inMandap } from "./abhishek3D";
+import { MANDAP_Z, createAbhishekDoor3D, inMandap } from "./abhishek3D";
 import { applyWorldScaleUVs, createMarbleMap, createStoneMaps } from "./materials3D";
 import type { CampusVenue } from "@/types/utsav";
 import {
@@ -1121,8 +1121,8 @@ export function buildMandirCampus3D(
   // Charanarvind, carved pillars, elephants, gardens, shoe house and the granite floor round the Mandir
   mandirGroup.add(buildMandirCourt3D({ stone: mandirStoneMat, trim: mandirShadeMat, marble: marbleMat, gold: goldMat, steel: silverMat }, isEvening));
 
-  // Abhishek Mandap with Nilkanth Varni Maharaj, a room inside the lower storey on the west side
-  const abhishekMandap = createAbhishekMandap3D({ stone: mandirStoneMat, trim: mandirShadeMat, marble: marbleMat, gold: goldMat });
+  // Way in to the Abhishek Mandap under the Mandir, on the west side of the lower storey
+  const abhishekMandap = createAbhishekDoor3D({ stone: mandirStoneMat, trim: mandirShadeMat, marble: marbleMat });
   abhishekMandap.position.set(-20, 0, MANDAP_Z);
   abhishekMandap.rotation.y = -Math.PI / 2;
   mandirGroup.add(abhishekMandap);
@@ -1288,11 +1288,8 @@ export function buildMandirCampus3D(
     306
   );
 
-  // Abhishek: men stand by the basin; more men wait on one side of the door and women on the other
+  // Before the Abhishek Mandap men wait on one side of the doors and women on the other
   const abhishekers: Array<[DevoteeRole, number, number, number, number]> = [
-    ["man", -1.75, -4.6, 0.3, 0],
-    ["boy", -1.7, -3.7, 0.3, 0.45],
-    ["man", 1.75, -4.6, 0.3, Math.PI],
     ["man", -4.1, 2.1, 0.08, 0.75],
     ["man", -4.6, 3.2, 0.08, 0.75],
     ["woman", 4.1, 2.1, 0.08, 2.4],
@@ -1301,22 +1298,6 @@ export function buildMandirCampus3D(
   abhishekers.forEach(([role, x, z, y, turn], idx) => {
     const [mx, mz] = inMandap(x, z);
     placeDarshanDevotee(mandirGroup, animatedDarshans, role, "darshan-standing", mx, y, mz, turn, 70 + idx);
-    if (z > 0) return;
-    // Those inside stand in the room's lamplight
-    mandirGroup.children[mandirGroup.children.length - 1].traverse((o) => {
-      if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial)) return;
-      const lit = o.material.clone();
-      lit.emissive.copy(lit.color);
-      lit.emissiveIntensity = 0.42;
-      if (lit.vertexColors) {
-        // Clothes and skin are coloured point by point: the light must take that colour too
-        lit.onBeforeCompile = (shader) => {
-          shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;");
-        };
-        lit.customProgramCacheKey = () => "lamplitPeople";
-      }
-      o.material = lit;
-    });
   });
 
   if (isEvening) {

@@ -98,6 +98,9 @@ export function formatTimeSlot(startHHmm: string, endHHmm: string): { en: string
   };
 }
 
+/** Shown while only the part of the day is known */
+export const MORNING_LABEL = { en: "Morning", gu: "સવારે" };
+
 /** Single clock time for the UI, e.g. "6:15 PM" (en) or "સાંજે ૬:૧૫" (gu). */
 export function formatInstant(ms: number, lang: "en" | "gu", withSeconds = false): string {
   const ist = new Date(ms + 330 * MIN_MS);
@@ -281,13 +284,13 @@ export function buildSchedule(
     curTime = t.endMs;
   }
 
-  // After the last session: drive to the rest venue and stay
+  // After the last session: drive to the rest venue and stay, unless that was the farewell at the gate
   if (timed.length > 0) {
-    if (curVenue !== restId) {
+    if (curVenue !== restId && curVenue !== ARRIVAL_VENUE_ID) {
       travel(curVenue, restId, curTime, curTime + TRAVEL_CAP_MS, null);
       push("wait", curTime + TRAVEL_CAP_MS, Infinity, restId, { next: null });
     } else {
-      push("wait", curTime, Infinity, restId, { next: null });
+      push("wait", curTime, Infinity, curVenue, { next: null });
     }
   } else {
     push("wait", -Infinity, Infinity, restId, { next: null });
@@ -359,7 +362,8 @@ export function locate(schedule: Schedule, nowMs: number): LiveState {
   if (seg.kind === "session") phase = "session";
   else if (seg.kind === "travel") phase = "traveling";
   else if (seg.prevStopIndex === null) phase = "before";
-  else if (seg.atRest) phase = seg.nextStopIndex === null ? "finished" : "resting";
+  else if (seg.nextStopIndex === null) phase = "finished";
+  else if (seg.atRest) phase = "resting";
   else phase = "waiting";
 
   const progress =

@@ -4,6 +4,9 @@ import { createInitialDataset, DEFAULT_VENUES, GATE_WORDS, LAYOUT_VERSION, LEGAC
 import { sessionClockTimes } from "@/lib/schedule";
 import type { UtsavDataset } from "@/types/utsav";
 
+/** Layout 9 brought the Mandir's own printed programme; before it the days were made up. */
+const PROGRAMME_SINCE = 9;
+
 /** Data that already has the current venue ids: take the venues as they are now, keep the schedule. */
 function withCurrentGeometry(dataset: UtsavDataset): UtsavDataset {
   const known = new Set(DEFAULT_VENUES.map((v) => v.id));
@@ -14,7 +17,10 @@ function withCurrentGeometry(dataset: UtsavDataset): UtsavDataset {
     layoutVersion: LAYOUT_VERSION,
     // The order of the venues is the order of the stops along the path
     venues: [...DEFAULT_VENUES, ...dataset.venues.filter((v) => !known.has(v.id))],
-    days: dataset.days.map((d) => ({ ...reword(d), sessions: d.sessions.map(reword) })),
+    days:
+      (dataset.layoutVersion ?? 0) < PROGRAMME_SINCE
+        ? createInitialDataset().days
+        : dataset.days.map((d) => ({ ...reword(d), sessions: d.sessions.map(reword) })),
   };
 }
 

@@ -45,12 +45,30 @@ function unpack(data: ArrayBuffer): THREE.BufferGeometry[] {
   });
 }
 
+/** The elephant's cloth laid out flat, in metres: from tail to neck, and from hem to spine. */
+export const CLOTH = { back: -2.2, front: 0.56, hem: 0.8, spine: 1.42 };
+
+/** Lays the cloth's picture on the elephant, the same on both sides; everything else falls beyond its edge. */
+function layCloth(geo: THREE.BufferGeometry) {
+  const pos = geo.getAttribute("position");
+  const uv = new Float32Array(pos.count * 2);
+  const low = CLOTH.hem - 1.9;
+  for (let i = 0; i < pos.count; i++) {
+    const up = pos.getY(i) - 1.9;
+    const arc = up > 0 ? 0.9 * Math.atan2(up, Math.max(0.001, Math.abs(pos.getX(i)))) : up;
+    uv[i * 2] = (pos.getZ(i) - CLOTH.back) / (CLOTH.front - CLOTH.back);
+    uv[i * 2 + 1] = (arc - low) / (CLOTH.spine - low);
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+}
+
 /** Fetched once; the scene is ready without them and they appear a moment later. */
 export function loadStoneFigures(): Promise<StoneFigures> {
   loading ??= fetch("/models/stone-figures.bin")
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
     .then((data) => {
       const [elephant, guardian, feet] = unpack(data);
+      layCloth(elephant);
       // Kept for the next scene, so their points must stay in memory (see releasePoints)
       [elephant, guardian, feet].forEach((g) => [...Object.values(g.attributes), g.index!].forEach((a) => lasting.add(a)));
       return { elephant, guardian, feet };

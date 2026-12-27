@@ -9,7 +9,7 @@ const SIZE = 1.9;
 export const MURTI_HEIGHT = 1.8;
 
 /** Polished gold as seen under the lamps of the mandap, so the murti shines the same by day and night. */
-function goldLook(): THREE.CanvasTexture {
+export function goldLook(): THREE.CanvasTexture {
   const N = 256;
   const c = document.createElement("canvas");
   c.width = c.height = N;

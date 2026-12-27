@@ -5,8 +5,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { clamp, cord, curve, ellipsoid, limb, mesh, smax, smin, step } from "./sculpt.mjs";
 
-const { abs, hypot, sin, cos, atan2, min, max, PI, floor, round } = Math;
-const fract = (v) => v - floor(v);
+const { abs, hypot, sin, cos, atan2, min, max, PI, round } = Math;
 /** Height of a small round boss, 0..1, `d` from its middle. */
 const boss = (d, r) => step(r, r * 0.35, d);
 
@@ -22,7 +21,7 @@ function trunk(x, y, z) {
     best = min(best, limb(x, y, z, a, b, trunkR(t0), trunkR(t1)));
   }
   const folds = step(1.95, 1.6, y) * step(0.12, 0.3, y);
-  return best + 0.0055 * folds * sin(y * 46 + 0.8 * sin(x * 9)) * step(1.85, 2.15, z + 0.12);
+  return best + folds * (0.009 * sin(y * 46 + 0.8 * sin(x * 9)) + 0.004 * sin(y * 92 + x * 14)) * step(1.8, 2.1, z + 0.12);
 }
 const trunkBox = (x, y, z) => hypot(max(0, abs(x) - 0.35), max(0, y - 2.65), max(0, 1.4 - z));
 
@@ -38,7 +37,7 @@ function legs(x, y, z) {
   for (const [fx, fz, up, r0, r1] of [[0.47, x > 0 ? 0.92 : 0.68, 0.62, 0.38, 0.255], [0.46, x > 0 ? -1.42 : -1.16, -1.15, 0.43, 0.26]]) {
     let leg = limb(s, y, z, [fx, 1.45, up], [fx, 0.16, fz], r0, r1);
     leg = smin(leg, ellipsoid(s, y, z, fx, 0.1, fz, 0.31, 0.15, 0.31), 0.12);
-    leg += 0.0032 * sin(y * 40 + s * 6) * step(1.2, 0.95, y) * step(0.16, 0.3, y);
+    leg += (0.006 * sin(y * 52 + s * 9 + sin(z * 11)) + 0.004 * sin(y * 31 - z * 14)) * step(1.3, 0.95, y) * step(0.16, 0.3, y);
     for (let k = -1; k <= 1; k++) leg = smin(leg, ellipsoid(s, y, z, fx + k * 0.15, 0.075, fz + 0.29 - abs(k) * 0.05, 0.07, 0.075, 0.05), 0.02);
     d = min(d, leg);
   }
@@ -63,7 +62,7 @@ function ears(x, y, z) {
   const [px, py, pz] = [s - 0.5, y - 2.25, z - 1.1];
   const [c, n] = [cos(0.62), sin(0.62)];
   const [u, w] = [px * c + pz * n, -px * n + pz * c];
-  const bend = 0.09 * sin(u * 5.2) + 0.05 * sin(py * 6 + u * 3) * step(0.1, 0.5, u) - 0.12 * u * u;
+  const bend = 0.09 * sin(u * 5.2) + 0.05 * sin(py * 6 + u * 3) * step(0.1, 0.5, u) - 0.12 * u * u + 0.024 * sin(atan2(py - 0.25, u + 0.2) * 17) * step(0.12, 0.4, u);
   const outline = min(hypot((u - 0.36) / 0.5, (py - 0.05) / 0.62), hypot((u - 0.3) / 0.36, (py + 0.36) / 0.52));
   const sheet = abs(w - bend) - 0.038 - 0.03 * step(0.8, 1, outline) * step(1.12, 1, outline);
   return smax(sheet * 0.8, (outline - 1) * 0.4, 0.05);
@@ -92,22 +91,18 @@ for (const s of [-1, 1]) {
   browCords.push(curve([0.95, 0.72, 0.45, 0.18, -0.12].map((a) => skin(naked, [s * 0.13, 2.2, 1.3], [s * (0.2 + a * 0.1), sin(a * 1.25), cos(a * 1.25)], 0.005)), false, 4));
   browCords.push(curve([[0.05, 0.55], [0.3, 0.62], [0.6, 0.7], [0.95, 0.72]].map(([side, a]) => skin(naked, [0, 2.2, 1.3], [s * sin(side), sin(a) * cos(side), cos(a) * cos(side)], 0.008)), false, 5));
 }
+/** Straps from the cloth round the hind quarters, and the swag hanging below each. */
+const rumpCords = [];
+for (const s of [-1, 1]) {
+  for (const drop of [0, 0.2]) {
+    rumpCords.push(curve([[0.02, 0], [0.35, 0.6], [0.7, 1], [1.05, 0.6], [1.4, 0]].map(([a, sag]) =>
+      skin(naked, [0, 1.95, -1.05], [s * cos(a) * 0.95, -0.12 - drop * (0.4 + sag), -sin(a)], 0.008)), false, 4));
+  }
+}
 const tusks = [-1, 1].map((s) => curve([[s * 0.24, 1.78, 1.92], [s * 0.31, 1.56, 2.2], [s * 0.35, 1.5, 2.5], [s * 0.33, 1.58, 2.76]], false, 6));
 
-/** Woven pattern of the cloth: a lattice of flowers inside a double border. */
-function weave(along, down, hemGap) {
-  if (hemGap < 0.26) {
-    const bead = boss(hypot(fract(along / 0.1) * 0.1 - 0.05, hemGap - 0.13), 0.05);
-    const line = max(step(0.025, 0.01, abs(hemGap - 0.215)), step(0.028, 0.01, abs(hemGap - 0.04)));
-    return max(bead, line);
-  }
-  const [a, b] = [(along + down) / 0.46, (along - down) / 0.46];
-  const [fa, fb] = [fract(a) - 0.5, fract(b) - 0.5];
-  const lattice = step(0.4, 0.46, max(abs(fa), abs(fb)));
-  const r = hypot(fa, fb);
-  const petals = step(0.34, 0.24, r) * (0.45 + 0.55 * step(-0.2, 0.5, cos(atan2(fb, fa) * 6)));
-  return max(lattice * 0.9, petals * step(0.05, 0.1, r), boss(r, 0.1));
-}
+/** Where the four ruffled bands hang down the cloth, front to back. */
+const BANDS = [0.27, -0.28, -0.83, -1.38];
 function cloth(x, y, z) {
   const s = abs(x);
   if (z > 1.0 || z < -2.2 || y < 0.6) return 1;
@@ -115,13 +110,18 @@ function cloth(x, y, z) {
   under = smin(under, limb(s, y, z, [0.5, 1.6, 0.42], [0.62, 0.8, 0.4], 0.36, 0.34), 0.4);
   under = smin(under, limb(s, y, z, [0.48, 1.6, -1.12], [0.6, 0.8, -1.15], 0.42, 0.36), 0.4);
   under = smin(under, limb(s, y, z, [0.62, 1.5, -0.4], [0.66, 0.8, -0.4], 0.28, 0.28), 0.4);
-  const arc = y > 1.9 ? 0.9 * atan2(y - 1.9, max(0.001, s)) : y - 1.9;
   const hem = 0.86 + 0.04 * abs(sin(z * 7.5));
   const frontGap = 0.52 - 0.16 * step(1.4, 2.6, y) - z;
   const back = z < -1.4 ? 0.12 * sin(x * 9) * 0.2 : 0;
-  const pattern = weave(z + 5, arc + 5, min(y - hem, frontGap));
-  const folds = 0.014 * sin(z * 15) * step(1.7, 0.9, y);
-  let d = under - 0.05 - 0.02 * pattern - folds - back;
+  // The woven flowers are far finer than these points: they are drawn on it, see clothRelief in mandirCourt3D
+  // Each band is a gathered fold that stands out more the lower it hangs
+  const fold = max(...BANDS.map((b) => step(0.13, 0.02, abs(z - b))));
+  const folds = 0.04 * fold * step(2.35, 1.2, y) + 0.01 * sin(z * 15) * step(1.7, 0.9, y);
+  // Oval seat cloth over the back, with a ring of petals round its edge
+  const oval = hypot(x / 0.5, (z + 0.5) / 0.72);
+  const petal = 0.5 + 0.5 * cos(atan2(x / 0.5, (z + 0.5) / 0.72) * 26);
+  const seat = y > 2.2 ? 0.03 * step(1.04, 0.98, oval) + 0.018 * step(1.2, 1.12, oval) * step(1.02, 1.06, oval) * petal + 0.016 * step(0.05, 0.02, abs(oval - 0.8)) : 0;
+  let d = under - 0.05 - folds - back - seat;
   d = smax(d, hem - y, 0.02);
   d = smax(d, -frontGap, 0.02);
   return max(d, -(under + 0.02));
@@ -172,7 +172,11 @@ function elephant(x, y, z) {
     const s = abs(x);
     d = smin(d, min(limb(s, y, z, [0.53, 2.62, 1.5], [0.6, 2.12, 1.62], 0.022, 0.022), ellipsoid(s, y, z, 0.6, 2.08, 1.62, 0.055, 0.06, 0.055), limb(s, y, z, [0.6, 2.04, 1.62], [0.6, 1.8, 1.62], 0.035, 0.065) + 0.006 * sin(atan2(s - 0.6, z - 1.62) * 8)), 0.015);
   }
-  if (z < -1.5) d = smin(d, limb(x, y, z, [0, 2.05, -1.88], [0, 0.75, -2.02], 0.055, 0.035), 0.05);
+  if (z < -1.5) {
+    d = smin(d, limb(x, y, z, [0, 2.05, -1.88], [0, 0.75, -2.02], 0.055, 0.035), 0.05);
+    d = smin(d, ellipsoid(x, y, z, 0, 0.62, -2.03, 0.06, 0.17, 0.05) + 0.006 * sin(x * 160), 0.03);
+  }
+  if (z < -1.1) rumpCords.forEach((c, i) => (d = smin(d, cord(x, y, z, c, i % 2 ? 0.026 : 0.034, 62), 0.01)));
   d = min(d, cloth(x, y, z), tassels(x, y, z));
   return max(d, -y);
 }
@@ -259,7 +263,7 @@ function feet(x, y, z) {
 
 // ---- Meshes, exact normals and how open each point is to the light --------------------------------------------
 const figures = [
-  { f: elephant, box: [-1.35, -0.04, -2.15, 1.35, 3.12, 2.95], h: 0.04, e: 0.006, dark: [[0.015, 0.5], [0.04, 0.34], [0.1, 0.25], [0.25, 0.16]] },
+  { f: elephant, box: [-1.35, -0.04, -2.15, 1.35, 3.12, 2.95], h: 0.0335, e: 0.005, dark: [[0.015, 0.6], [0.04, 0.42], [0.1, 0.28], [0.25, 0.16]] },
   { f: guardian, box: [-0.46, -0.04, -0.16, 0.46, 1.95, 0.32], h: 0.0155, e: 0.003, dark: [[0.008, 0.45], [0.02, 0.34], [0.05, 0.25], [0.1, 0.12]] },
   { f: feet, box: [-0.62, -0.02, -0.7, 0.62, 0.22, 0.68], h: 0.017, e: 0.004, dark: [[0.01, 0.4], [0.03, 0.3], [0.08, 0.2]] },
 ];

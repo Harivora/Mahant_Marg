@@ -257,6 +257,7 @@ export default function AdminPortalPage() {
       endTime: end,
       timeSlotEn: label.en,
       timeSlotGu: label.gu,
+      timeTbd: undefined, // an exact time is now known
     };
     setDraftDay({ ...draftDay, sessions: next });
   };

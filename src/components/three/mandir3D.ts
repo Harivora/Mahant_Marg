@@ -418,7 +418,7 @@ export function buildMandir3D(opts: {
     [0.55, 0], [0.55, 0.35], [0.4, 0.42], [0.4, 0.62], [0.12, 0.78], [0, 0.8], [0, top - 1.18],
     [0.16, top - 1.1], [0.16, top - 0.94], [0.02, top - 0.88], [0.02, top - 0.56], [0.34, top - 0.4], [0.42, top - 0.24], [0.42, top - 0.06], [0.3, top - 0.05],
   ];
-  // The Abhishek Mandap is a room inside this storey: its walls stop round it, and the cornice carries on above
+  // The doorway of the Abhishek Mandap is set into this storey: its walls stop round it, and the cornice carries on above
   const roomy: P2[] = [...base, ...mandapRecess(-20)];
   const rings = storey(TERRACE);
   m.add(stone, courses(roomy, [...rings.slice(0, 6), [0, MANDAP_TOP]]));

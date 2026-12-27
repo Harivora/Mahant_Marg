@@ -17,8 +17,9 @@ import {
 import type { CampusVenue, FlattenedStop, UtsavDataset } from "@/types/utsav";
 import { flattenUtsavStops } from "@/lib/flatten";
 import { toGujaratiDigits } from "@/lib/gujarati";
-import { buildSchedule, demoLimitAt, istDateISO, locate, loopShareBetween, type LiveSource } from "@/lib/schedule";
+import { buildSchedule, demoLimitAt, istDateISO, istMinutesOfDay, locate, loopShareBetween, type LiveSource } from "@/lib/schedule";
 import { forgive3dFailures, measureTier, note3dFailure, readDevice, type DeviceProfile, type Tier } from "@/lib/device";
+import { sabhaState } from "@/lib/mandir";
 import { isAfterDark } from "@/lib/sun";
 import { useLiveClock } from "@/lib/useLiveClock";
 import { fitGpsToCanvas, OFF_PATH_VENUE, type LiveGps, type MapGps } from "@/lib/gps";
@@ -109,6 +110,8 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
   // null = follow the clock. A number = the visitor is browsing another stop.
   const [browseIdx, setBrowseIdx] = useState<number | null>(null);
+  // Something that is not a stop of the programme: a rest day, or a building nobody visits
+  const [aside, setAside] = useState<{ dayId: string } | { venueId: string; n: number } | null>(null);
 
   const clock = useLiveClock(serverNowMs);
   // Day and night follow the real sun over Rajkot
@@ -134,6 +137,15 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
       }),
     [stops, dataset.config.restVenueId, dataset.config.delay, dataset.venues]
   );
+  // The Sabhagruh opens for the sabhas of the programme, and on Sundays outside the stay
+  const sabhaAt = useMemo(() => {
+    const evenings = schedule.timed.filter(
+      (s) => (s.venueId === "pramukh-swami-sabhagruh" || s.venueId === "yogi-sabhagruh") && istMinutesOfDay(s.startMs) >= 12 * 60
+    );
+    const stay =
+      schedule.firstStartMs !== null && schedule.lastEndMs !== null ? { startMs: schedule.firstStartMs, endMs: schedule.lastEndMs } : null;
+    return (ms: number) => sabhaState(ms, evenings, stay);
+  }, [schedule]);
   // The demo clock slows while the car drives, by the share of the loop between the two venues
   const setClockLimit = clock.setLimit;
   useEffect(() => {
@@ -207,7 +219,14 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
   const safeBrowse = browseIdx !== null ? Math.min(browseIdx, Math.max(0, stops.length - 1)) : null;
   const focusIdx = browsing && safeBrowse !== null ? safeBrowse : liveState.focusStopIndex;
   const shownStop: FlattenedStop | null = focusIdx !== null ? stops[focusIdx] ?? null : stops[0] ?? null;
-  const activeDay = shownStop?.day ?? null;
+  const todayISO = istDateISO(clock.nowMs);
+  // A rest day is shown by itself: the one picked in the strip, or today
+  const restDay =
+    dataset.days.find((d) =>
+      aside && "dayId" in aside ? d.id === aside.dayId : !aside && !browsing && d.published && d.dateISO === todayISO && d.sessions.length === 0
+    ) ?? null;
+  const asideVenue = aside && "venueId" in aside ? venueById.get(aside.venueId) ?? null : null;
+  const activeDay = restDay ?? shownStop?.day ?? null;
 
   // The map's "active stop": while following the clock it sits at the venue the car is at (or heading to)
   const liveVenueId = liveState.venueId ?? liveState.toVenueId;
@@ -226,10 +245,13 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
 
   // Browsing is temporary: after a while without interaction the app returns to live
   useEffect(() => {
-    if (browseIdx === null) return;
-    const timer = setTimeout(() => setBrowseIdx(null), BROWSE_IDLE_MS);
+    if (browseIdx === null && !aside) return;
+    const timer = setTimeout(() => {
+      setBrowseIdx(null);
+      setAside(null);
+    }, BROWSE_IDLE_MS);
     return () => clearTimeout(timer);
-  }, [browseIdx]);
+  }, [browseIdx, aside]);
 
   const handleStopSpeaking = useCallback(() => {
     stopVoiceNarration();
@@ -255,16 +277,25 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
       handleStopSpeaking();
       const wrapped = ((nextIndex % stops.length) + stops.length) % stops.length;
       if (soundOn) void playDepartureChime(true);
+      setAside(null);
       setBrowseIdx(wrapped);
     },
     [stops.length, soundOn, handleStopSpeaking]
   );
 
+  const backToLive = useCallback(() => {
+    setBrowseIdx(null);
+    setAside(null);
+  }, []);
+
   const baseIdx = focusIdx ?? 0;
 
   const handleSelectDay = (dayId: string) => {
     const idx = stops.findIndex((s) => s.day.id === dayId);
-    if (idx >= 0) goToStop(idx);
+    if (idx >= 0) return goToStop(idx);
+    handleStopSpeaking();
+    setBrowseIdx(null);
+    setAside({ dayId });
   };
 
   const handleSelectVenue = (venueId: string) => {
@@ -275,7 +306,11 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
     const nextIdx = stops.findIndex((s, i) => i > baseIdx && s.venue.id === venueId);
     if (nextIdx >= 0) return goToStop(nextIdx);
     const anyIdx = stops.findIndex((s) => s.venue.id === venueId);
-    if (anyIdx >= 0) goToStop(anyIdx);
+    if (anyIdx >= 0) return goToStop(anyIdx);
+    // Not on the programme: show the building, and leave Swamishri's car where it is
+    handleStopSpeaking();
+    setBrowseIdx(null);
+    setAside({ venueId, n: Date.now() });
   };
 
   const handleTrainArrived = useCallback(() => {
@@ -294,7 +329,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
   const toggleKioskMode = async () => {
     const next = !isKioskMode;
     setIsKioskMode(next);
-    if (next) setBrowseIdx(null);
+    if (next) backToLive();
     try {
       if (next && containerRef.current && !document.fullscreenElement) {
         await containerRef.current.requestFullscreen();
@@ -314,8 +349,8 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
     const startAt = eventIsNow || first === null ? real : first - 8 * 60_000;
     clock.startDemo(startAt, 60);
     setShowDemo(true);
-    setBrowseIdx(null);
-  }, [schedule.firstStartMs, schedule.lastEndMs, clock]);
+    backToLive();
+  }, [schedule.firstStartMs, schedule.lastEndMs, clock, backToLive]);
 
   // ?demo=1 in the address opens straight into the demo clock (handy for presentations)
   const enterDemoRef = useRef(enterDemo);
@@ -328,8 +363,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
     return () => clearTimeout(id);
   }, []);
 
-  const todayISO = istDateISO(clock.nowMs);
-  const showDemoPrompt = !browsing && liveState.phase === "before" && clock.mode === "live" && !showDemo && !detailsOpen;
+  const showDemoPrompt = !browsing && !aside && liveState.phase === "before" && clock.mode === "live" && !showDemo && !detailsOpen;
 
   const iconBtn = `inline-flex items-center justify-center gap-1 rounded-xl border h-9 min-w-9 px-2 text-xs font-bold max-sm:h-14 max-sm:flex-col max-sm:text-[10px] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${ui.chip}`;
 
@@ -366,7 +400,10 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
     live: browsing ? null : liveSource,
     gps: mapGps,
     liveVideoUrl: dataset.config.liveVideoUrl,
+    getNow: clock.getNow,
+    sabhaAt,
   };
+  const lookAt = aside && "venueId" in aside ? aside : null;
 
   const mandirBell = (
     <MandirBell
@@ -546,7 +583,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
         {viewDimension === "3d" ? (
           device && tier ? (
             <MapErrorBoundary key={mapTry} onError={handleMapError}>
-              <CampusMap3D {...mapCommon} tier={tier} fixedTier={device.fixed} touch={device.touch} gpuName={device.gpu} showPerf={device.perf} onUnavailable={handleUnavailable} />
+              <CampusMap3D {...mapCommon} lookAt={lookAt} tier={tier} fixedTier={device.fixed} touch={device.touch} gpuName={device.gpu} showPerf={device.perf} onUnavailable={handleUnavailable} />
             </MapErrorBoundary>
           ) : (
             <MapLoading language={language} />
@@ -570,11 +607,17 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
               {" · "}
               {isGu ? shownStop.venue.nameGu : shownStop.venue.nameEn}
             </div>
+            {restDay && (
+              <div className="text-sm font-bold text-amber-200 sm:text-lg 2xl:text-2xl">{t("Today: rest day", "આજે વિરામ દિન")}</div>
+            )}
             <div className="text-xl font-extrabold leading-tight sm:text-3xl short:text-lg! 2xl:text-5xl">
               {isGu ? shownStop.session.eventNameGu : shownStop.session.eventNameEn}
             </div>
           </div>
           <div className="shrink-0 text-right text-base font-extrabold text-amber-300 sm:text-xl 2xl:text-3xl">
+            {liveState.phase !== "session" && shownStop.day.dateISO !== todayISO && (
+              <div>{(isGu ? shownStop.day.dateLabelGu : shownStop.day.dateLabelEn).replace(/ \S+$/, "")}</div>
+            )}
             {isGu ? shownStop.session.timeSlotGu : shownStop.session.timeSlotEn}
           </div>
         </div>
@@ -616,7 +659,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
             <LiveCard
               stop={shownStop}
               live={liveState}
-              browsing={browsing}
+              browsing={browsing || !!aside}
               nowMs={clock.nowMs}
               language={language}
               theme={theme}
@@ -628,7 +671,9 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
               onStopSpeaking={handleStopSpeaking}
               onPrev={() => goToStop(baseIdx - 1)}
               onNext={() => goToStop(baseIdx + 1)}
-              onBackToLive={() => setBrowseIdx(null)}
+              onBackToLive={backToLive}
+              restDay={restDay}
+              place={asideVenue}
             />
           </div>
           {/* The demo clock has its own day list, so sideways it takes the strip's place */}

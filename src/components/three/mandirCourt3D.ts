@@ -7,7 +7,7 @@ import {
 } from "./gardenKit3D";
 import { courses, domeGeometry, Masonry, moved, ngon, rect, turned, type P2, type Ring } from "./mandir3D";
 import { SignSheet, type SignSpec } from "./signs3D";
-import { coarser, loadStoneFigures } from "./stoneFigures3D";
+import { CLOTH, coarser, loadStoneFigures } from "./stoneFigures3D";
 import { buildGlowSprites } from "./vfx3D";
 import { canvasTexture } from "./textureStore";
 
@@ -93,7 +93,7 @@ export class Garden {
   planter(outline: P2[], h: number, coping = 0.3): void {
     this.stone.add(this.granite, courses(outline, [[0.06, 0], [0.06, 0.12], [0, 0.16], [0, h - 0.14], [0.06, h - 0.1], [0.06, h]]));
     const soil = groundSheet(moved(outline, -coping), 1);
-    this.leaves.push(plain(tinted(soil, 0x5b3d2a)).translate(0, h + 0.012, 0));
+    this.leaves.push(plain(tinted(soil, 0x7a5539)).translate(0, h + 0.012, 0));
   }
   /** Flat-topped tree clipped into a wide round table with a smaller one on it. */
   mushroom(x: number, z: number, scale = 1, box = true): void {
@@ -332,6 +332,114 @@ function carvedPillar(k: Garden, mats: CourtMaterials, carved: THREE.Material, d
   m.add(trim, turned([[0.14, 0], [0.19, 0.1], [0.1, 0.18], [0.12, 0.26], [0.04, 0.34], [0.001, 0.5]], 10), x, 11.44, z);
 }
 
+/**
+ * The carving on the elephant's cloth, light where the stone stands out: flowers in a lattice between beaded
+ * bands, a border of roses along the hem and the front, and an oval seat over the back.
+ */
+function clothRelief(): { bump: THREE.CanvasTexture; map: THREE.CanvasTexture } {
+  const S = 1024;
+  const c = document.createElement("canvas");
+  c.width = c.height = S;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, S, S);
+  // Drawn in metres from the middle of the spine side: x towards the neck, y down to the hem
+  const [wide, tall] = [CLOTH.front - CLOTH.back, CLOTH.spine - (CLOTH.hem - 1.9)];
+  g.setTransform(S / wide, 0, 0, S / tall, (-CLOTH.back * S) / wide, 0);
+  const hemY = tall - 0.06;
+  const cloth = () => {
+    g.beginPath();
+    g.moveTo(-1.98, 0.02);
+    g.lineTo(0.36, 0.02);
+    g.lineTo(0.38, 0.6);
+    g.lineTo(0.52, 1.5);
+    g.lineTo(0.52, hemY);
+    g.lineTo(-1.98, hemY);
+    g.closePath();
+  };
+  const dot = (x: number, y: number, r: number, color: string) => {
+    g.fillStyle = color;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  };
+  const flower = (x: number, y: number, r: number, petals: number) => {
+    g.fillStyle = "#e6e6e6";
+    for (let i = 0; i < petals; i++) {
+      const a = (i / petals) * Math.PI * 2;
+      g.beginPath();
+      g.ellipse(x + Math.cos(a) * r * 0.62, y + Math.sin(a) * r * 0.62, r * 0.42, (r * 1.7) / petals, a, 0, Math.PI * 2);
+      g.fill();
+    }
+    dot(x, y, r * 0.3, "#5a5a5a");
+    dot(x, y, r * 0.2, "#fff");
+  };
+  g.save();
+  cloth();
+  g.fillStyle = "#6e6e6e";
+  g.fill();
+  g.clip();
+  // Lattice of double cords with a flower in every field
+  const p = 0.125;
+  for (const [w, color] of [[0.036, "#d8d8d8"], [0.009, "#8a8a8a"]] as const) {
+    g.strokeStyle = color;
+    g.lineWidth = w;
+    for (let k = -40; k < 40; k++) for (const s of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(k * p * 2, 0);
+      g.lineTo(k * p * 2 + s * 3, 3);
+      g.stroke();
+    }
+  }
+  for (let i = -20; i < 8; i++) for (let j = 0; j < 22; j++) if ((i + j) % 2 !== 0) flower(i * p, j * p, 0.068, 8);
+  // Beaded bands where the cloth gathers
+  for (const x of [0.27, -0.28, -0.83, -1.38]) {
+    g.fillStyle = "#777";
+    g.fillRect(x - 0.085, 0, 0.17, 3);
+    g.fillStyle = "#e8e8e8";
+    for (const s of [-1, 1]) g.fillRect(x + s * 0.066 - 0.011, 0, 0.022, 3);
+    for (let y = 0.03; y < 3; y += 0.062) dot(x, y, 0.027, "#fff");
+  }
+  // Roses between beads along the hem, and a beaded edge at the neck
+  g.fillStyle = "#6a6a6a";
+  g.fillRect(-2.2, hemY - 0.36, 3, 0.36);
+  g.fillStyle = "#ececec";
+  for (const up of [0.35, 0.3, 0.08]) g.fillRect(-2.2, hemY - up, 3, 0.022);
+  for (let x = -2.1; x < 0.6; x += 0.2) flower(x, hemY - 0.18, 0.088, 10);
+  for (let x = -2.15; x < 0.6; x += 0.06) dot(x, hemY - 0.032, 0.024, "#fff");
+  cloth();
+  g.strokeStyle = "#ededed";
+  g.lineWidth = 0.09;
+  g.stroke();
+  // The seat: plain, with rings and a row of petals round it
+  const oval = (r: number, color: string) => {
+    g.fillStyle = color;
+    g.beginPath();
+    g.ellipse(-0.5, 0, 0.74 * r, 0.56 * r, 0, 0, Math.PI * 2);
+    g.fill();
+  };
+  oval(1.2, "#707070");
+  for (let i = 0; i <= 30; i++) {
+    const a = (i / 30) * Math.PI;
+    dot(-0.5 + Math.cos(a) * 0.82, Math.sin(a) * 0.62, 0.036, "#f2f2f2");
+  }
+  for (const [r, color] of [[1.02, "#fff"], [0.94, "#808080"], [0.9, "#dcdcdc"], [0.72, "#8c8c8c"], [0.69, "#e4e4e4"]] as const) oval(r, color);
+  g.restore();
+
+  // The hollows are darker too, as in weathered stone
+  const d = document.createElement("canvas");
+  d.width = d.height = S;
+  const h = d.getContext("2d")!;
+  h.fillStyle = "#fff";
+  h.fillRect(0, 0, S, S);
+  h.globalAlpha = 0.48;
+  h.drawImage(c, 0, 0);
+  const [bump, map] = [canvasTexture(c), canvasTexture(d)];
+  map.colorSpace = THREE.SRGBColorSpace;
+  bump.anisotropy = map.anisotropy = 8;
+  return { bump, map };
+}
+
 /** Elephant in a stepped bed of clipped hedges; `side` is -1 on the Sankul side. */
 function elephantBed(k: Garden, side: 1 | -1): { x: number; z: number; y: number; turn: number } {
   const [near, far, z0, z1] = [14.35, 20, 14.6, 22];
@@ -537,11 +645,14 @@ export function buildMandirCourt3D(mats: CourtMaterials, isEvening: boolean): TH
   loadStoneFigures()
     .then(({ elephant, guardian }) => {
       const look = new THREE.MeshStandardMaterial({ vertexColors: true, color: isEvening ? 0xf0bfa5 : 0xeab79f, roughness: 0.62 });
+      const { bump, map } = clothRelief();
+      const carved = look.clone();
+      Object.assign(carved, { map, bumpMap: bump, bumpScale: 5 });
       const [farElephant, farGuardian] = [coarser(elephant, 0.09), coarser(guardian, 0.05)];
-      const stand = (near: THREE.BufferGeometry, far: THREE.BufferGeometry, x: number, y: number, z: number, turn: number, scale: number, until: number) => {
+      const stand = (near: THREE.BufferGeometry, far: THREE.BufferGeometry, x: number, y: number, z: number, turn: number, scale: number, until: number, mat = look) => {
         const lod = new THREE.LOD();
         for (const [geo, from] of [[near, 0], [far, until]] as const) {
-          const mesh = new THREE.Mesh(geo, look);
+          const mesh = new THREE.Mesh(geo, mat);
           mesh.castShadow = mesh.receiveShadow = true;
           lod.addLevel(mesh, from);
         }
@@ -550,7 +661,7 @@ export function buildMandirCourt3D(mats: CourtMaterials, isEvening: boolean): TH
         lod.scale.setScalar(scale);
         late.add(lod);
       };
-      for (const b of beds) stand(elephant, farElephant, b.x, b.y, b.z, b.turn, 0.84, 34);
+      for (const b of beds) stand(elephant, farElephant, b.x, b.y, b.z, b.turn, 0.84, 34, carved);
       for (const x of [-7.6, 7.6]) stand(guardian, farGuardian, x, 2.7, CHARAN.z + 0.84, 0, 1.02, 22);
     })
     .catch((e) => console.warn("Stone figures did not load", e));

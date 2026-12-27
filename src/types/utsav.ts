@@ -46,6 +46,8 @@ export interface VenueSession {
   /** 24h "HH:mm" in India time, on the day's dateISO. These drive the live schedule. */
   startTime?: string;
   endTime?: string;
+  /** The exact time is not announced yet: the label says "Morning", and startTime only moves the car */
+  timeTbd?: boolean;
   eventNameEn: string;
   eventNameGu: string;
   descriptionEn: string;

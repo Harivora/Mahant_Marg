@@ -1,12 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { DoorClosed, Volume2, X } from "lucide-react";
-import { aartiStart, mandirDoors } from "@/lib/mandir";
+import { DoorClosed, X } from "lucide-react";
+import { AARTI_MS, aartiStart, aartiVideo, mandirDoors } from "@/lib/mandir";
 import { formatInstant } from "@/lib/schedule";
-
-/** The Aarti recording. Until this file is added nothing is played or shown for Aarti. */
-const AARTI_FILE = "/audio/aarti.mp3";
 
 interface MandirBellProps {
   nowMs: number;
@@ -19,90 +16,76 @@ interface MandirBellProps {
   onAarti: () => void;
 }
 
-/** Plays the Aarti at Aarti time, joining it where it is by now, and tells when a closed Mandir opens. */
+/** The video, joined where the Aarti is by now. YouTube asks that its player is at least 200 by 200 dots. */
+function AartiVideo({ fromSec }: { fromSec: number }) {
+  const [src] = useState(() => aartiVideo(fromSec));
+  return (
+    <iframe
+      src={src}
+      title="Shri Swaminarayan Arti"
+      allow="autoplay; encrypted-media; picture-in-picture"
+      referrerPolicy="strict-origin-when-cross-origin"
+      className="block h-[200px] w-[min(18rem,calc(100vw-2rem))] border-0 bg-black 2xl:h-[270px] 2xl:w-[30rem]"
+    />
+  );
+}
+
+/** Plays the Aarti at Aarti time, and tells when a closed Mandir opens. */
 export function MandirBell({ nowMs, realPace, language, aartiOnly = false, onAarti }: MandirBellProps) {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const pillRef = useRef<HTMLButtonElement | null>(null);
-  const joinRef = useRef<() => void>(() => {});
-  const [lengthMs, setLengthMs] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [stopped, setStopped] = useState<number | null>(null);
+  const [closed, setClosed] = useState<number | null>(null);
+  const [tries, setTries] = useState(0);
   const isGu = language === "gu";
 
-  const start = realPace && lengthMs > 0 ? aartiStart(nowMs, lengthMs) : null;
-  const wanted = start !== null && stopped !== start;
+  const start = realPace ? aartiStart(nowMs, AARTI_MS) : null;
+  const playing = start !== null && closed !== start;
 
-  const nowRef = useRef(nowMs);
   const onAartiRef = useRef(onAarti);
   useEffect(() => {
-    nowRef.current = nowMs;
     onAartiRef.current = onAarti;
   });
 
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio || !wanted || start === null) return;
-    const join = (e?: Event) => {
-      if (!audio.paused || (e && pillRef.current?.contains(e.target as Node))) return; // the button does its own
-      audio.currentTime = Math.max(0, (nowRef.current - start) / 1000);
-      audio.play().then(
-        () => onAartiRef.current(),
-        () => {} // the browser wants a touch first: the listeners below try again
-      );
-    };
-    joinRef.current = () => join();
-    join();
-    window.addEventListener("pointerup", join);
-    window.addEventListener("keydown", join);
+    if (!playing) return;
+    onAartiRef.current();
+    // Browsers allow sound only after the page was touched once: on the first touch the video starts again
+    if (navigator.userActivation?.hasBeenActive !== false) return;
+    const again = () => setTries((n) => n + 1);
+    window.addEventListener("pointerup", again, { once: true });
+    window.addEventListener("keydown", again, { once: true });
     return () => {
-      window.removeEventListener("pointerup", join);
-      window.removeEventListener("keydown", join);
-      audio.pause();
+      window.removeEventListener("pointerup", again);
+      window.removeEventListener("keydown", again);
     };
-  }, [wanted, start]);
+  }, [playing, start]);
 
-  // Read here as well: the file can be ready before the page listens for it
-  const measure = (audio: HTMLAudioElement | null) => {
-    if (audio && Number.isFinite(audio.duration)) setLengthMs(audio.duration * 1000);
-  };
-  useEffect(() => {
-    const id = setTimeout(() => measure(audioRef.current), 0);
-    return () => clearTimeout(id);
-  }, []);
-
-  const doors = mandirDoors(nowMs);
-  const pill = "pointer-events-auto inline-flex items-center gap-1.5 self-start rounded-full px-3.5 py-2 text-xs font-extrabold shadow-xl";
-  return (
-    <>
-      <audio
-        ref={audioRef}
-        src={AARTI_FILE}
-        preload="metadata"
-        onLoadedMetadata={(e) => measure(e.currentTarget)}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-      />
-      {wanted ? (
-        <button
-          type="button"
-          ref={pillRef}
-          onClick={() => (playing ? setStopped(start) : joinRef.current())}
-          aria-label={playing ? (isGu ? "આરતી બંધ કરો" : "Stop Aarti") : isGu ? "આરતી સાંભળો" : "Play Aarti"}
-          className={`${pill} cursor-pointer bg-orange-600 text-white hover:bg-orange-500`}
-        >
-          <Volume2 className={`h-3.5 w-3.5 ${playing ? "animate-pulse" : ""}`} />
+  if (playing) {
+    return (
+      <section
+        aria-label={isGu ? "આરતી" : "Aarti"}
+        className="pointer-events-auto self-start overflow-hidden rounded-2xl border border-amber-400/50 bg-stone-950 shadow-2xl"
+      >
+        <div className="flex items-center justify-between pl-3.5 text-sm font-extrabold text-amber-100">
           {isGu ? "આરતી" : "Aarti"}
-          {playing && <X className="h-3.5 w-3.5" />}
-        </button>
-      ) : (
-        !aartiOnly &&
-        doors.opensAtMs !== null && (
-          <span className={`${pill} bg-stone-950/82 text-amber-100`}>
-            <DoorClosed className="h-3.5 w-3.5 text-amber-400" />
-            {isGu ? `મંદિર ${formatInstant(doors.opensAtMs, "gu")} વાગ્યે ખુલશે` : `Mandir opens ${formatInstant(doors.opensAtMs, "en")}`}
-          </span>
-        )
-      )}
-    </>
+          <button
+            type="button"
+            onClick={() => setClosed(start)}
+            aria-label={isGu ? "આરતી બંધ કરો" : "Stop Aarti"}
+            className="flex h-10 w-10 cursor-pointer items-center justify-center hover:bg-white/10"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <AartiVideo key={`${start}-${tries}`} fromSec={(nowMs - start) / 1000} />
+      </section>
+    );
+  }
+
+  const { opensAtMs } = mandirDoors(nowMs);
+  if (aartiOnly || opensAtMs === null) return null;
+  return (
+    <span className="pointer-events-auto inline-flex items-center gap-1.5 self-start rounded-full bg-stone-950/82 px-3.5 py-2 text-xs font-extrabold text-amber-100 shadow-xl">
+      <DoorClosed className="h-3.5 w-3.5 text-amber-400" />
+      {isGu ? `મંદિર ${formatInstant(opensAtMs, "gu")} વાગ્યે ખુલશે` : `Mandir opens ${formatInstant(opensAtMs, "en")}`}
+    </span>
   );
 }

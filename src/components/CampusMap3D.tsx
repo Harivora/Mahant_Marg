@@ -17,7 +17,9 @@ import {
   Globe2,
   Landmark,
   Map as MapIcon,
+  Droplets,
   Presentation,
+  X,
   RotateCcw,
 } from "lucide-react";
 import type { CampusVenue, FlattenedStop, UtsavDay } from "@/types/utsav";
@@ -35,8 +37,10 @@ import { buildSky3D } from "@/components/three/sky3D";
 import { skipIdleLights } from "@/components/three/lighting3D";
 import { buildAmbientVfx, waveFlag } from "@/components/three/vfx3D";
 import { buildRajkot3D, CITY_LABELS, type Rajkot3D, type RajkotData } from "@/components/three/rajkot3D";
-import { buildSabhagruh3D, type Sabhagruh3D } from "@/components/three/sabhagruh3D";
-import { mandirDoors } from "@/lib/mandir";
+import { buildNilkanthHall3D, type NilkanthHall3D } from "@/components/three/nilkanthHall3D";
+import { buildSabhagruh3D, type Sabhagruh3D, type Visitor } from "@/components/three/sabhagruh3D";
+import { buildVisit3D, OUTSIDE, SABHA_DOORS, STAIRS, type Visit3D } from "@/components/three/visit3D";
+import { mandapState, mandirDoors, type HallState } from "@/lib/mandir";
 import { moonAt, sunAt } from "@/lib/sun";
 import { packGeometry } from "@/components/three/packGeometry";
 import { canvasTexture, disposeTextures, photosIn, sendPictures, setTextureDetail } from "@/components/three/textureStore";
@@ -44,7 +48,7 @@ import { loadStoneFigures } from "@/components/three/stoneFigures3D";
 import { DetailKeeper, fewerLamps, freeze, PLANS, plainLight, releasePoints, warmUp } from "@/components/three/smooth3D";
 import { earlierFit, keepTier, lighter, note3dFailure, watch3dStart, type Tier } from "@/lib/device";
 import { snapToPath, type MapGps } from "@/lib/gps";
-import { CAR_SPEED, driveEase, driveSeconds, formatInstant, locate, poseOf, type LiveSource } from "@/lib/schedule";
+import { CAR_SPEED, driveEase, driveSeconds, formatDay, formatInstant, istDateISO, locate, poseOf, type LiveSource } from "@/lib/schedule";
 
 const WHEEL_RADIUS = 0.3;
 const HALF_WHEELBASE = 1.15;
@@ -54,11 +58,27 @@ const MANDIR_Z = 8;
 const MANDIR_COS = Math.cos(0.62);
 const MANDIR_SIN = Math.sin(0.62);
 
-export type CameraViewMode = "follow" | "cab" | "orbit" | "top" | "mandir" | "sabha" | "city";
+export type CameraViewMode = "follow" | "cab" | "orbit" | "top" | "mandir" | "mandap" | "sabha" | "visit" | "city";
 
-/** Venue whose hall can be seen from inside, and how long the car stands before it first */
-const HALL_VENUE = "pramukh-swami-sabhagruh";
+/** Venues that can be seen from inside, and how long the car stands before one first */
+type Hall = "sabha" | "mandap";
+const HALL_OF: Record<string, Hall | undefined> = { "pramukh-swami-sabhagruh": "sabha", "abhishek-mandapam": "mandap" };
 const HALL_WAIT = 12;
+/** The round of the Mandir view, in seconds, and when it is inside the Abhishek Mandap */
+const MANDIR_ROUND = 72;
+const MANDAP_FROM = 41;
+const MANDAP_TO = 68;
+
+/** Roaming this near to a door of the Sabhagruh asks whether to go in; a little further off it stops asking */
+const DOOR_NEAR = 15;
+const DOOR_FAR = 21;
+
+/** What the small card says about a hall: at its door, or while looking round inside */
+interface HallCard {
+  at: "door" | Hall;
+  open: boolean;
+  opensAtMs: number | null;
+}
 
 /** Views the visitor steers freely */
 const isFree = (m: CameraViewMode) => m === "orbit" || m === "city";
@@ -90,6 +110,12 @@ interface CampusMap3DProps {
   gps?: MapGps | null;
   /** Link of the live video for the big stage screen */
   liveVideoUrl?: string;
+  /** The clock on screen: real time, or the demo's */
+  getNow: () => number;
+  /** Whether the Sabhagruh is open at a moment, and how full */
+  sabhaAt: (ms: number) => HallState;
+  /** A building to look at that is not on Swamishri's way; `n` makes the same one count again */
+  lookAt?: { venueId: string; n: number } | null;
 }
 
 function createRenderer(): THREE.WebGLRenderer | null {
@@ -119,6 +145,9 @@ export function CampusMap3D({
   live = null,
   gps = null,
   liveVideoUrl,
+  getNow,
+  sabhaAt,
+  lookAt = null,
 }: CampusMap3DProps) {
   const isEvening = theme === "evening";
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -158,6 +187,14 @@ export function CampusMap3D({
   const languageRef = useRef(language);
   const liveVideoRef = useRef(liveVideoUrl);
   const insideRef = useRef(false);
+  const getNowRef = useRef(getNow);
+  const sabhaAtRef = useRef(sabhaAt);
+  const [hallCard, setHallCard] = useState<HallCard | null>(null);
+  const [cardClosed, setCardClosed] = useState(false);
+  /** The visitor's own walk into the Sabhagruh, from the pop-up at its door */
+  const visitRef = useRef<{ who: Visitor; n: number } | null>(null);
+  const visitsRef = useRef(0);
+  const fadeRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     liveRef.current = live;
@@ -165,13 +202,15 @@ export function CampusMap3D({
     gpsRef.current = gps;
     languageRef.current = language;
     liveVideoRef.current = liveVideoUrl;
+    getNowRef.current = getNow;
+    sabhaAtRef.current = sabhaAt;
     cameraModeRef.current = cameraMode;
     activeStopRef.current = activeStop;
     onSelectVenueRef.current = onSelectVenue;
     onMoveStateRef.current = onTrainMoveStateChange;
     onArrivedRef.current = onTrainArrivedAtTarget;
     onUnavailableRef.current = onUnavailable;
-  }, [cameraMode, activeStop, onSelectVenue, onTrainMoveStateChange, onTrainArrivedAtTarget, onUnavailable, live, gps, language, liveVideoUrl, isKioskMode]);
+  }, [cameraMode, activeStop, onSelectVenue, onTrainMoveStateChange, onTrainArrivedAtTarget, onUnavailable, live, gps, language, liveVideoUrl, isKioskMode, getNow, sabhaAt]);
 
   const campusRef = useRef<BuiltCampus3D | null>(null);
   const cartRef = useRef<BuiltGolfCart3D | null>(null);
@@ -413,7 +452,7 @@ export function CampusMap3D({
     let doorsWant = 1;
     let doorsNow = -1;
     const setDaylight = () => {
-      const now = liveRef.current?.getNow() ?? Date.now();
+      const now = getNowRef.current();
       const { altitude, azimuth } = sunAt(now);
       sky.setSun(altitude, azimuth);
       const moon = moonAt(now);
@@ -521,9 +560,27 @@ export function CampusMap3D({
     renderer.domElement.addEventListener("pointerdown", handlePointerDown);
     renderer.domElement.addEventListener("pointerup", handlePointerUp);
 
-    // The inside of Pramukh Swami Sabhagruh, built when somebody first goes in
+    // Pramukh Swami Sabhagruh and the Abhishek Mandap from the inside, each built when somebody first goes in
     let hall: Sabhagruh3D | null = null;
+    let mandap: NilkanthHall3D | null = null;
     let parkedFor = 0;
+    /** The visitor on the way in, and for how long already */
+    let visit: Visit3D | null = null;
+    let visitNo = -1;
+    let visitFor = 0;
+    const endVisit = () => {
+      visit?.dispose();
+      visit = null;
+      if (fadeRef.current) fadeRef.current.style.opacity = "0";
+    };
+    let cardKey = "";
+    const showCard = (card: HallCard | null) => {
+      const key = card ? `${card.at}|${card.open}|${card.opensAtMs}` : "";
+      if (key === cardKey) return;
+      if (card?.at !== (cardKey.split("|")[0] || undefined)) setCardClosed(false);
+      cardKey = key;
+      setHallCard(card);
+    };
     const ro = new ResizeObserver(() => {
       if (!container) return;
       const w = container.clientWidth || 800;
@@ -536,6 +593,8 @@ export function CampusMap3D({
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       hall?.resize(w, h);
+      mandap?.resize(w, h);
+      visit?.resize(w, h);
     });
     ro.observe(container);
 
@@ -584,13 +643,13 @@ export function CampusMap3D({
     /** A point given in the Mandir's own measure. */
     const onMandir = (out: THREE.Vector3, x: number, y: number, z: number) =>
       out.set(MANDIR_X + x * MANDIR_COS + z * MANDIR_SIN, y, MANDIR_Z - x * MANDIR_SIN + z * MANDIR_COS);
-    /** Leads the view to the Abhishek Mandap: 0 leaves it as it is, 1 is before the door, 2 at the threshold. */
+    /** Leads the view to the Abhishek Mandap: 0 leaves it as it is, 1 is before the doors, 2 right at them. */
     const abhishekView = (k: number) => {
       if (k <= 0) return;
       const [out, inside] = [Math.min(1, k), Math.max(0, k - 1)];
       const mix = THREE.MathUtils.lerp;
-      desiredCamPos.lerp(onMandir(spot, mix(-31, -20.6, inside), mix(4, 2.15, inside), mix(8, MANDAP_Z, inside)), out);
-      desiredLookAt.lerp(onMandir(spot, mix(-18, -15.25, inside), mix(2.4, 1.85, inside), MANDAP_Z), out);
+      desiredCamPos.lerp(onMandir(spot, mix(-31, -24.2, inside), mix(4, 2, inside), mix(8, MANDAP_Z, inside)), out);
+      desiredLookAt.lerp(onMandir(spot, mix(-18, -19.6, inside), mix(2.4, 1.8, inside), MANDAP_Z), out);
     };
     /** How much of the line from the car to a camera spot is free of walls and tree crowns, 0 to 1. */
     const clearShare = (from: THREE.Vector3, x: number, y: number, z: number) => {
@@ -822,25 +881,91 @@ export function CampusMap3D({
       campus.updatePeople();
       walkerSpots?.update();
 
-      // ALL 5 CAMERA VIEWS
+      // THE CAMERA VIEWS
       const mode = cameraModeRef.current;
-      // Inside the Sabhagruh: on request, or when the car has stood at its door for a little while
-      parkedFor = !isMovingRef.current && activeStopRef.current?.venue.id === HALL_VENUE ? parkedFor + dt : 0;
-      const inside = mode === "sabha" || (mode === "follow" && parkedFor > HALL_WAIT);
-      insideRef.current = inside;
-      if (inside) {
-        if (!hall) {
-          const { clientWidth: w, clientHeight: h } = container;
-          hall = buildSabhagruh3D({ overlay: container, dom: renderer.domElement, isEvening, light: lowQuality || Math.min(w, h) < 600 });
-          hall.resize(w || 800, h || 600);
-        }
-        controls.enabled = false;
-        hall.setVideo(liveVideoRef.current);
-        hall.render(renderer, tSec, mode === "sabha");
+      // Inside a hall: on request, when the car has stood at its door for a little while, or on the Mandir round
+      const doorOf = isMovingRef.current ? undefined : HALL_OF[activeStopRef.current?.venue.id ?? ""];
+      parkedFor = doorOf ? parkedFor + dt : 0;
+      const round = (tSec - mandirSince) % MANDIR_ROUND;
+      const trip = mode === "visit" ? visitRef.current : null;
+      if (!trip && visit) endVisit();
+      if (trip && visitNo !== trip.n) {
+        endVisit();
+        visit = buildVisit3D(trip.who);
+        visit.resize(container.clientWidth || 800, container.clientHeight || 600);
+        visitNo = trip.n;
+        visitFor = 0;
+        if (hall) hall.leave();
+      }
+      const toHall = OUTSIDE + STAIRS;
+      if (visit && trip) {
+        const before = visitFor;
+        visitFor += dt;
+        // Dark for a moment at each door
+        const gap = Math.min(Math.abs(visitFor - OUTSIDE), Math.abs(visitFor - toHall));
+        if (fadeRef.current) fadeRef.current.style.opacity = String(THREE.MathUtils.clamp(1.15 - gap / 0.4, 0, 1));
+        if (before < OUTSIDE && visitFor >= OUTSIDE) visit.goneIn();
+      }
+      const hallNow = sabhaAtRef.current(getNowRef.current());
+      const mandapNow = mandapState(getNowRef.current());
+      const inside: Hall | undefined =
+        mode === "sabha" || (trip && visitFor >= toHall)
+          ? "sabha"
+          : mode === "mandap"
+            ? mode
+            : mode === "follow" && parkedFor > HALL_WAIT
+              ? doorOf
+              : mode === "mandir" && prevMode === "mandir" && round > MANDAP_FROM && round < MANDAP_TO
+                ? "mandap"
+                : undefined;
+      insideRef.current = !!inside || !!trip;
+      if (mode === "sabha") showCard({ at: "sabha", ...hallNow });
+      else if (mode === "mandap") showCard({ at: "mandap", ...mandapNow });
+      else if (isFree(mode)) {
+        const reach = cardKey.startsWith("door") ? DOOR_FAR : DOOR_NEAR;
+        const near = camera.position.y < 13 && SABHA_DOORS.some((d) => Math.hypot(camera.position.x - d.x, camera.position.z - d.z) < reach);
+        showCard(near ? { at: "door", ...hallNow } : null);
+      } else showCard(null);
+      if (visit && trip && !inside && visitFor >= OUTSIDE) {
+        visit.stairs(renderer, visitFor - OUTSIDE);
         prevMode = mode;
         return;
       }
-      hall?.leave();
+      if (inside !== "sabha") hall?.leave();
+      if (inside !== "mandap") mandap?.leave();
+      if (inside) {
+        const { clientWidth, clientHeight } = container;
+        const [w, h] = [clientWidth || 800, clientHeight || 600];
+        const light = lowQuality || Math.min(w, h) < 600;
+        controls.enabled = false;
+        if (inside === "sabha") {
+          if (!hall) {
+            hall = buildSabhagruh3D({ overlay: container, dom: renderer.domElement, light });
+            hall.resize(w, h);
+          }
+          hall.setVideo(liveVideoRef.current);
+          hall.setFill(hallNow.fill, hallNow.open);
+          if (visit && trip) {
+            if (visitFor - dt < toHall) hall.welcome(trip.who);
+            hall.render(renderer, tSec, true);
+            // Seated: from here the visitor looks round freely
+            if (hall.settled()) {
+              visitRef.current = null;
+              cameraModeRef.current = "sabha";
+              setCameraMode("sabha");
+            }
+          } else hall.render(renderer, tSec, mode === "sabha");
+        } else {
+          if (!mandap) {
+            mandap = buildNilkanthHall3D({ dom: renderer.domElement, light });
+            mandap.resize(w, h);
+          }
+          mandap.setPeople(mandapNow.open);
+          mandap.render(renderer, tSec, mode === "mandap");
+        }
+        prevMode = mode;
+        return;
+      }
       if (mode !== prevMode) {
         // Entering free orbit: start from a clear three-quarter view of the whole campus
         if (mode === "orbit" && !grabbedRef.current) {
@@ -923,7 +1048,10 @@ export function CampusMap3D({
         cartForward.normalize();
         const cartPos = cart.root.position;
 
-        if (mode === "cab") {
+        if (visit && trip) {
+          controls.enabled = false;
+          visit.outside(scene, camera, visitFor);
+        } else if (mode === "cab") {
           // Seated view from inside the car, under the canopy, looking down the path
           desiredCamPos
             .copy(cartPos)
@@ -948,7 +1076,7 @@ export function CampusMap3D({
           const fitM = THREE.MathUtils.clamp(1.35 / camera.aspect, 1, 1.7);
           const lerp = THREE.MathUtils.lerp;
           const ease = THREE.MathUtils.smoothstep;
-          const t = (tSec - mandirSince) % 58;
+          const t = round;
           const near = ease(t, 3, 6) - ease(t, 32, 35);
           const aside = -ease(t, 11, 13.5) + 2 * ease(t, 18, 21.5) - ease(t, 26, 28.5);
           // For the side shrines step in between the hall pillars, so nothing stands before the murtis
@@ -956,8 +1084,8 @@ export function CampusMap3D({
           const back = lerp(10.2, 8.2, 1 - ease(camera.aspect, 1, 1.5));
           onMandir(desiredCamPos, lerp(5, aside * 6.2, near), lerp(11.5, 6.9, near), lerp(44 * fitM, lerp(back, 2.8, inside), near));
           onMandir(desiredLookAt, aside * 7.16 * near, lerp(11.5, 7.2, near), lerp(-6, -10.7, near));
-          // Then down and round to the Abhishek Mandap below, for darshan of Nilkanth Varni Maharaj
-          abhishekView(ease(t, 35, 39) - ease(t, 54, 58) + ease(t, 39.5, 43) - ease(t, 51, 54));
+          // Then down and round to the doors of the Abhishek Mandap below; inside, its own view takes over
+          abhishekView(ease(t, 34, 38) - ease(t, MANDAP_TO, MANDIR_ROUND) + ease(t, 37.5, MANDAP_FROM) - ease(t, MANDAP_TO, MANDIR_ROUND - 1));
           camera.position.lerp(desiredCamPos, 1 - Math.exp(-3.5 * dt));
           controls.target.lerp(desiredLookAt, 1 - Math.exp(-3.5 * dt));
           camera.lookAt(controls.target);
@@ -1012,12 +1140,8 @@ export function CampusMap3D({
             const lean =
               Math.min(Math.hypot(wx - cartPos.x, wz - cartPos.z) * 0.28, isMandirStop ? 4.5 : 2.5) * Math.max(0, Math.cos(sway));
             desiredLookAt.set(cartPos.x + toVenue.x * lean, (isMandirStop ? 3.4 : 2.2) * parkedNear, cartPos.z + toVenue.z * lean);
-            if (stop.venue.id === "abhishek-mandapam") {
-              // Now by the car, now at the abhishek itself
-              const t = tSec % 40;
-              const ease = THREE.MathUtils.smoothstep;
-              abhishekView(ease(t, 14, 18) - ease(t, 36, 40) + ease(t, 18.5, 22) - ease(t, 33, 36));
-            }
+            // To the doors of the Abhishek Mandap, just before the view goes in
+            if (doorOf === "mandap") abhishekView(THREE.MathUtils.smoothstep(parkedFor, 4, 8) + THREE.MathUtils.smoothstep(parkedFor, 8, HALL_WAIT));
           }
 
           // Open right at the car: flying in would show empty paving for seconds on a slow phone
@@ -1359,7 +1483,9 @@ export function CampusMap3D({
 
     return () => {
       cancelAnimationFrame(rafId);
+      visit?.dispose();
       hall?.dispose();
+      mandap?.dispose();
       setReady(false);
       settleStart();
       cityLoad.abort();
@@ -1469,9 +1595,47 @@ export function CampusMap3D({
     { id: "orbit", labelEn: "360° Orbit", labelGu: "૩૬૦° ડ્રોન", icon: <Globe2 className="w-4 h-4 2xl:w-5 2xl:h-5" /> },
     { id: "top", labelEn: "Satellite", labelGu: "સેટેલાઇટ", icon: <MapIcon className="w-4 h-4 2xl:w-5 2xl:h-5" /> },
     { id: "mandir", labelEn: "Mandir", labelGu: "મંદિર", icon: <Landmark className="w-4 h-4 2xl:w-5 2xl:h-5" /> },
+    { id: "mandap", labelEn: "Abhishek Mandap", labelGu: "અભિષેક મંડપ", icon: <Droplets className="w-4 h-4 2xl:w-5 2xl:h-5" /> },
     { id: "sabha", labelEn: "Sabhagruh", labelGu: "સભાગૃહ", icon: <Presentation className="w-4 h-4 2xl:w-5 2xl:h-5" /> },
     { id: "city", labelEn: "Rajkot city", labelGu: "રાજકોટ શહેર", icon: <Building2 className="w-4 h-4 2xl:w-5 2xl:h-5" /> },
   ];
+
+  /** Stands before a building that Swamishri's programme does not name, on the side of the path. */
+  useEffect(() => {
+    const [campus, cam, ctrl] = [campusRef.current, cameraRef.current, controlsRef.current];
+    const venue = lookAt && venues.find((v) => v.id === lookAt.venueId);
+    if (!venue || !campus || !cam || !ctrl) return;
+    const { wx, wz } = toWorldXZ(venue.x, venue.y);
+    const stop = campus.trackCurve.getPointAt(campus.stationUByVenueId.get(venue.id) ?? 0);
+    const away = new THREE.Vector3(stop.x - wx, 0, stop.z - wz);
+    const far = Math.max(1, away.length());
+    away.normalize();
+    const back = far + (cam.aspect < 1 ? 26 : 16);
+    grabbedRef.current = true; // keep this view, not the first one of the free view
+    jumpRef.current = true;
+    cam.position.set(wx + away.x * back, 15, wz + away.z * back);
+    ctrl.target.set(wx, 5, wz);
+    ctrl.update();
+    const id = setTimeout(() => {
+      setCameraMode("orbit");
+      setGrabbed(false);
+    }, 0);
+    return () => clearTimeout(id);
+  }, [lookAt, venues]);
+
+  const goIn = (who: Visitor) => {
+    visitRef.current = { who, n: ++visitsRef.current };
+    grabbedRef.current = false;
+    setGrabbed(false);
+    setCameraMode("visit");
+  };
+  const gu = language === "gu";
+  const opensAt = hallCard?.opensAtMs ?? null;
+  const opensText = () => {
+    if (opensAt === null) return gu ? "હાલ બંધ" : "Closed now";
+    const day = istDateISO(opensAt) === istDateISO(getNow()) ? "" : `${formatDay(opensAt, language)} · `;
+    return gu ? `${day}${formatInstant(opensAt, "gu")} વાગ્યે ખુલશે` : `Opens ${day}${formatInstant(opensAt, "en")}`;
+  };
 
   const resetOrbitView = () => {
     const cam = cameraRef.current;
@@ -1542,6 +1706,52 @@ export function CampusMap3D({
               <RotateCcw className="w-4 h-4" />
             </button>
           )}
+        </div>
+      )}
+
+      <div ref={fadeRef} className="pointer-events-none absolute inset-0 z-10 bg-[#120c08] opacity-0" />
+
+      {/* At the door of the Sabhagruh: go in? */}
+      {!isKioskMode && ready && hallCard?.at === "door" && isFree(cameraMode) && !cardClosed && (
+        <div
+          role="dialog"
+          aria-label={gu ? "પ્રમુખ સ્વામી સભાગૃહ" : "Pramukh Swami Sabhagruh"}
+          className="absolute left-1/2 top-[34%] z-20 w-[min(19rem,calc(100%-1.5rem))] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-amber-400/40 bg-stone-950/90 p-4 text-center text-amber-50 shadow-2xl backdrop-blur-md short:top-1/2 short:left-auto short:right-4 short:translate-x-0"
+        >
+          <button
+            type="button"
+            onClick={() => setCardClosed(true)}
+            aria-label={gu ? "બંધ" : "Close"}
+            className="absolute right-1 top-1 flex h-10 w-10 items-center justify-center rounded-full text-amber-200 hover:bg-amber-500/20 cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+          <div className="px-6 text-base font-extrabold leading-snug">{gu ? "પ્રમુખ સ્વામી સભાગૃહ" : "Pramukh Swami Sabhagruh"}</div>
+          {hallCard.open ? (
+            <>
+              <div className="mt-0.5 text-sm text-amber-100/85">{gu ? "અંદર જઈને સભામાં બેસવું છે?" : "Go in and sit in the sabha?"}</div>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                {(["man", "woman"] as const).map((who) => (
+                  <button
+                    key={who}
+                    type="button"
+                    onClick={() => goIn(who)}
+                    className="h-11 rounded-xl bg-amber-500 text-sm font-extrabold text-stone-950 hover:bg-amber-400 cursor-pointer"
+                  >
+                    {who === "man" ? (gu ? "પુરુષ" : "Man") : gu ? "મહિલા" : "Woman"}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="mt-1 text-sm font-semibold text-amber-300">{opensText()}</div>
+          )}
+        </div>
+      )}
+      {/* Inside while the hall is closed: when it opens */}
+      {!isKioskMode && hallCard && hallCard.at === cameraMode && !hallCard.open && (
+        <div className="pointer-events-none absolute left-1/2 top-16 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-amber-400/40 bg-stone-950/85 px-3.5 py-1.5 text-xs font-bold text-amber-200 shadow-xl sm:top-3">
+          {opensText()}
         </div>
       )}
 

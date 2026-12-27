@@ -2,7 +2,7 @@
 
 import React, { useRef } from "react";
 import { CarFront, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, MapPin, Square, Undo2, Volume2 } from "lucide-react";
-import type { FlattenedStop } from "@/types/utsav";
+import type { CampusVenue, FlattenedStop, UtsavDay } from "@/types/utsav";
 import { formatCountdown, formatInstant, type LiveState } from "@/lib/schedule";
 import { getUi, type ThemeName } from "@/components/uiTheme";
 
@@ -23,6 +23,10 @@ interface LiveCardProps {
   onPrev: () => void;
   onNext: () => void;
   onBackToLive: () => void;
+  /** A day without a programme, shown in place of a stop */
+  restDay?: UtsavDay | null;
+  /** A building that is not on the programme, shown in place of a stop */
+  place?: CampusVenue | null;
 }
 
 /** One small card: status, event, start time and place. Everything else waits behind the arrow. */
@@ -42,6 +46,8 @@ export function LiveCard({
   onPrev,
   onNext,
   onBackToLive,
+  restDay = null,
+  place = null,
 }: LiveCardProps) {
   const ui = getUi(theme);
   const isGu = language === "gu";
@@ -60,7 +66,14 @@ export function LiveCard({
   const photo = session.photos[0];
   const lessons = isGu ? session.mainLessonsGu : session.mainLessonsEn;
   const startTime = (isGu ? session.timeSlotGu : session.timeSlotEn).split("–")[0].trim();
-  const countdown = live.msToNext !== null ? formatCountdown(live.msToNext, language) : null;
+  // While the hour is not announced, only the date is counted on
+  const awaited = nextStop ?? stop;
+  const shortDate = (d: UtsavDay) => (isGu ? d.dateLabelGu : d.dateLabelEn).replace(/ \S+$/, "");
+  const countdown =
+    live.msToNext === null ? null : awaited.session.timeTbd ? shortDate(awaited.day) : formatCountdown(live.msToNext, language);
+  const title = place ? (isGu ? place.nameGu : place.nameEn) : restDay ? t("Rest day", "વિરામ દિન") : isGu ? session.eventNameGu : session.eventNameEn;
+  const text = place ? (isGu ? place.descriptionGu : place.descriptionEn) : isGu ? session.descriptionGu : session.descriptionEn;
+  const plain = !!place || !!restDay;
 
   const pillBase = "inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-extrabold";
   let pill: React.ReactNode;
@@ -127,7 +140,7 @@ export function LiveCard({
           <button type="button" onClick={onNext} aria-label={t("Next", "આગળ")} className={iconBtn}>
             <ChevronRight className="h-4 w-4" />
           </button>
-          <button
+          {!plain && <button
             type="button"
             onClick={isSpeaking ? onStopSpeaking : onSpeak}
             aria-label={isSpeaking ? t("Stop", "બંધ") : t("Listen", "સાંભળો")}
@@ -135,7 +148,7 @@ export function LiveCard({
             className={isSpeaking ? `${iconBtn} !border-rose-300 !bg-rose-600 !text-white` : iconBtn}
           >
             {isSpeaking ? <Square className="h-3.5 w-3.5" /> : <Volume2 className="h-4 w-4" />}
-          </button>
+          </button>}
           <button
             type="button"
             onClick={onToggleExpanded}
@@ -150,8 +163,14 @@ export function LiveCard({
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3 pt-1.5">
         <h2 aria-live="polite" className={`text-[15px] font-extrabold leading-snug sm:text-base ${expanded ? "" : "line-clamp-2 short:max-sm:line-clamp-1"}`}>
-          {isGu ? session.eventNameGu : session.eventNameEn}
+          {title}
         </h2>
+        {restDay && (
+          <div className={`mt-1 text-xs font-semibold ${ui.soft}`}>
+            {shortDate(restDay)} · {isGu ? restDay.subtitleGu : restDay.subtitleEn}
+          </div>
+        )}
+        {!plain && (
         <div className={`mt-1 flex items-center gap-3 text-xs font-semibold ${ui.soft}`}>
           <span className="inline-flex shrink-0 items-center gap-1">
             <Clock className="h-3.5 w-3.5 text-amber-500" />
@@ -162,10 +181,11 @@ export function LiveCard({
             <span className="truncate">{isGu ? venue.shortGu : venue.shortEn}</span>
           </span>
         </div>
+        )}
 
-        {expanded && (
+        {expanded && !restDay && (
           <div className="mt-3 space-y-3 text-sm">
-            {photo && (
+            {photo && !place && (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={photo.url}
@@ -174,8 +194,8 @@ export function LiveCard({
                 className={`h-40 w-full rounded-xl border object-cover ${ui.divider}`}
               />
             )}
-            <p className={`leading-relaxed ${ui.soft}`}>{isGu ? session.descriptionGu : session.descriptionEn}</p>
-            {session.status === "completed" && lessons.length > 0 && (
+            <p className={`leading-relaxed ${ui.soft}`}>{text}</p>
+            {!place && session.status === "completed" && lessons.length > 0 && (
               <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed">
                 {lessons.map((l, i) => (
                   <li key={i}>{l}</li>
@@ -184,7 +204,10 @@ export function LiveCard({
             )}
             {live.phase === "session" && !browsing && nextStop && (
               <div className={`border-t pt-2 text-xs font-semibold ${ui.divider} ${ui.muted}`}>
-                {formatInstant(live.nextStartMs ?? nowMs, language)} ·{" "}
+                {nextStop.session.timeTbd
+                  ? isGu ? nextStop.session.timeSlotGu : nextStop.session.timeSlotEn
+                  : formatInstant(live.nextStartMs ?? nowMs, language)}{" "}
+                ·{" "}
                 {isGu ? nextStop.session.eventNameGu : nextStop.session.eventNameEn}
               </div>
             )}
