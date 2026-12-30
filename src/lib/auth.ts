@@ -49,6 +49,20 @@ export function verifySessionToken(token: string | undefined): SessionPayload | 
   }
 }
 
+/**
+ * The secret part of the tracker link. Whoever opens the link may send the golf car's position and
+ * nothing else. It follows from AUTH_SECRET, so changing that secret stops every old link.
+ */
+export function trackerKey(): string {
+  return crypto.createHmac("sha256", getSecret()).update("golf-car-tracker-link").digest("base64url").slice(0, 22);
+}
+
+export function isTrackerKey(key: string | null): boolean {
+  const a = Buffer.from(key ?? "");
+  const b = Buffer.from(trackerKey());
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 export async function getCurrentSession(): Promise<SessionPayload | null> {
   const store = await cookies();
   const raw = store.get(SESSION_COOKIE_NAME)?.value;

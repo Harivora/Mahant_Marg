@@ -565,6 +565,8 @@ export interface BuiltCampus3D {
   city: City3D;
   /** Doors of the three shrines, closed outside darshan hours */
   shrineDoors: ShrineDoors3D;
+  /** Gate No. 3: its two leaves, and how far they stand open (0 to 1) */
+  gate3: { leaves: THREE.Group[]; setOpen: (share: number) => void };
   /** Moves the shadows of people who walk */
   updatePeople: () => void;
   /** Tree trunks and canopies the camera must keep out of */
@@ -1735,7 +1737,7 @@ export function buildMandirCampus3D(
 
   // Merge everything that never moves: one draw call per material instead of one per stone
   const landmarks = new Set<THREE.Object3D>(landmarkGroups.values());
-  const keep = new Set<THREE.Object3D>([shrineDoors.group, ...animatedFlags, ...animatedWalkers.map((w) => w.group)]);
+  const keep = new Set<THREE.Object3D>([shrineDoors.group, ...roadside.leaves, ...animatedFlags, ...animatedWalkers.map((w) => w.group)]);
   animatedDarshans.forEach((d) => {
     const figure = d.torso.parent!;
     batchStatic(d.head);
@@ -1787,6 +1789,7 @@ export function buildMandirCampus3D(
     shrineDoors,
     walls,
     city,
+    gate3: { leaves: roadside.leaves, setOpen: roadside.setOpen },
     updatePeople,
     root,
     trackCurve,

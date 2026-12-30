@@ -792,6 +792,16 @@ function farFigure(role: DevoteeRole, pose: DevoteePose, seedIdx: number, stride
   return copies;
 }
 
+/** Whatever people are made inside are the plain kind, for weaker devices. */
+export function plainPeople<T>(plain: boolean, make: () => T): T {
+  figureDetail.low = plain;
+  try {
+    return make();
+  } finally {
+    figureDetail.low = false;
+  }
+}
+
 /** Swaps a person between the full figure (`index` -1) and one of the plain copies. */
 export function showFar(figure: THREE.Object3D, far: THREE.Object3D[], index: number): void {
   const shown = far.findIndex((f) => f.visible);

@@ -27,8 +27,31 @@ export type LiveGps =
   | { mode: "exact"; lat: number; lng: number; accuracy: number; ageMs: number }
   | { mode: "venue"; venueId: string | null; ageMs: number };
 
-/** What a map is told about the car's live position: a point on the map canvas, or just a stop. */
-export type MapGps = { kind: "point"; x: number; y: number } | { kind: "venue"; venueId: string };
+/**
+ * What a map is told about the car's live position: a point on the map canvas, just a stop, or, on the way in from
+ * Kotecha Circle, a point of the 3D scene.
+ */
+export type MapGps = { kind: "point"; x: number; y: number } | { kind: "venue"; venueId: string } | { kind: "road"; x: number; z: number };
+
+/** Kalawad Road in the 3D scene, as scripts/build-rajkot.py lays it out: true to scale, so it needs no calibration. */
+const ROAD = { x: 6, z: 74, rot: 0.343, circle: -403, lat: 22.29045, lng: 70.778577 };
+const ROAD_TURN = (31.5 * Math.PI) / 180 - ROAD.rot;
+
+/** Where a GPS position lies in the 3D scene, and in the road's own frame: metres along it and across it. */
+export function gpsToRoad(lat: number, lng: number): { x: number; z: number; along: number; across: number } {
+  const e = (lng - ROAD.lng) * 102_990;
+  const n = (lat - ROAD.lat) * 110_750;
+  const [c, s] = [Math.cos(ROAD.rot), Math.sin(ROAD.rot)];
+  const x = ROAD.x + ROAD.circle * c + e * Math.cos(ROAD_TURN) + n * Math.sin(ROAD_TURN);
+  const z = ROAD.z - ROAD.circle * s - (n * Math.cos(ROAD_TURN) - e * Math.sin(ROAD_TURN));
+  const [dx, dz] = [x - ROAD.x, z - ROAD.z];
+  return { x, z, along: dx * c - dz * s, across: dx * s + dz * c };
+}
+
+/** On Kalawad Road between a little before Kotecha Circle and Gate No. 3 (the campus begins at about 16 m across). */
+export const onArrivalRoad = (p: { along: number; across: number }): boolean => p.along > -640 && p.along < 30 && p.across > -17 && p.across < 32;
+/** Inside the campus, or just round it */
+export const nearCampus = (p: { along: number; across: number }): boolean => Math.abs(p.along) < 260 && p.across > -300 && p.across < 60;
 
 /** Across the road from the Mandir: the car never goes there, so GPS is not matched to it. */
 export const OFF_PATH_VENUE = "chhatralay-premvati";

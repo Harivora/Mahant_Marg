@@ -3,6 +3,7 @@ import {
   getCurrentSession,
   SESSION_COOKIE_NAME,
   signSessionToken,
+  trackerKey,
   verifyPin,
 } from "@/lib/auth";
 import type { UserRole } from "@/types/utsav";
@@ -12,7 +13,9 @@ export async function GET() {
   return NextResponse.json({
     authenticated: Boolean(session),
     session,
-  });
+    // Only an admin can hand out the link that starts tracking without a passcode
+    ...(session?.role === "admin" ? { trackerKey: trackerKey() } : {}),
+  }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: NextRequest) {

@@ -14,6 +14,7 @@ import { canvasTexture } from "./textureStore";
  */
 
 export interface CartEscort3D extends WalkLimbs {
+  group: THREE.Group;
   phase: number;
 }
 
@@ -540,6 +541,7 @@ export function buildGolfCart3D(isEvening: boolean): BuiltGolfCart3D {
     });
     root.add(rig.group);
     escorts.push({
+      group: rig.group,
       leftLeg: rig.leftLeg,
       rightLeg: rig.rightLeg,
       leftKnee: rig.leftKnee,

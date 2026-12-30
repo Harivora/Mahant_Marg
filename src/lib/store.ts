@@ -6,6 +6,8 @@ import type { UtsavDataset } from "@/types/utsav";
 
 /** Layout 9 brought the Mandir's own printed programme; before it the days were made up. */
 const PROGRAMME_SINCE = 9;
+/** From layout 10 everyone sees the golf car live, for the arrival rally; an admin can still limit it on /tracker. */
+const LIVE_FOR_ALL_SINCE = 10;
 
 /** Data that already has the current venue ids: take the venues as they are now, keep the schedule. */
 function withCurrentGeometry(dataset: UtsavDataset): UtsavDataset {
@@ -154,8 +156,10 @@ async function upgradeLayout(stored: UtsavDataset, target: DataSource): Promise<
   upgradeInFlight = (async () => {
     const ids = new Set(stored.venues.map((v) => v.id));
     const hasCurrentVenues = DEFAULT_VENUES.every((v) => ids.has(v.id));
+    const current = withCurrentDefaults(withCurrentTitles(hasCurrentVenues ? withCurrentGeometry(stored) : rebuildFromSeed(stored)));
     const upgraded: UtsavDataset = {
-      ...withCurrentDefaults(withCurrentTitles(hasCurrentVenues ? withCurrentGeometry(stored) : rebuildFromSeed(stored))),
+      ...current,
+      config: { ...current.config, gpsPublic: (stored.layoutVersion ?? 0) < LIVE_FOR_ALL_SINCE ? "exact" : current.config.gpsPublic },
       version: (stored.version || 0) + 1,
       updatedAt: new Date().toISOString(),
     };

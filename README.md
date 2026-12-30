@@ -13,10 +13,11 @@ Interactive 2D campus railway timeline celebrating **Param Pujya Mahant Swami Ma
 - **Admin (`/admin`) and Volunteer (`/volunteer`) portals** (passcode): edit days and stops with time pickers, set the rest venue, shift a running-late day by N minutes, upload session photos, publish lessons and sources.
 
 ## Live GPS of Swamishri's golf car
-1. On the phone that rides in the golf car, open `/tracker`, sign in (volunteer or admin passcode), press **Start sharing** and keep the screen on. It sends the position every 2 seconds.
+1. An admin opens `/tracker` once, signs in and sends the **Phone link** to the phone that rides in the golf car. Opening that link starts the tracking by itself, with no passcode. The phone asks once to allow location; keep the screen on. The link only lets a phone send its position. Changing `AUTH_SECRET` stops old links, so set a long random one.
 2. **Calibrate once (admin):** stand on the path at a stop, wait until GPS shows under 20 m, tap that stop. Do at least 3 stops spread around the campus; all 7 is best.
-3. **Who sees the exact spot (admin, on `/tracker`):** *Staff only* (default) shows the public only which stop Swamishri is at; signed-in staff see the live position. *Everyone* shows it to all.
+3. **Who sees the exact spot (admin, on `/tracker`):** *Everyone* (default) shows it to all. *Staff only* shows the public only which stop Swamishri is at; signed-in staff see the live position.
 4. The map snaps the car onto the paved path. With no signal for 30 seconds it goes back to the timetable. The demo clock ignores GPS.
+5. **Arrival rally:** Bullets with BAPS flags, Fortuner Legenders, Range Rovers, Swamishri's golf car and the Innova Hycross, from Kotecha Chowk in through Gate No. 3. The **Rally** button plays it. On 31 December and 1 January it also starts by itself when the phone is on Kalawad Road, and follows it; the road needs no calibration.
 On Vercel, Upstash Redis is required so every server instance sees the same position.
 
 ## Phones and tablets

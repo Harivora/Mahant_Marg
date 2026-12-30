@@ -10,6 +10,7 @@ import {
   Minimize2,
   Play,
   QrCode,
+  Flag,
   Timer,
   Volume2,
   VolumeX,
@@ -22,7 +23,7 @@ import { forgive3dFailures, measureTier, note3dFailure, readDevice, type DeviceP
 import { sabhaState } from "@/lib/mandir";
 import { isAfterDark } from "@/lib/sun";
 import { useLiveClock } from "@/lib/useLiveClock";
-import { fitGpsToCanvas, OFF_PATH_VENUE, type LiveGps, type MapGps } from "@/lib/gps";
+import { fitGpsToCanvas, gpsToRoad, nearCampus, OFF_PATH_VENUE, onArrivalRoad, type LiveGps, type MapGps } from "@/lib/gps";
 import {
   playArrivalBell,
   playDepartureChime,
@@ -188,7 +189,12 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
     // The demo clock replays the timetable, so real GPS is not shown during a demo
     if (clock.mode === "demo") return null;
     if (liveGps.mode === "venue") return liveGps.venueId ? { kind: "venue", venueId: liveGps.venueId } : null;
-    if (liveGps.mode === "exact" && gpsToCanvas) return { kind: "point", ...gpsToCanvas(liveGps.lat, liveGps.lng) };
+    if (liveGps.mode === "exact") {
+      const p = gpsToRoad(liveGps.lat, liveGps.lng);
+      const campus = nearCampus(p);
+      if (onArrivalRoad(p) || (campus && !gpsToCanvas)) return { kind: "road", x: p.x, z: p.z };
+      if (campus && gpsToCanvas) return { kind: "point", ...gpsToCanvas(liveGps.lat, liveGps.lng) };
+    }
     return null;
   }, [liveGps, gpsToCanvas, clock.mode]);
 
@@ -403,6 +409,9 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
     getNow: clock.getNow,
     sabhaAt,
   };
+  // The arrival rally from Kotecha Circle: played by the button, or live as the golf car's phone drives in
+  const [rallyPress, setRallyPress] = useState(0);
+  const [rallyOn, setRallyOn] = useState(false);
   const lookAt = aside && "venueId" in aside ? aside : null;
 
   const mandirBell = (
@@ -566,6 +575,17 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
             >
               {language === "en" ? "ગુજરાતી" : "English"}
             </button>
+            {viewDimension === "3d" && (
+              <button
+                type="button"
+                onClick={() => setRallyPress((n) => n + 1)}
+                className="rounded-full border border-amber-400/40 bg-stone-950/85 p-2 text-amber-200 cursor-pointer"
+                title={t("Rally", "રેલી")}
+                aria-label={t("Rally", "રેલી")}
+              >
+                <Flag className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleKioskMode}
@@ -583,7 +603,7 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
         {viewDimension === "3d" ? (
           device && tier ? (
             <MapErrorBoundary key={mapTry} onError={handleMapError}>
-              <CampusMap3D {...mapCommon} lookAt={lookAt} tier={tier} fixedTier={device.fixed} touch={device.touch} gpuName={device.gpu} showPerf={device.perf} onUnavailable={handleUnavailable} />
+              <CampusMap3D {...mapCommon} lookAt={lookAt} rallyPress={rallyPress} onRallyChange={setRallyOn} tier={tier} fixedTier={device.fixed} touch={device.touch} gpuName={device.gpu} showPerf={device.perf} onUnavailable={handleUnavailable} />
             </MapErrorBoundary>
           ) : (
             <MapLoading language={language} />
@@ -643,6 +663,17 @@ export function UtsavExperience({ initialDataset, serverNowMs }: UtsavExperience
               >
                 <Play className="w-3.5 h-3.5" />
                 {t("Demo", "ડેમો")}
+              </button>
+            )}
+            {viewDimension === "3d" && (
+              <button
+                type="button"
+                onClick={() => setRallyPress((n) => n + 1)}
+                aria-pressed={rallyOn}
+                className="pointer-events-auto inline-flex items-center justify-center gap-1.5 self-start rounded-full bg-orange-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-xl cursor-pointer hover:bg-orange-500"
+              >
+                <Flag className="w-3.5 h-3.5" />
+                {t("Rally", "રેલી")}
               </button>
             )}
             {mandirBell}

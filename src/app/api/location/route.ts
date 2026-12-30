@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentSession } from "@/lib/auth";
+import { getCurrentSession, isTrackerKey } from "@/lib/auth";
 import { GPS_STALE_MS, isValidFix, venueAt, type LiveGps } from "@/lib/gps";
 import { clearFix, readFix, saveFix } from "@/lib/locationStore";
 import { loadDataset, saveDataset } from "@/lib/store";
@@ -9,8 +9,8 @@ const noStore = { "Cache-Control": "no-store" };
 
 /**
  * Where Swamishri's golf car is. Signed-in admins and volunteers (and the LED wall when it is
- * signed in) always get the exact position; the public gets it only when an admin allows it,
- * otherwise just the stop the car is at.
+ * signed in) always get the exact position. So does the public, unless an admin limits it to the stop
+ * the car is at.
  */
 export async function GET() {
   const [fix, session, dataset] = await Promise.all([readFix(), getCurrentSession(), loadDataset()]);
@@ -18,7 +18,7 @@ export async function GET() {
   let body: LiveGps;
   if (!fix || ageMs > GPS_STALE_MS) {
     body = { mode: "off" };
-  } else if (session || dataset.config.gpsPublic === "exact") {
+  } else if (session || (dataset.config.gpsPublic ?? "exact") === "exact") {
     body = { mode: "exact", lat: fix.lat, lng: fix.lng, accuracy: fix.accuracy, ageMs };
   } else {
     body = { mode: "venue", venueId: venueAt(fix, dataset.config.gpsAnchors ?? []), ageMs };
@@ -26,10 +26,11 @@ export async function GET() {
   return NextResponse.json(body, { headers: noStore });
 }
 
-/** The tracker phone sends a fix here (volunteer or admin login required). */
+/** The tracker phone sends a fix here: with the key of its link, or signed in as volunteer or admin. */
 export async function POST(request: NextRequest) {
-  const session = await getCurrentSession();
-  if (!session) {
+  const byLink = isTrackerKey(request.headers.get("x-tracker-key"));
+  const session = byLink ? null : await getCurrentSession();
+  if (!byLink && !session) {
     return NextResponse.json({ ok: false, error: "Login required." }, { status: 401, headers: noStore });
   }
   let fix: unknown;
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest) {
       accuracy: Math.min(fix.accuracy, 9999),
       takenAt: fix.takenAt,
       receivedAt: Date.now(),
-      by: session.name,
+      by: session?.name ?? "Tracker link",
     });
   } catch {
     return NextResponse.json({ ok: false, error: "Could not save the position." }, { status: 503, headers: noStore });
@@ -100,7 +101,7 @@ export async function PUT(request: NextRequest) {
 
   const saved = await saveDataset({ ...dataset, config });
   return NextResponse.json(
-    { ok: true, gpsAnchors: saved.dataset.config.gpsAnchors ?? [], gpsPublic: saved.dataset.config.gpsPublic ?? "venue" },
+    { ok: true, gpsAnchors: saved.dataset.config.gpsAnchors ?? [], gpsPublic: saved.dataset.config.gpsPublic ?? "exact" },
     { headers: noStore }
   );
 }

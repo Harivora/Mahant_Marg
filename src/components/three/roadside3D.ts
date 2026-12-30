@@ -95,6 +95,9 @@ function pennant(k: Garden, group: THREE.Group, flags: THREE.Mesh[], cloth: THRE
 export interface Roadside {
   /** The iron gate alone, so that it can be pointed at */
   gate: THREE.Group;
+  /** Its two leaves, and how far they stand open: 0 shut, 1 wide open into the courtyard */
+  leaves: THREE.Group[];
+  setOpen: (share: number) => void;
   rest: THREE.Group;
   flags: THREE.Mesh[];
 }
@@ -110,8 +113,10 @@ export function buildRoadside3D(isEvening: boolean): Roadside {
   const { half, open } = GATE3;
 
   // ---- The gate: two leaves of square bars between low red piers ------------------------------------
-  const g = new Garden(isEvening);
+  const main = new Garden(isEvening);
+  const leaves: THREE.Group[] = [];
   for (const s of [-1, 1]) {
+    let g = main;
     const x = s * (open + 0.42);
     g.box(0xa3492f, 0.8, 1.08, 0.62, x, 0.54, 0);
     g.box(0x8c3b25, 0.9, 0.1, 0.72, x, 1.12, 0);
@@ -124,6 +129,8 @@ export function buildRoadside3D(isEvening: boolean): Roadside {
     g.box(RUST, 0.13, 2.4, 0.13, s * (open - 0.02), 1.2, 0);
     g.put(new THREE.ConeGeometry(0.11, 0.2, 4).rotateY(Math.PI / 4), RUST, s * (open - 0.02), 2.5, 0);
     for (const y of [0.45, 1.95]) g.put(new THREE.CylinderGeometry(0.035, 0.035, 0.2, 8), 0x5d2a1a, s * (open - 0.1), y, 0.05);
+    // The leaf itself, hung so that it can swing
+    g = new Garden(isEvening);
     const [in0, out0] = [0.03, open - 0.12];
     const w = out0 - in0;
     const cx = s * ((in0 + out0) / 2);
@@ -141,8 +148,15 @@ export function buildRoadside3D(isEvening: boolean): Roadside {
     }
     // The solid half of each leaf shows as a close lattice
     g.stone.add(new THREE.MeshStandardMaterial({ map: jaliTexture("diamond", "#7d3823", null), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }), tiledPanel(w - 0.1, 0.66, 0.24), cx, 0.77, -0.015);
+    if (s > 0) g.box(0x4a4a4c, 0.07, 0.3, 0.09, 0, 1.24, 0.04); // latch
+    const hung = g.build("gateLeaf");
+    hung.position.x = -s * (open - 0.1);
+    const leaf = new THREE.Group();
+    leaf.position.x = s * (open - 0.1);
+    leaf.add(hung);
+    leaves.push(leaf);
   }
-  g.box(0x4a4a4c, 0.07, 0.3, 0.09, 0, 1.24, 0.04); // latch
+  const g = main;
   // White post and boards on the left of the gate
   g.box(0xf2f0ec, 0.1, 2.75, 0.1, -open - 0.98, 1.38, 0.26);
   g.put(new THREE.SphereGeometry(0.09, 10, 8), 0x55565a, -open - 0.98, 2.82, 0.26);
@@ -156,6 +170,11 @@ export function buildRoadside3D(isEvening: boolean): Roadside {
     { text: "GATE NO. 3", size: 0.18, color: "#5b2417", y: 0.72 },
   ] }, -open - 2.05, 1.95, 0.27, Math.PI);
   const gate = place(g.build("gate3")) as THREE.Group;
+  gate.add(...leaves);
+  const setOpen = (share: number) => leaves.forEach((leaf, i) => {
+    leaf.rotation.y = (i ? 1 : -1) * share * 1.78;
+    leaf.updateMatrixWorld(true);
+  });
 
   // ---- Railing and planters --------------------------------------------------------------------------
   const k = new Garden(isEvening);
@@ -205,7 +224,7 @@ export function buildRoadside3D(isEvening: boolean): Roadside {
   rest.name = "roadsideCourt";
   place(rest);
 
-  return { gate, rest, flags };
+  return { gate, leaves, setOpen, rest, flags };
 }
 
 /** The railing on the Mandir's south-east corner, between two points of the campus. */

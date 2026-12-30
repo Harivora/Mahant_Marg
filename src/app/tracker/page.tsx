@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Crosshair, LogOut, MapPin, Play, Square, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, Crosshair, LogOut, MapPin, Play, Share2, Square, Trash2 } from "lucide-react";
 import type { CampusVenue, UserRole, UtsavDataset } from "@/types/utsav";
 import { PortalAuthGate } from "@/components/PortalAuthGate";
 import { OFF_PATH_VENUE } from "@/lib/gps";
@@ -13,16 +13,22 @@ type Anchor = { venueId: string; lat: number; lng: number };
 type WakeLock = { release: () => Promise<void> };
 
 /**
- * Golf-car tracker. Open on the phone that rides in Swamishri's golf car, sign in, press Start
- * and keep the screen on: the phone sends its GPS every two seconds and the map follows it.
- * Admins also calibrate here (stand at a stop, press its button) and choose who sees the position.
+ * Golf-car tracker. The phone link (/tracker#key) starts sharing by itself, with no passcode; the
+ * phone only has to allow location once. It then sends its GPS every two seconds and the map follows.
+ * Admins sign in here to get that link, to calibrate, and to choose who sees the position.
  */
 export default function TrackerPage() {
   const [session, setSession] = useState<{ role: UserRole; name: string } | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
+  /** The key from the phone link; with it nobody is asked to sign in */
+  const [linkKey, setLinkKey] = useState<string | null>(null);
+  const linkKeyRef = useRef<string | null>(null);
+  /** The key an admin may hand out */
+  const [shareKey, setShareKey] = useState("");
+  const [copied, setCopied] = useState(false);
   const [venues, setVenues] = useState<CampusVenue[]>([]);
   const [anchors, setAnchors] = useState<Anchor[]>([]);
-  const [gpsPublic, setGpsPublic] = useState<"exact" | "venue">("venue");
+  const [gpsPublic, setGpsPublic] = useState<"exact" | "venue">("exact");
   const [running, setRunning] = useState(false);
   const [fix, setFix] = useState<GeolocationPosition | null>(null);
   const [lastSent, setLastSent] = useState<number | null>(null);
@@ -44,7 +50,7 @@ export default function TrackerPage() {
         if (off) return;
         setVenues(json.dataset.venues);
         setAnchors(json.dataset.config.gpsAnchors ?? []);
-        setGpsPublic(json.dataset.config.gpsPublic ?? "venue");
+        setGpsPublic(json.dataset.config.gpsPublic ?? "exact");
       })
       .catch(() => setError("Could not load the stops."));
     return () => {
@@ -52,16 +58,18 @@ export default function TrackerPage() {
     };
   }, [session]);
 
-
+  const signedInAs = session?.role;
   useEffect(() => {
+    const key = window.location.hash.slice(1);
     fetch("/api/auth")
       .then((r) => r.json())
-      .then((d: { authenticated: boolean; session: { role: UserRole; name: string } | null }) => {
-        if (d.authenticated && d.session) setSession(d.session);
+      .then((d: { authenticated: boolean; session: { role: UserRole; name: string } | null; trackerKey?: string }) => {
+        if (d.authenticated && d.session && !key) setSession(d.session);
+        if (d.trackerKey) setShareKey(d.trackerKey);
       })
       .catch(() => {})
       .finally(() => setAuthChecked(true));
-  }, []);
+  }, [signedInAs]);
 
 
   useEffect(() => {
@@ -76,7 +84,7 @@ export default function TrackerPage() {
     try {
       const res = await fetch("/api/location", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(linkKeyRef.current ? { "x-tracker-key": linkKeyRef.current } : {}) },
         body: JSON.stringify({
           lat: p.coords.latitude,
           lng: p.coords.longitude,
@@ -84,6 +92,10 @@ export default function TrackerPage() {
           takenAt: p.timestamp,
         }),
       });
+      if (res.status === 401 && linkKeyRef.current) {
+        setError("This link is old. Ask the admin for a new one.");
+        return;
+      }
       if (res.status === 401) {
         setError("Signed out. Please sign in again.");
         setSession(null);
@@ -130,10 +142,13 @@ export default function TrackerPage() {
       return;
     }
     setError("");
+    if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
     watchRef.current = navigator.geolocation.watchPosition(
       (p) => {
+        const first = latestRef.current === null;
         latestRef.current = p;
         setFix(p);
+        if (first) void send();
       },
       (e) =>
         setError(
@@ -146,6 +161,22 @@ export default function TrackerPage() {
     void keepAwake();
     setRunning(true);
   };
+
+  // Opened from the phone link: start at once
+  const startRef = useRef(start);
+  useEffect(() => {
+    startRef.current = start;
+  });
+  useEffect(() => {
+    const id = setTimeout(() => {
+      const key = window.location.hash.slice(1);
+      if (!key) return;
+      linkKeyRef.current = key;
+      setLinkKey(key);
+      startRef.current();
+    }, 0);
+    return () => clearTimeout(id);
+  }, []);
 
   const stop = async () => {
     if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
@@ -191,10 +222,21 @@ export default function TrackerPage() {
     setSession(null);
   };
 
-  if (!authChecked) return <div className="min-h-dvh bg-slate-950" />;
-  if (!session) return <PortalAuthGate role="volunteer" onSuccess={setSession} />;
+  if (!authChecked && !linkKey) return <div className="min-h-dvh bg-slate-950" />;
+  if (!session && !linkKey) return <PortalAuthGate role="volunteer" onSuccess={setSession} />;
 
-  const isAdmin = session.role === "admin";
+  const isAdmin = !linkKey && session?.role === "admin";
+  const phoneLink = shareKey ? `${window.location.origin}/tracker#${shareKey}` : "";
+  const shareLink = async () => {
+    try {
+      if (navigator.share) return await navigator.share({ url: phoneLink });
+      await navigator.clipboard.writeText(phoneLink);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // closed without choosing
+    }
+  };
   const accuracy = fix ? Math.round(fix.coords.accuracy) : null;
   const sentAgo = lastSent ? Math.max(0, Math.round((now - lastSent) / 1000)) : null;
   const live = running && sentAgo !== null && sentAgo < 10;
@@ -206,9 +248,11 @@ export default function TrackerPage() {
           <Link href="/" className="inline-flex h-10 items-center gap-1.5 text-sm font-semibold text-amber-300">
             <ArrowLeft className="h-4 w-4" /> Map
           </Link>
-          <button type="button" onClick={() => void logout()} className="inline-flex h-10 items-center gap-1.5 text-sm text-slate-300">
-            <LogOut className="h-4 w-4" /> Sign out
-          </button>
+          {!linkKey && (
+            <button type="button" onClick={() => void logout()} className="inline-flex h-10 items-center gap-1.5 text-sm text-slate-300">
+              <LogOut className="h-4 w-4" /> Sign out
+            </button>
+          )}
         </div>
 
         <section className="space-y-4 rounded-3xl border border-amber-400/30 bg-slate-900 p-5 text-center">
@@ -252,6 +296,25 @@ export default function TrackerPage() {
 
         {isAdmin && (
           <>
+            {phoneLink && (
+              <section className="space-y-3 rounded-3xl border border-amber-400/20 bg-slate-900 p-5">
+                <div>
+                  <h2 className="font-extrabold">Phone link</h2>
+                  <p className="text-xs text-slate-400">
+                    Send this to the phone in the golf car. Opening it starts tracking, with no passcode. Share it only with that person.
+                  </p>
+                </div>
+                <div className="break-all rounded-xl bg-slate-950 px-3 py-2 text-xs text-slate-300">{phoneLink}</div>
+                <button
+                  type="button"
+                  onClick={() => void shareLink()}
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-amber-500 text-sm font-extrabold text-stone-950"
+                >
+                  {copied ? <Check className="h-4 w-4" /> : typeof navigator.share === "function" ? <Share2 className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  {copied ? "Copied" : "Send link"}
+                </button>
+              </section>
+            )}
             <section className="space-y-3 rounded-3xl border border-amber-400/20 bg-slate-900 p-5">
               <h2 className="font-extrabold">Who sees the exact spot</h2>
               <div className="grid grid-cols-2 gap-2">

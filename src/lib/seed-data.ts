@@ -323,7 +323,7 @@ export const GATE_WORDS: Record<string, string> = {
 };
 
 /** Bump when venues or the seed schedule change in a way old stored data cannot follow. */
-export const LAYOUT_VERSION = 9;
+export const LAYOUT_VERSION = 10;
 
 /** Titles used before the golf-car redesign; replaced once on upgrade if an admin never changed them. */
 export const LEGACY_SITE_TITLES = {

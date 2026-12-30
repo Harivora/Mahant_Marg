@@ -1,4 +1,4 @@
-import { fitGpsToCanvas, snapToPath, toLocalMetres, venueAt, distanceMetres, isValidFix } from "../src/lib/gps.ts";
+import { fitGpsToCanvas, snapToPath, toLocalMetres, venueAt, distanceMetres, isValidFix, gpsToRoad, onArrivalRoad, nearCampus } from "../src/lib/gps.ts";
 import assert from "node:assert/strict";
 
 // A made-up campus near Rajkot: canvas = 2 px per metre east, 2 px per metre south, offset (500, 400)
@@ -58,3 +58,11 @@ assert.ok(isValidFix({ lat: 22.3, lng: 70.8, accuracy: 5, takenAt: 1 }));
 assert.ok(!isValidFix({ lat: 222, lng: 70.8, accuracy: 5, takenAt: 1 }));
 assert.ok(!isValidFix({ lat: "x" }));
 console.log("gps OK");
+
+// The arrival road: Kotecha Circle lies about 400 m west of the Mandir, on the road itself
+{
+  const circle = gpsToRoad(22.29045, 70.778577);
+  assert.ok(Math.abs(circle.along + 403) < 1 && Math.abs(circle.across) < 1, JSON.stringify(circle));
+  assert.ok(onArrivalRoad(circle) && !nearCampus(circle));
+  assert.ok(!onArrivalRoad(gpsToRoad(22.3, 70.8)));
+}

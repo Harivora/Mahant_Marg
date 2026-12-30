@@ -258,6 +258,10 @@ export function CampusMap2D({
         lastSnap = snapToPath(g, samples.pts, lastSnap, 18);
         target = (lastSnap / 600) * total;
         gpsOn = true;
+      } else if (g?.kind === "road") {
+        // Still on the way from Kotecha Circle: the car's path begins at Gate No. 3
+        target = 0;
+        gpsOn = true;
       } else lastSnap = null;
       const cur = currentDistRef.current;
       let delta = (((target - cur) % total) + total) % total;

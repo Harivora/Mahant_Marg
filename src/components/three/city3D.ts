@@ -199,6 +199,8 @@ export interface City3D {
   group: THREE.Group;
   /** Moves the Kalawad Road traffic */
   update: (tSec: number, seen?: Seen) => void;
+  /** Keeps the traffic off the Mandir's side of the road while the rally is on it */
+  clearWay: (on: boolean) => void;
   /** Builds Kalawad Road on to Kotecha Circle. Returns the building footprints, in the scene's frame. */
   addStretch: (data: RajkotData) => Footprint[];
   house: (shape: number) => { geometry: THREE.BufferGeometry; material: THREE.Material };
@@ -215,6 +217,9 @@ function laneAt(lx: number, z: number): number {
   const round = z < 0 ? ISLAND.z - ISLAND.b - (slow ? 6.4 : 2.9) : ISLAND.z + ISLAND.b + (slow ? 7.2 : 3.6);
   return westLane(lx, z) * laneSpread(lx) * (1 - bend) + round * bend;
 }
+
+/** The middle of the two lanes towards the Mandir, for the arrival rally */
+export const rallyLane = (lx: number): number => (laneAt(lx, -5.3) + laneAt(lx, -2.2)) / 2;
 
 /** One lane from end to end, as points a metre apart: x, height, z. Ends run on along Gaurav Path. */
 function lanePath(z: number, west: number): THREE.Vector3[] {
@@ -380,12 +385,14 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
   const o = new THREE.Object3D();
   o.rotation.order = "YZX"; // turn, then lean with the slope
   const paint = new THREE.Color();
+  let cleared = false;
   const update = (t: number, seen?: Seen) => {
     fleets.forEach((set, k) => {
       if (!set.length) return;
       let shown = 0;
       movers[k].forEach((m) => {
         const lane = lanes[m.lane];
+        if (cleared && lane.dir === 1) return;
         const path = paths[m.lane];
         const last = path.length - 3;
         const run = 1 + ((m.offset + t * lane.speed) % last);
@@ -595,5 +602,5 @@ export function buildCity3D({ isEvening, lowQuality, road }: CityOptions): City3
     update(t, seen);
     walk(t, seen);
   };
-  return { group, update: updateAll, addStretch, house };
+  return { group, update: updateAll, clearWay: (on) => (cleared = on), addStretch, house };
 }

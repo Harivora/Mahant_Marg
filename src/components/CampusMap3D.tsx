@@ -47,6 +47,7 @@ import { canvasTexture, disposeTextures, photosIn, sendPictures, setTextureDetai
 import { loadStoneFigures } from "@/components/three/stoneFigures3D";
 import { DetailKeeper, fewerLamps, freeze, PLANS, plainLight, releasePoints, warmUp } from "@/components/three/smooth3D";
 import { earlierFit, keepTier, lighter, note3dFailure, watch3dStart, type Tier } from "@/lib/device";
+import { buildRally3D, RALLY_AHEAD, rallyPath, type Rally3D, type RallyPath } from "@/components/three/rally3D";
 import { snapToPath, type MapGps } from "@/lib/gps";
 import { CAR_SPEED, driveEase, driveSeconds, formatDay, formatInstant, istDateISO, locate, poseOf, type LiveSource } from "@/lib/schedule";
 
@@ -58,7 +59,13 @@ const MANDIR_Z = 8;
 const MANDIR_COS = Math.cos(0.62);
 const MANDIR_SIN = Math.sin(0.62);
 
-export type CameraViewMode = "follow" | "cab" | "orbit" | "top" | "mandir" | "mandap" | "sabha" | "visit" | "city";
+export type CameraViewMode = "follow" | "cab" | "orbit" | "top" | "mandir" | "mandap" | "sabha" | "visit" | "city" | "rally";
+
+/** Kalawad Road in the scene (see buildMandirCampus3D) */
+const KALAWAD = { x: 6, z: 74, rot: 0.343 };
+/** The phone's drive along the road is shown as the arrival rally on these days only; later he may come and go */
+const ARRIVAL_FROM = Date.parse("2026-12-31T00:00:00+05:30");
+const ARRIVAL_TO = Date.parse("2027-01-02T00:00:00+05:30");
 
 /** Venues that can be seen from inside, and how long the car stands before one first */
 type Hall = "sabha" | "mandap";
@@ -116,6 +123,9 @@ interface CampusMap3DProps {
   sabhaAt: (ms: number) => HallState;
   /** A building to look at that is not on Swamishri's way; `n` makes the same one count again */
   lookAt?: { venueId: string; n: number } | null;
+  /** Goes up by one each time the Rally button is pressed */
+  rallyPress?: number;
+  onRallyChange?: (on: boolean) => void;
 }
 
 function createRenderer(): THREE.WebGLRenderer | null {
@@ -148,6 +158,8 @@ export function CampusMap3D({
   getNow,
   sabhaAt,
   lookAt = null,
+  rallyPress = 0,
+  onRallyChange,
 }: CampusMap3DProps) {
   const isEvening = theme === "evening";
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -188,6 +200,8 @@ export function CampusMap3D({
   const liveVideoRef = useRef(liveVideoUrl);
   const insideRef = useRef(false);
   const getNowRef = useRef(getNow);
+  const rallyPressRef = useRef(rallyPress);
+  const onRallyRef = useRef(onRallyChange);
   const sabhaAtRef = useRef(sabhaAt);
   const [hallCard, setHallCard] = useState<HallCard | null>(null);
   const [cardClosed, setCardClosed] = useState(false);
@@ -203,6 +217,8 @@ export function CampusMap3D({
     languageRef.current = language;
     liveVideoRef.current = liveVideoUrl;
     getNowRef.current = getNow;
+    rallyPressRef.current = rallyPress;
+    onRallyRef.current = onRallyChange;
     sabhaAtRef.current = sabhaAt;
     cameraModeRef.current = cameraMode;
     activeStopRef.current = activeStop;
@@ -210,7 +226,7 @@ export function CampusMap3D({
     onMoveStateRef.current = onTrainMoveStateChange;
     onArrivedRef.current = onTrainArrivedAtTarget;
     onUnavailableRef.current = onUnavailable;
-  }, [cameraMode, activeStop, onSelectVenue, onTrainMoveStateChange, onTrainArrivedAtTarget, onUnavailable, live, gps, language, liveVideoUrl, isKioskMode, getNow, sabhaAt]);
+  }, [cameraMode, activeStop, onSelectVenue, onTrainMoveStateChange, onTrainArrivedAtTarget, onUnavailable, live, gps, language, liveVideoUrl, isKioskMode, getNow, sabhaAt, rallyPress, onRallyChange]);
 
   const campusRef = useRef<BuiltCampus3D | null>(null);
   const cartRef = useRef<BuiltGolfCart3D | null>(null);
@@ -525,6 +541,165 @@ export function CampusMap3D({
     syncCart();
     const cartForward = new THREE.Vector3();
 
+    // The arrival rally: made the first time it is wanted. `run.s` is the golf car's place on the way, in metres.
+    let way: RallyPath | null = null;
+    let rally: Rally3D | null = null;
+    let run: { live: boolean; s: number; speed: number; still: number; lost: number; shot: string; since: number } | null = null;
+    let liveRallyDone = false;
+    let pressSeen = rallyPressRef.current;
+    let fade = 0;
+    let afterFade: (() => void) | null = null;
+    const mandirU = campus.stationUByVenueId.get("main-mandir") ?? 0.12;
+    const theWay = () => (way ??= rallyPath(campus.trackCurve, mandirU, KALAWAD));
+    const setRallyView = (mode: CameraViewMode) => {
+      cameraModeRef.current = mode;
+      grabbedRef.current = false;
+      setGrabbed(false);
+      setCameraMode(mode);
+    };
+    const startRally = (isLive: boolean, s: number) => {
+      const path = theWay();
+      if (!rally) {
+        rally = buildRally3D(path, { isEvening, light: lowQuality || plan.plain, shadows: shadowMode === "live" });
+        if (plan.plain) plainLight(rally.group);
+        scene.add(rally.group);
+      }
+      rally.group.visible = true;
+      campus.city.clearWay(true);
+      cart.escorts.forEach((e) => (e.group.visible = false)); // they walk beside the car inside, not on the road
+      animStateRef.current.active = false;
+      run = { live: isLive, s, speed: 0, still: 0, lost: 0, shot: "", since: 0 };
+      if (!isLive || cameraModeRef.current === "follow") setRallyView("rally");
+      onRallyRef.current?.(true);
+    };
+    const endRally = () => {
+      if (!run) return;
+      if (run.live) liveRallyDone = true;
+      run = null;
+      if (rally) rally.group.visible = false;
+      campus.city.clearWay(false);
+      campus.gate3.setOpen(0);
+      cart.escorts.forEach((e) => (e.group.visible = true));
+      isMovingRef.current = false;
+      onMoveStateRef.current?.(false);
+      liveFirst = true;
+      syncCart();
+      if (cameraModeRef.current === "rally") setRallyView("follow");
+      onRallyRef.current?.(false);
+    };
+    /** Moves the rally on. True while it, and not the timetable, places the golf car. */
+    let rallyAt = 0;
+    const moveRally = (tSec: number): boolean => {
+      // Real time, also where pictures come slowly: the live line must not fall behind
+      const dt = THREE.MathUtils.clamp(tSec - rallyAt, 0, 0.4);
+      rallyAt = tSec;
+      if (pressSeen !== rallyPressRef.current) {
+        pressSeen = rallyPressRef.current;
+        if (!run) afterFade ??= () => startRally(false, theWay().start);
+        else if (cameraModeRef.current !== "rally") setRallyView("rally");
+        else if (!run.live) afterFade ??= endRally;
+      }
+      const g = gpsRef.current;
+      const now = getNowRef.current();
+      if (g?.kind === "road" && !run?.live && !liveRallyDone && !afterFade && now > ARRIVAL_FROM && now < ARRIVAL_TO) {
+        const { s, off } = theWay().nearest(g.x, g.z);
+        if (off < 45 && s < theWay().gate - 8) afterFade = () => {
+          if (run) endRally();
+          startRally(true, s);
+        };
+      }
+      if (afterFade) {
+        fade = Math.min(1, fade + dt / 0.4);
+        if (fade === 1) {
+          afterFade();
+          afterFade = null;
+        }
+      } else if (fade > 0) fade = Math.max(0, fade - dt / 0.6);
+      else if (!run) return false;
+      if (fadeRef.current && cameraModeRef.current !== "visit") fadeRef.current.style.opacity = String(fade);
+      if (!run || !rally) return false;
+
+      const path = theWay();
+      const before = run.s;
+      if (run.live) {
+        const target = g?.kind === "road" ? path.nearest(g.x, g.z).s : null;
+        run.lost = target === null ? run.lost + dt : 0;
+        if (target !== null) {
+          const gap = Math.min(target, path.end) - run.s;
+          // GPS wanders a few metres: never roll back for that
+          if (gap > 0) run.s += Math.min(gap * (1 - Math.exp(-0.9 * dt)), 15 * dt);
+          else if (gap < -40) run.s += gap;
+        } else if (run.s > path.gate - 30) run.s = Math.min(path.end, run.s + 3.5 * dt); // in the campus: on to the Mandir
+        else if (run.lost > 120) afterFade ??= endRally;
+      } else {
+        const lead = run.s + RALLY_AHEAD;
+        const want = run.s > path.gate - 22 ? 4.2 : lead > path.gate - 30 ? 7 : 10;
+        run.speed += THREE.MathUtils.clamp(want - run.speed, -3 * dt, 2.2 * dt);
+        const brake = Math.sqrt(2 * 0.9 * Math.max(0, path.end - run.s));
+        run.s = Math.min(path.end, run.s + Math.min(run.speed, brake + 0.05) * dt);
+      }
+      run.still = run.s > path.end - 5 && run.s - before < 0.3 * dt ? run.still + dt : 0;
+      if (run.still > (run.live ? 45 : 7)) afterFade ??= endRally;
+      isMovingRef.current = run.s - before > 0.2 * dt;
+      wheelSpinRef.current += (run.s - before) / WHEEL_RADIUS;
+      path.at(run.s + HALF_WHEELBASE, frontAxle);
+      path.at(run.s - HALF_WHEELBASE, rearAxle);
+      cart.root.position.lerpVectors(rearAxle, frontAxle, 0.5);
+      cart.root.lookAt(cart.root.position.clone().add(frontAxle).sub(rearAxle));
+      campus.gate3.setOpen(THREE.MathUtils.smoothstep(run.s + RALLY_AHEAD, path.gate - 60, path.gate - 25));
+      rally.place(run.s, tSec);
+      return true;
+    };
+    const [shotA, shotB, along] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    let filmedAt = 0;
+    /** The rally's own pictures: the whole line from above, its head, Swamishri, the gate from outside and inside */
+    const filmRally = (tSec: number) => {
+      if (!run) return;
+      const path = theWay();
+      const { s } = run;
+      const lead = s + RALLY_AHEAD;
+      const tall = THREE.MathUtils.clamp(1.35 / camera.aspect, 1, 1.9);
+      const beat = tSec % 27;
+      const shot = s > path.gate + 9 ? "mandir" : s > path.gate - 24 ? "home" : lead > path.gate - 12 ? (beat % 20 < 13 ? "gate" : "court") : beat < 13 ? "whole" : beat < 19 ? "head" : "swami";
+      if (shot !== run.shot) [run.shot, run.since] = [shot, tSec];
+      /** A point beside the way: `out` metres to the right of travel */
+      const beside = (m: number, out: number, y: number, to: THREE.Vector3) => {
+        path.at(m, to);
+        path.at(m + 3, along).sub(to).setY(0).normalize();
+        return to.set(to.x - along.z * out, y, to.z + along.x * out);
+      };
+      if (shot === "whole") {
+        beside(lead + 30 * tall, 13, 27 * tall, shotA);
+        beside(lead - 62, 2, 0, shotB);
+      } else if (shot === "head") {
+        beside(lead + 13 * tall, 5.5 / tall, 2.6 * tall, shotA);
+        beside(lead - 9, 0, 1.6, shotB);
+      } else if (shot === "swami") {
+        beside(s + 7.5 * tall, 8.5 * tall, 3.4 * tall, shotA);
+        beside(s - 1, 0, 1.4, shotB);
+      } else if (shot === "gate") {
+        beside(path.gate - 50, 20 * tall, 38 * tall, shotA);
+        beside(path.gate - 15, -7, 0, shotB);
+      } else if (shot === "court" || shot === "home") {
+        // From the courtyard, over the way in
+        path.at(path.gate, shotB);
+        shotA.set(shotB.x - 12, 6.2 * tall, shotB.z - 19 * tall);
+        if (shot === "home") shotB.lerp(cart.root.position, 0.6);
+        shotB.y = 1.4;
+      } else {
+        // Swamishri before the Mandir
+        const p = cart.root.position;
+        beside(s + 3.9 * tall, 4.4, 2.3, shotA);
+        shotB.set(p.x, 1.75, p.z);
+      }
+      // Cuts between pictures are clean; within one the camera glides
+      const glide = tSec === run.since ? 1 : 1 - Math.exp(-7 * Math.min(0.5, tSec - filmedAt));
+      filmedAt = tSec;
+      camera.position.lerp(shotA, glide);
+      controls.target.lerp(shotB, glide);
+      camera.lookAt(controls.target);
+    };
+
     // Click picking on 3D buildings & signposts
     const raycaster = new THREE.Raycaster();
     const pointerDownPos = { x: 0, y: 0 };
@@ -713,7 +888,9 @@ export function CampusMap3D({
 
       const anim = animStateRef.current;
       const liveSrc = liveRef.current;
-      if (liveSrc) {
+      if (moveRally(tSec)) {
+        // the golf car is on its way in from Kotecha Circle
+      } else if (liveSrc) {
         anim.active = false;
         // Clock-driven: place the car from the schedule and let it chase that spot smoothly
         const pose = poseOf(locate(liveSrc.schedule, liveSrc.getNow()));
@@ -884,7 +1061,7 @@ export function CampusMap3D({
       // THE CAMERA VIEWS
       const mode = cameraModeRef.current;
       // Inside a hall: on request, when the car has stood at its door for a little while, or on the Mandir round
-      const doorOf = isMovingRef.current ? undefined : HALL_OF[activeStopRef.current?.venue.id ?? ""];
+      const doorOf = isMovingRef.current || run ? undefined : HALL_OF[activeStopRef.current?.venue.id ?? ""];
       parkedFor = doorOf ? parkedFor + dt : 0;
       const round = (tSec - mandirSince) % MANDIR_ROUND;
       const trip = mode === "visit" ? visitRef.current : null;
@@ -1051,6 +1228,8 @@ export function CampusMap3D({
         if (visit && trip) {
           controls.enabled = false;
           visit.outside(scene, camera, visitFor);
+        } else if (mode === "rally" && run) {
+          filmRally(tSec);
         } else if (mode === "cab") {
           // Seated view from inside the car, under the canopy, looking down the path
           desiredCamPos
@@ -1264,6 +1443,7 @@ export function CampusMap3D({
       prepared = true;
       const moving = new Set<THREE.Object3D>([
         campus.shrineDoors.group,
+        ...campus.gate3.leaves,
         ...campus.animatedFlags,
         ...campus.animatedWalkers.map((w) => w.group),
         ...campus.animatedDarshans.map((d) => d.torso.parent!),
